@@ -36,7 +36,7 @@ class Quotation extends Model
 
     protected $fillable = [
         'number', 'company_id', 'branch_id', 'customer_id', 'consignor_name', 'salesperson_id', 'portal_enquiry_id',
-        'status', 'valid_until', 'title', 'is_active', 'quoted_at', 'expected_delivery_date', 'pickup_date',
+        'status', 'valid_until', 'title', 'is_active', 'quoted_at', 'expected_delivery_date', 'pickup_date', 'lorry_id',
         'from_location_id', 'to_location_id',
         'consignor_brn', 'pickup_location', 'consignee_name', 'consignee_brn',
         'consignee_address', 'drop_off_location', 'customer_address',
@@ -203,6 +203,12 @@ class Quotation extends Model
         return $this->hasMany(ConsignmentNote::class);
     }
 
+    /** The lorry chosen when the order was keyed in (client, 23 Nov 2026): its CSN goes on it when created. */
+    public function lorry(): BelongsTo
+    {
+        return $this->belongsTo(\App\Domains\MasterData\Models\Lorry::class);
+    }
+
     public function portalEnquiry(): BelongsTo
     {
         return $this->belongsTo(PortalEnquiry::class);
@@ -323,8 +329,9 @@ class Quotation extends Model
     }
 
     /**
-     * Payment terms this record can have: any until the customer confirms or a payment is recorded (Credit / Term
-     * only for a credit customer, or when it already is Credit / Term); after that the payment term is fixed.
+     * Payment terms this record can have: those of its customer's type (Customer::allowedOrderTypes - Credit: Credit /
+     * Term, COD, Cash; COD: COD, Cash; Cash: Cash) and the one it has now, until the customer confirms or a payment
+     * is recorded; after that the payment term is fixed.
      *
      * @return list<OrderType>
      */
@@ -336,9 +343,12 @@ class Quotation extends Model
             return [$current];
         }
 
+        // no customer on the record (an older one): Cash or COD, as before
+        $allowed = $this->customer ? $this->customer->allowedOrderTypes() : [OrderType::Cash, OrderType::Cod];
+
         return array_values(array_filter(
             OrderType::cases(),
-            fn (OrderType $type) => $type !== OrderType::Term || $type === $current || (bool) $this->customer?->is_credit,
+            fn (OrderType $type) => $type === $current || in_array($type, $allowed, true),
         ));
     }
 

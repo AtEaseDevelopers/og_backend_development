@@ -57,7 +57,7 @@ class EnquiryController extends Controller
             'selectedBranch' => $selectedBranch,
             'linkedSalesperson' => $linkedSalesperson,
             'salespersons' => $salespersons,
-            'orderTypes' => $this->orderTypeOptions($customer?->is_credit ?? false),
+            'orderTypes' => $this->orderTypeOptions($customer),
             'paymentMethods' => PaymentMethod::options(customerFacing: true),
             'serviceTypes' => \App\Enums\ServiceType::options(),
             // the O&G stores of the company: where the customer can send the goods, or the consignee can collect them
@@ -82,7 +82,7 @@ class EnquiryController extends Controller
     {
         $customer = PortalSelection::customer();
         $customer?->loadMissing(['pics']);
-        $allowedOrderTypes = array_keys($this->orderTypeOptions($customer?->is_credit ?? false));
+        $allowedOrderTypes = array_keys($this->orderTypeOptions($customer));
 
         if (! $request->has('orders')) {
             $request->merge(['orders' => [$request->except(['_token', 'orders'])]]);
@@ -561,15 +561,12 @@ class EnquiryController extends Controller
     }
 
     /** @return array<string, string> */
-    private function orderTypeOptions(bool $isCredit): array
+    private function orderTypeOptions(?\App\Domains\MasterData\Models\Customer $customer): array
     {
-        $options = OrderType::options();
+        // the customer type's terms (client, 23 Nov 2026): Credit - Credit / Term, COD, Cash; COD - COD, Cash; Cash - Cash
+        $allowed = $customer ? array_map(fn (OrderType $type) => $type->value, $customer->allowedOrderTypes()) : [OrderType::Cash->value];
 
-        if (! $isCredit) {
-            unset($options[OrderType::Term->value]);
-        }
-
-        return $options;
+        return array_intersect_key(OrderType::options(), array_flip($allowed));
     }
 
     /**

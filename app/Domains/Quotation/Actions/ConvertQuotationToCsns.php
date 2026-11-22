@@ -45,7 +45,7 @@ class ConvertQuotationToCsns
             throw new InvalidArgumentException('Quotation has no areas to convert.');
         }
 
-        return DB::transaction(function () use ($quotation, $actor, $billingType) {
+        $notes = DB::transaction(function () use ($quotation, $actor, $billingType) {
             $quotation->load(['destinations', 'lines', 'customer', 'branch', 'saLocation', 'salesperson', 'invoices', 'proformaInvoice', 'toLocation']);
             // Order records from the Orders workspace have one consignor & consignee each: the record
             // itself holds the real consignee, addresses and locations (the destination row only holds
@@ -184,6 +184,47 @@ class ConvertQuotationToCsns
 
             return $notes;
         });
+
+        $this->assignChosenLorry($quotation, $notes, $actor);
+
+        return $notes;
+    }
+
+    /**
+     * The lorry chosen when the order was keyed in (client, 23 Nov 2026): each new CSN goes on its job sheet of the
+     * pickup date (today when that day has passed). A CSN that cannot go on it stays "Pending Lorry Assignment" - the
+     * reason is kept on the order's history - and is assigned in CSN management as before.
+     *
+     * @param  Collection<int, ConsignmentNote>  $notes
+     */
+    private function assignChosenLorry(Quotation $quotation, Collection $notes, User $actor): void
+    {
+        $lorry = $quotation->lorry_id ? \App\Domains\MasterData\Models\Lorry::query()->find($quotation->lorry_id) : null;
+
+        if (! $lorry || $notes->isEmpty()) {
+            return;
+        }
+
+        $date = max((string) ($quotation->pickup_date?->toDateString() ?? ''), now()->toDateString());
+        [$done, $failed] = [[], []];
+
+        foreach ($notes as $csn) {
+            try {
+                app(\App\Domains\Dispatch\Actions\AssignCsnToLorry::class)->execute($csn->fresh(), $lorry, $date, null, $actor);
+                $done[] = $csn->number;
+            } catch (\Throwable $e) {
+                $failed[] = $csn->number.' ('.$e->getMessage().')';
+            }
+        }
+
+        QuotationStatusLog::query()->create([
+            'quotation_id' => $quotation->id,
+            'from_status' => QuotationStatus::Converted->value,
+            'to_status' => QuotationStatus::Converted->value,
+            'user_id' => $actor->id,
+            'remarks' => trim(($done !== [] ? 'Lorry '.$lorry->registration_no.' (chosen on the order) assigned for '.\Illuminate\Support\Carbon::parse($date)->format('d/m/Y').': '.implode(', ', $done).'. ' : '')
+                .($failed !== [] ? 'Lorry '.$lorry->registration_no.' not assigned: '.implode('; ', $failed) : '')),
+        ]);
     }
 
     /** The destination address, unless it only repeats the column label (consignee / city). */

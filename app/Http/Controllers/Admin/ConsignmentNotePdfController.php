@@ -27,19 +27,23 @@ class ConsignmentNotePdfController
             abort_unless($user->canAccessTenant($record->company), 403);
         }
 
-        $document = app(CsnDocumentData::class)->fromConsignmentNote($record);
-
         $filename = ($record->number ?: 'consignment-note').'.pdf';
 
         // two layouts (client, 6 Nov 2026): the consignees at the bottom, or beside the consignor (?layout=side)
-        $document['layout'] = request()->query('layout') === 'side' ? 'side' : 'stack';
+        return static::build($record, request()->query('layout') === 'side' ? 'side' : 'stack')->stream($filename);
+    }
+
+    /** The CSN as a PDF with its page numbers (also a page of the order's print set). */
+    public static function build(ConsignmentNote $record, string $layout = 'stack'): \Barryvdh\DomPDF\PDF
+    {
+        $document = app(CsnDocumentData::class)->fromConsignmentNote($record);
+        $document['layout'] = $layout;
 
         $pdf = Pdf::loadView('pdf.consignment-note', [
             'document' => $document,
             'meta' => $document['meta'],
         ])->setPaper('a4');
 
-        \App\Support\PdfPageNumbers::stamp($pdf); // Page X of Y bottom right (client, 5 Nov 2026)
-        return $pdf->stream($filename);
+        return \App\Support\PdfPageNumbers::stamp($pdf); // Page X of Y bottom right (client, 5 Nov 2026)
     }
 }

@@ -128,6 +128,8 @@ class CreateOrderFromEnquiry
                     'expected_delivery_date' => $explicit ? ($pair['expected_delivery_date'] ?? null) : ($pair['expected_delivery_date'] ?? $enquiry->preferred_delivery_date?->format('d/m/Y')),
                     // keyed on Create order; blank: the portal's date, else the day after the order date (Quotation::creating)
                     'pickup_date' => filled($pair['pickup_date'] ?? null) ? $pair['pickup_date'] : null,
+                    // the lorry chosen on Create order (client, 23 Nov 2026): the CSN goes on it when created
+                    'lorry_id' => filled($pair['lorry_id'] ?? null) ? (int) $pair['lorry_id'] : null,
                     'from_location_id' => $pair['from_location_id'] ?? ($consignor['from_location_id'] ?? null),
                     'consignor_brn' => $pair['consignor_brn'] ?? ($consignor['consignor_brn'] ?? $enquiry->customer?->brn),
                     'customer_address' => $pair['customer_address'] ?? ($consignor['customer_address'] ?? $enquiry->customer?->address),

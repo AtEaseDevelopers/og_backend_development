@@ -183,6 +183,8 @@
             $uomOptions = $this->catalogOptions('uom');
             // chartered lorries are picked from the same list (one trip each)
             $lorryOptions = $this->catalogOptions('lorry');
+            // the fleet's active lorries, for "Assign lorry" on a block
+            $assignLorries = ($editing || $isQuote) ? [] : \App\Filament\Resources\ConsignmentNoteResource::lorryOptions();
             $productOptions = $uomOptions + $lorryOptions;
             // the product row: type first, then that type's products (a Measurement product with its size and weight)
             $productKinds = $this->productKinds();
@@ -742,6 +744,19 @@
                             @error($ep.'pairs.'.$i.'.pickup_date')<div class="ow-field-error">The pickup date cannot be earlier than today.</div>@enderror
                         </div>
                     @endunless
+                    {{-- the lorry, when it is known already (client, 23 Nov 2026): the CSN goes on it when created; blank = later --}}
+                    @unless ($editing || $isQuote)
+                        <div class="ow-field">
+                            <label for="{{ $fieldId }}-lorry">Assign lorry <span class="ow-muted">(optional)</span></label>
+                            <select id="{{ $fieldId }}-lorry" wire:model="orders.{{ $oi }}.pairs.{{ $i }}.lorry_id" class="ow-select">
+                                <option value="">— Assign later —</option>
+                                @foreach ($assignLorries as $id => $label)
+                                    <option value="{{ $id }}">{{ $label }}</option>
+                                @endforeach
+                            </select>
+                            @error($ep.'pairs.'.$i.'.lorry_id')<div class="ow-field-error">{{ $message }}</div>@enderror
+                        </div>
+                    @endunless
                     <div class="ow-field">
                         <label for="{{ $fieldId }}-delivery">Expected delivery date</label>
                         <input id="{{ $fieldId }}-delivery" type="text" wire:model="orders.{{ $oi }}.pairs.{{ $i }}.expected_delivery_date" class="ow-input" maxlength="255" autocomplete="off" placeholder="Optional · e.g. 13/10 before noon">
@@ -1288,7 +1303,7 @@
                                 go() {
                                     if (this.tab && ! this.tab.closed) { return }
                                     this.tab = window.open('', '_blank');
-                                    if (this.tab) { this.tab.document.write('<title>Preparing the CSN…</title><p style=&quot;font:16px system-ui,sans-serif;padding:2rem;color:#334155&quot;>Saving the order and preparing the CSN…</p>'); }
+                                    if (this.tab) { this.tab.document.write('<title>Preparing the documents…</title><p style=&quot;font:16px system-ui,sans-serif;padding:2rem;color:#334155&quot;>Saving the order and preparing the documents to print…</p>'); }
                                     $wire.saveAndPrint().then((url) => this.done(url || null)).catch(() => this.done(null));
                                 },
                             }"
@@ -1296,7 +1311,7 @@
                             x-on:click="go()"
                             x-on:og-print-tab.window="done($event.detail.url)"
                             x-on:og-print-tab-cancel.window="done(null)"
-                            wire:loading.attr="disabled" wire:target="saveAndPrint" class="ow-btn ow-btn-primary" title="Save and confirm the order now: Cash is paid, Term and COD pay nothing here. The CSN opens in a new tab to print; the Cash Bill (Cash) or Proforma (COD) on the order page">Confirm, pay &amp; print →</button>
+                            wire:loading.attr="disabled" wire:target="saveAndPrint" class="ow-btn ow-btn-primary" title="Save and confirm the order now: Cash is paid, Term and COD pay nothing here. One PDF opens in a new tab to print: Cash Bill + CSN (Cash), Proforma + CSN (COD), the CSN twice (Credit / Term)">Confirm, pay &amp; print →</button>
                 @endif
             </div>
         </div>

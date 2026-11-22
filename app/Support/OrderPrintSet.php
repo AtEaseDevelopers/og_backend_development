@@ -1,0 +1,151 @@
+<?php
+
+namespace App\Support;
+
+use App\Domains\Billing\Models\Invoice;
+use App\Domains\Billing\Models\ProformaInvoice;
+use App\Domains\Consignment\Models\ConsignmentNote;
+use App\Domains\Quotation\Actions\UpdateOrderRecords;
+use App\Domains\Quotation\Models\Quotation;
+use App\Enums\OrderType;
+use App\Http\Controllers\Admin\ConsignmentNotePdfController;
+use App\Http\Controllers\Admin\ProformaInvoicePdfController;
+use Filament\Facades\Filament;
+use Illuminate\Support\Collection;
+use setasign\Fpdi\Fpdi;
+use setasign\Fpdi\PdfParser\StreamReader;
+
+/**
+ * The documents the counter prints for an order, in ONE PDF (client, 23 Nov 2026: one print, no second tab and no
+ * "2 copies" to set): by the payment term of each consignor & consignee record -
+ * Cash = Cash Bill + CSN · COD = Proforma Invoice + CSN · Credit / Term = CSN twice. Every CSN of the record is in
+ * the set. Each document is rendered as its own PDF (same pages and "Page x of y" as on its own) and the pages are
+ * put together.
+ */
+class OrderPrintSet
+{
+    /** The merger library is installed (composer install); without it the documents open one by one as before. */
+    public static function available(): bool
+    {
+        return class_exists(Fpdi::class);
+    }
+
+    /**
+     * The live records of the order a record belongs to (every consignor & consignee block of it).
+     *
+     * @return Collection<int, Quotation>
+     */
+    public static function recordsOf(Quotation $record): Collection
+    {
+        $enquiry = $record->portalEnquiry;
+
+        return $enquiry ? UpdateOrderRecords::recordsQuery($enquiry)->get() : collect([$record]);
+    }
+
+    /**
+     * The documents of the set, in print order; a CSN printed twice is listed twice.
+     *
+     * @param  iterable<Quotation>  $records
+     * @return list<array{label: string, document: Invoice|ProformaInvoice|ConsignmentNote}>
+     */
+    public static function documents(iterable $records): array
+    {
+        $set = [];
+
+        foreach ($records as $record) {
+            $record->loadMissing(['invoices', 'proformaInvoice', 'consignmentNotes']);
+            $type = $record->orderType();
+            $csns = $record->consignmentNotes->sortBy('id');
+
+            if ($type === OrderType::Cash) {
+                foreach ($record->invoices->sortBy('id') as $invoice) {
+                    $set[] = ['label' => $invoice->documentLabel().' '.$invoice->number, 'document' => $invoice];
+                }
+            } elseif ($type === OrderType::Cod && $record->proformaInvoice) {
+                $set[] = ['label' => 'Proforma Invoice '.$record->proformaInvoice->number, 'document' => $record->proformaInvoice];
+            }
+
+            // Credit / Term: no bill at the counter, the CSN twice
+            foreach ($csns as $csn) {
+                foreach (range(1, in_array($type, [OrderType::Cash, OrderType::Cod], true) ? 1 : 2) as $copy) {
+                    $set[] = ['label' => 'CSN '.$csn->number, 'document' => $csn];
+                }
+            }
+        }
+
+        return $set;
+    }
+
+    /** "Cash Bill ×1 · CSN ×2" for the banner of the order page. */
+    public static function summary(array $documents): string
+    {
+        return collect($documents)
+            ->countBy(fn (array $doc) => match (true) {
+                $doc['document'] instanceof ConsignmentNote => 'CSN',
+                $doc['document'] instanceof ProformaInvoice => 'Proforma Invoice',
+                default => $doc['document']->documentLabel(),
+            })
+            ->map(fn (int $count, string $name) => $name.' ×'.$count)
+            ->implode(' · ');
+    }
+
+    /**
+     * The address of the set of these records; null when there is nothing to print or the merger is not installed.
+     *
+     * @param  iterable<Quotation>  $records
+     */
+    public static function url(iterable $records): ?string
+    {
+        $records = collect($records);
+
+        if (! static::available() || static::documents($records) === []) {
+            return null;
+        }
+
+        return route('filament.admin.order-print-set', [
+            'tenant' => Filament::getTenant(),
+            'records' => $records->pluck('id')->sort()->implode(','),
+        ]);
+    }
+
+    /**
+     * The set as one PDF.
+     *
+     * @param  list<array{label: string, document: Invoice|ProformaInvoice|ConsignmentNote}>  $documents
+     */
+    public static function pdf(array $documents): string
+    {
+        $merged = new Fpdi;
+        $merged->SetAutoPageBreak(false);
+        $rendered = [];
+
+        foreach ($documents as $entry) {
+            $document = $entry['document'];
+            $key = $document::class.'#'.$document->getKey();
+            // a CSN printed twice is rendered once
+            $rendered[$key] ??= static::render($document);
+
+            $pages = $merged->setSourceFile(StreamReader::createByString($rendered[$key]));
+
+            for ($page = 1; $page <= $pages; $page++) {
+                $template = $merged->importPage($page);
+                $size = $merged->getTemplateSize($template);
+                $merged->AddPage($size['orientation'], [$size['width'], $size['height']]);
+                $merged->useTemplate($template);
+            }
+        }
+
+        return $merged->Output('S');
+    }
+
+    private static function render(Invoice|ProformaInvoice|ConsignmentNote $document): string
+    {
+        $pdf = match (true) {
+            $document instanceof ConsignmentNote => ConsignmentNotePdfController::build($document),
+            $document instanceof ProformaInvoice => ProformaInvoicePdfController::build($document),
+            default => PdfPageNumbers::stamp(DocumentPdf::invoice($document)),
+        };
+
+        return $pdf->output();
+    }
+}

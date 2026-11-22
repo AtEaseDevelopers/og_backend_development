@@ -14,6 +14,8 @@
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^2.10.1",
         "picqer/php-barcode-generator": "^3.0",
+        "setasign/fpdf": "^1.8",
+        "setasign/fpdi": "^2.6",
         "smalot/pdfparser": "^2.0",
         "spatie/laravel-activitylog": "^4.12",
         "spatie/laravel-permission": "^6.25"

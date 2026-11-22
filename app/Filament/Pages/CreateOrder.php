@@ -1084,10 +1084,9 @@ class CreateOrder extends Page
     }
 
     /**
-     * Payment terms by customer type (Customer::customerType()): a Credit / Term customer may order on
-     * Credit / Term, Cash or COD; a COD customer on COD only; a Cash customer on Cash only. Credit / Term
-     * also needs a credit customer (is_credit): one typed Term without it orders on Cash or COD. All three
-     * until a customer is picked.
+     * Payment terms by customer type (Customer::allowedOrderTypes()): a Credit / Term customer may order on
+     * Credit / Term, COD or Cash; a COD customer on COD or Cash (client, 23 Nov 2026 - it was COD only); a Cash
+     * customer on Cash only. All three until a customer is picked.
      *
      * @return array<string, string>
      */
@@ -1111,14 +1110,7 @@ class CreateOrder extends Page
 
     protected function orderTypesFor(Customer $customer): array
     {
-        $allowed = match ($customer->customerType()) {
-            OrderType::Term => [OrderType::Term, OrderType::Cash, OrderType::Cod],
-            OrderType::Cod => [OrderType::Cod],
-            OrderType::Cash => [OrderType::Cash],
-        };
-
-        // the credit check on acceptance only runs for credit customers: no Credit / Term without credit
-        return $customer->is_credit ? $allowed : array_values(array_filter($allowed, fn (OrderType $type) => $type !== OrderType::Term));
+        return $customer->allowedOrderTypes();
     }
 
     /** The payment term an order starts with: the selected customer's type when offered, else its first term (Cash without a customer). */
@@ -1321,6 +1313,8 @@ class CreateOrder extends Page
             'expected_delivery_date' => '',
             // the day the goods are picked up (client, 18 Nov 2026): tomorrow to start, not before today
             'pickup_date' => today()->addDay()->toDateString(),
+            // the lorry, when it is known already (client, 23 Nov 2026); blank = assigned later in CSN management
+            'lorry_id' => '',
             // Driver notes (printed on the CSN) and Admin notes (internal), user 27 Oct 2026
             'instructions' => '',
             'admin_notes' => '',
@@ -2922,6 +2916,7 @@ class CreateOrder extends Page
             // optional free text (a remark, e.g. "Mon 13/10 before noon"); not the CSN date
             'pairs.*.expected_delivery_date' => 'nullable|string|max:255',
             'pairs.*.pickup_date' => 'nullable|date|after_or_equal:today',
+            'pairs.*.lorry_id' => 'nullable|exists:lorries,id',
             'pairs.*.drop_off_type' => 'required|in:'.implode(',', array_keys(DropOffType::options())),
             'pairs.*.items' => 'required|array|min:1',
             'pairs.*.items.*.item_name' => 'required|string|max:255',
@@ -3025,6 +3020,7 @@ class CreateOrder extends Page
             'expected_delivery_date' => $text($pair['expected_delivery_date'] ?? null),
             // a Customer Drop Off has no pickup (user, 19 Nov 2026): no field on the form, its date is the order's day
             'pickup_date' => $store ? today()->toDateString() : $text($pair['pickup_date'] ?? null),
+            'lorry_id' => filled($pair['lorry_id'] ?? null) ? (int) $pair['lorry_id'] : null,
             'instructions' => $text($pair['instructions'] ?? null),
             'admin_notes' => $text($pair['admin_notes'] ?? null),
             // Consignee 1 (the record's own consignee, PICs joined) is saved as the first drop-off stop
@@ -3176,8 +3172,14 @@ class CreateOrder extends Page
             ->persistent()
             ->send();
 
-        // "Confirm, pay & print": the new tab opened by the click shows the CSN, ready to check and print
-        if ($this->printAfterSave && count($created) === 1) {
+        // "Confirm, pay & print" (client, 23 Nov 2026): the new tab opened by the click shows ONE PDF with every document
+        // to print - Cash Bill + CSN, Proforma + CSN (COD) or the CSN twice (Credit / Term) - of every order saved
+        if ($this->printAfterSave) {
+            $this->printTabUrl = \App\Support\OrderPrintSet::url(collect($created)->flatMap(fn (array $one) => $one['orders'])->map->fresh()->filter());
+        }
+
+        // the merger is not installed: the CSN alone, as before
+        if ($this->printAfterSave && $this->printTabUrl === null && count($created) === 1) {
             $csn = \App\Domains\Consignment\Models\ConsignmentNote::query()
                 ->whereIn('quotation_id', $created[0]['orders']->pluck('id'))
                 ->orderBy('id')

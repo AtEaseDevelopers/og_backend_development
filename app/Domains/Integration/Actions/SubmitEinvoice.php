@@ -103,12 +103,13 @@ class SubmitEinvoice
         $c = $invoice->customer;
 
         return [
-            'name' => $c?->einvoice_buyer_name ?: $c?->company_name,
-            'tin' => $c?->einvoice_tin ?: $c?->tin,
+            // the account's own details (client, 23 Nov 2026: no separate e-invoice buyer name, TIN and address)
+            'name' => $c?->company_name,
+            'tin' => $c?->tin,
             'brn' => $c?->brn,
             'id_type' => $c?->einvoice_id_type ?: 'BRN',
             'id_value' => $c?->einvoice_id_value ?: $c?->brn,
-            'address' => $c?->einvoice_address ?: $c?->address,
+            'address' => $c?->address,
             'email' => $c?->email,
             'phone' => $c?->phone,
         ];

@@ -82,7 +82,6 @@ Route::prefix('portal')->name('portal.')->middleware('portal.guard')->group(func
 
             Route::get('profile', [ProfileController::class, 'show'])->name('profile');
             Route::post('profile/company', [ProfileController::class, 'updateCompany'])->name('profile.company');
-            Route::post('profile/einvoice', [ProfileController::class, 'updateEinvoice'])->name('profile.einvoice');
             Route::post('profile/notifications', [ProfileController::class, 'updateNotifications'])->name('profile.notifications');
             Route::post('profile/pics', [ProfileController::class, 'storePic'])->name('profile.pics.store');
             Route::put('profile/pics/{pic}', [ProfileController::class, 'updatePic'])->name('profile.pics.update');

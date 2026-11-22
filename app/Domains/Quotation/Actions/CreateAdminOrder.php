@@ -182,6 +182,7 @@ class CreateAdminOrder
                     'customer_do_number' => $pair['customer_do_number'] ?? null,
                     'expected_delivery_date' => $pair['expected_delivery_date'] ?? null,
                     'pickup_date' => $pair['pickup_date'] ?? null,
+                    'lorry_id' => $pair['lorry_id'] ?? null,
                     'instructions' => $pair['instructions'] ?? null,
                     'admin_notes' => $pair['admin_notes'] ?? null,
                     'stops' => $pair['stops'] ?? null,

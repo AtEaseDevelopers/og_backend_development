@@ -51,19 +51,6 @@ class ProfileController extends Controller
         return $this->saveCustomerFields($request, 'company', $data);
     }
 
-    public function updateEinvoice(Request $request): RedirectResponse
-    {
-        $data = $request->validate([
-            'einvoice_buyer_name' => ['required', 'string', 'max:255'],
-            'einvoice_tin' => ['required', 'string', 'max:100'],
-            'einvoice_id_type' => ['required', 'in:'.implode(',', array_keys(self::ID_TYPES))],
-            'einvoice_id_value' => ['required', 'string', 'max:100'],
-            'einvoice_address' => ['nullable', 'string', 'max:1000'],
-        ]);
-
-        return $this->saveCustomerFields($request, 'einvoice', $data);
-    }
-
     public function updateNotifications(Request $request): RedirectResponse
     {
         return $this->saveCustomerFields($request, 'notifications', [

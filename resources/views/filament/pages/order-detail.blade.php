@@ -66,7 +66,7 @@
             <div class="ow-banner ow-banner-success" x-data x-init="$nextTick(() => { let opened = null; try { opened = sessionStorage.getItem('og-print-opened'); sessionStorage.removeItem('og-print-opened') } catch (e) {} @js(array_column($this->printDocs, 'url')).forEach((url) => { if (url !== opened) window.open(url, '_blank') }) })">
                 <div>
                     <div class="ow-banner-title">Ready to print</div>
-                    <div class="ow-banner-text">The documents open in new tabs. If the browser blocked them, use the buttons.</div>
+                    <div class="ow-banner-text">{{ count($this->printDocs) === 1 ? 'All the documents are in one PDF, in a new tab: print it once. If the browser blocked it, use the button.' : 'The documents open in new tabs. If the browser blocked them, use the buttons.' }}</div>
                 </div>
                 <div class="ow-actions" style="margin-left:auto">
                     @foreach ($this->printDocs as $doc)
@@ -318,6 +318,9 @@
                                             <div class="ow-dd">{{ $co['pickup_date'] ?? '—' }}</div>
                                         @endif
                                     </div>
+                                    @if ($co['lorry'] ?? null)
+                                        <div><div class="ow-dt">Lorry chosen</div><div class="ow-dd">{{ $co['lorry'] }}</div></div>
+                                    @endif
                                     @if ($this->editingDetails && $can['edit_details'])
                                         <div>
                                             <div class="ow-dt">Expected delivery</div>

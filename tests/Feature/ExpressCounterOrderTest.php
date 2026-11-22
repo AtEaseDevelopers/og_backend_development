@@ -55,6 +55,47 @@ class ExpressCounterOrderTest extends TestCase
         $this->assertTrue($result[0]['ok'], $result[0]['message']);
         $this->assertSame(1, $term->first()->fresh()->consignmentNotes()->count());
 
+        // one PDF to print (client, 23 Nov 2026): COD = Proforma Invoice + CSN, Credit / Term = the CSN twice
+        $set = fn ($records) => array_map(fn (array $doc) => class_basename($doc['document']), \App\Support\OrderPrintSet::documents($records->map->fresh()));
+        $this->assertSame(['ProformaInvoice', 'ConsignmentNote'], $set($cod));
+        $this->assertSame(['ConsignmentNote', 'ConsignmentNote'], $set($term));
+        $this->assertSame('Proforma Invoice ×1 · CSN ×1', \App\Support\OrderPrintSet::summary(\App\Support\OrderPrintSet::documents($cod->map->fresh())));
+
+        $pages = fn (string $pdf) => (new \setasign\Fpdi\Fpdi)->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($pdf));
+        $csnPages = $pages(\App\Http\Controllers\Admin\ConsignmentNotePdfController::build($term->first()->fresh()->consignmentNotes()->first())->output());
+        $this->assertSame(2 * $csnPages, $pages(\App\Support\OrderPrintSet::pdf(\App\Support\OrderPrintSet::documents($term->map->fresh()))));
+
+        // the address the click's tab opens: both orders in one file
+        $this->actingAs($staff, 'web');
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('admin'));
+        \Filament\Facades\Filament::setTenant($company);
+        $url = \App\Support\OrderPrintSet::url($cod->merge($term)->map->fresh());
+        $this->assertNotNull($url);
+        $response = $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $response->getContent());
+        $this->assertGreaterThanOrEqual(4, $pages($response->getContent()));
+
+        // the job sheet's COD (RM) column (client, 23 Nov 2026): what a COD CSN still owes, nothing for Credit / Term
+        $codCsn = $cod->first()->fresh()->consignmentNotes()->firstOrFail();
+        $collect = fn ($csn) => \App\Http\Controllers\Admin\JobSheetPdfController::toCollect($csn->fresh());
+        $this->assertSame(10.6, $collect($codCsn)); // RM 10 + 6% SST (a new customer pays SST)
+        $this->assertNull($collect($term->first()->fresh()->consignmentNotes()->firstOrFail()));
+        $codCsn->update(['payment_status' => 'cod_collected']);
+        $this->assertSame(0.0, $collect($codCsn));
+
+        // the lorry chosen when the order is keyed in (client, 23 Nov 2026): the CSN goes on its job sheet of the pickup date
+        $lorry = \App\Domains\MasterData\Models\Lorry::query()->where('is_active', true)->firstOrFail();
+        $in3 = today()->addDays(3)->toDateString();
+        $withLorry = $order(['order_type' => 'term', 'lorry_id' => $lorry->id, 'pickup_date' => $in3] + $pair);
+        $this->assertSame($lorry->id, $withLorry->first()->fresh()->lorry_id);
+        $result = app(ExpressCounterOrder::class)->execute($withLorry, $staff);
+        $this->assertTrue($result[0]['ok'], $result[0]['message']);
+        $delivery = $withLorry->first()->fresh()->consignmentNotes()->firstOrFail()->deliveryOrder()->with('jobSheet')->firstOrFail();
+        $this->assertSame($lorry->id, $delivery->lorry_id);
+        $this->assertSame($in3, $delivery->jobSheet->operating_date->toDateString());
+        // without a lorry the CSN waits, as before
+        $this->assertNull($term->first()->fresh()->consignmentNotes()->firstOrFail()->deliveryOrder()->first());
+
         // a Cash record is left to its payment
         $cash = $order(['order_type' => 'cash'] + $pair);
         $this->assertSame([], app(ExpressCounterOrder::class)->execute($cash, $staff));

@@ -66,8 +66,11 @@ class CustomerMasterDataTest extends TestCase
             ->assertFormFieldDoesNotExist('is_group_company')
             ->assertFormFieldDoesNotExist('display_term')
             ->assertFormFieldDoesNotExist('currency')
-            // kept although not in the document: used by the e-invoice submission and the portal profile
-            ->assertFormFieldExists('einvoice_buyer_name')
+            // no duplicates (client, 23 Nov 2026): the e-invoice uses the account's details, SST follows the SST tax code
+            ->assertFormFieldDoesNotExist('einvoice_buyer_name')
+            ->assertFormFieldDoesNotExist('einvoice_tin')
+            ->assertFormFieldDoesNotExist('einvoice_address')
+            ->assertFormFieldDoesNotExist('charges_sst')
             ->assertFormSet(['default_order_type' => 'cash'])
             // Debtor type Credit makes it a credit customer; the new note fields are saved
             ->fillForm([
@@ -116,5 +119,25 @@ class CustomerMasterDataTest extends TestCase
         $created = Customer::query()->where('company_name', 'New Debtor Sdn Bhd')->firstOrFail();
         $this->assertNotEmpty($created->code);
         $this->assertTrue((bool) $created->is_credit);
+    }
+
+    public function test_a_new_customer_pays_sst_and_is_a_cash_customer(): void
+    {
+        $this->seed();
+        $company = \App\Domains\MasterData\Models\Company::query()->firstOrFail();
+        $this->actingAs(\App\Models\User::query()->where('is_hq', true)->firstOrFail(), 'web');
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('admin'));
+        \Filament\Facades\Filament::setTenant($company);
+
+        // the Create form starts as a Cash customer that pays SST (client, 23 Nov 2026)
+        \Livewire\Livewire::test(\App\Filament\Resources\CustomerResource\Pages\CreateCustomer::class)
+            ->assertFormSet(['tax_type' => 'SV-6', 'default_order_type' => 'cash', 'credit_term_days' => 0]);
+
+        // a customer made anywhere else (registration, import) too; SST follows the code
+        $customer = \App\Domains\MasterData\Models\Customer::query()->create(['company_id' => $company->id, 'branch_id' => $company->branch_id, 'code' => 'T-NEW1', 'company_name' => 'ACME INDUSTRIES', 'status' => 'active']);
+        $this->assertSame('SV-6', $customer->tax_type);
+        $this->assertTrue((bool) $customer->fresh()->charges_sst);
+        $customer->update(['tax_type' => null]);
+        $this->assertFalse((bool) $customer->fresh()->charges_sst);
     }
 }

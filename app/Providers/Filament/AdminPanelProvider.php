@@ -99,6 +99,9 @@ class AdminPanelProvider extends PanelProvider
                     ->name('other-invoices.pdf');
                 Route::get('/proforma-invoices/{proformaInvoice}/pdf', \App\Http\Controllers\Admin\ProformaInvoicePdfController::class)
                     ->name('proforma-invoices.pdf');
+                // the documents of an order in one PDF to print (client, 23 Nov 2026): ?records=1,2
+                Route::get('/order-print-set', \App\Http\Controllers\Admin\OrderPrintSetController::class)
+                    ->name('order-print-set');
                 Route::get('/ocr-uploads/{ocrUpload}/document', OcrUploadDocumentController::class)
                     ->name('ocr-uploads.document');
                 Route::get('/daily-lorry-schedule/pdf', \App\Http\Controllers\Admin\DailyLorrySchedulePdfController::class)

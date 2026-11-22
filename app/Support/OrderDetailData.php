@@ -368,6 +368,8 @@ class OrderDetailData
                 'consent' => $order->customer?->consentSkipsReconfirmation() ? 'Consent letter on file' : 'Pricing reconfirmation required',
                 'expected_delivery' => filled($order->expected_delivery_date) ? (string) $order->expected_delivery_date : null,
                 'pickup_date' => $order->pickup_date?->format('d/m/Y'),
+                // the lorry chosen when the order was keyed in (client, 23 Nov 2026)
+                'lorry' => $order->lorry_id ? $order->lorry?->registration_no : null,
                 // the consignor is picked up or brings the goods to an O&G store; a person in charge on each side
                 'consignor_mode' => match ($order->service_type) {
                     ServiceType::Store => 'Store · '.($order->store?->name ?? $order->storeBranch?->name ?? 'not selected'),

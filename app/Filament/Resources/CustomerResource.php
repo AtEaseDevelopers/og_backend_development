@@ -60,7 +60,10 @@ class CustomerResource extends Resource
                     Infolists\Components\Grid::make(['default' => 1, 'md' => 2, 'xl' => 3])->extraAttributes(['class' => 'cv-compact'])->schema([
                     // the cards follow the client's Customer Master Data V2 (user, 16 Nov 2026): Account (with the billing
                     // address, contact and tax of the account), Credit term, Notes
-                    Infolists\Components\Section::make('Account')->icon('heroicon-o-identification')->headerActions([static::editCard('account', 'Account', CustomerForm::accountFields())])->schema([
+                    // THREE cards, as the client's Customer Master Data V2 (client, 23 Nov 2026: it still showed six): the
+                    // billing address, contact and tax fields are in Account; no E-invoice buyer card (it repeated the
+                    // billing address and TIN) and no Charge SST (it follows the SST tax code)
+                    Infolists\Components\Section::make('Account')->icon('heroicon-o-identification')->headerActions([static::editCard('account', 'Account', [...CustomerForm::accountFields(), ...CustomerForm::contactFields(relationship: false), ...CustomerForm::taxFields()])])->schema([
                         Infolists\Components\TextEntry::make('code')->label('Debtor account code'),
                         Infolists\Components\TextEntry::make('default_order_type')->label('Debtor type')->badge()
                             ->state(fn (Customer $record) => CustomerForm::debtorTypes()[$record->default_order_type] ?? ($record->is_credit ? 'Credit' : 'Cash')),
@@ -70,8 +73,6 @@ class CustomerResource extends Resource
                             ->formatStateUsing(fn (?string $state) => $state === 'active' ? 'Active' : 'Inactive')
                             ->color(fn (?string $state) => $state === 'active' ? 'success' : 'gray'),
                         Infolists\Components\TextEntry::make('salesperson.name')->label('Salesperson')->placeholder('—'),
-                    ])->compact()->inlineLabel()->columns(1)->columnSpan(1),
-                    Infolists\Components\Section::make('Billing address & contact')->icon('heroicon-o-map-pin')->headerActions([static::editCard('contact', 'Billing address & contact', CustomerForm::contactFields(relationship: false))])->schema([
                         Infolists\Components\TextEntry::make('address')->label('Billing address')->placeholder('—'),
                         Infolists\Components\TextEntry::make('postcode')->label('Postcode')->placeholder('—'),
                         // the attention list: "name · phone", the default first (row 1 = Attention and Phone 1, row 2 = Phone 2)
@@ -82,8 +83,6 @@ class CustomerResource extends Resource
                             ->placeholder('—'),
                         Infolists\Components\TextEntry::make('mobile')->label('Mobile no.')->placeholder('—'),
                         Infolists\Components\TextEntry::make('email')->label('Email address')->placeholder('—'),
-                    ])->compact()->inlineLabel()->columns(1)->columnSpan(1),
-                    Infolists\Components\Section::make('Tax')->icon('heroicon-o-receipt-percent')->headerActions([static::editCard('tax', 'Tax', CustomerForm::taxFields())])->schema([
                         Infolists\Components\TextEntry::make('gst_no')->label('GST no.')->placeholder('—'),
                         Infolists\Components\TextEntry::make('sst_registration_no')->label('SST no.')->placeholder('—'),
                         Infolists\Components\TextEntry::make('tax_type')->label('SST tax code')->placeholder('—'),
@@ -91,16 +90,7 @@ class CustomerResource extends Resource
                         Infolists\Components\TextEntry::make('msic_code')->label('MSIC 1')->placeholder('—'),
                         Infolists\Components\TextEntry::make('msic_code_2')->label('MSIC 2')->placeholder('—'),
                         Infolists\Components\TextEntry::make('msic_code_3')->label('MSIC 3')->placeholder('—'),
-                        Infolists\Components\IconEntry::make('charges_sst')->label('Charge SST')->boolean(),
-                    ])->compact()->inlineLabel()->columns(1)->columnSpan(1),
-                    // the e-invoice buyer details (used by the LHDN submission and the portal profile): shown as what is
-                    // sent — the buyer's own value, else the account's
-                    Infolists\Components\Section::make('E-invoice buyer')->icon('heroicon-o-document-text')->headerActions([static::editCard('einvoice', 'E-invoice buyer', CustomerForm::einvoiceFields())])->schema([
-                        Infolists\Components\TextEntry::make('einvoice_buyer_name')->label('Buyer name')->state(fn (Customer $record) => $record->einvoice_buyer_name ?: $record->company_name)->placeholder('—'),
-                        Infolists\Components\TextEntry::make('einvoice_tin')->label('Buyer TIN')->state(fn (Customer $record) => $record->einvoice_tin ?: $record->tin)->placeholder('—'),
-                        Infolists\Components\TextEntry::make('einvoice_id')->label('ID')->state(fn (Customer $record) => trim(($record->einvoice_id_type ?: 'BRN').' '.($record->einvoice_id_value ?: $record->brn)))->placeholder('—'),
-                        Infolists\Components\TextEntry::make('einvoice_address')->label('Address')->state(fn (Customer $record) => $record->einvoice_address ?: $record->address)->placeholder('—'),
-                    ])->compact()->inlineLabel()->columns(1)->columnSpan(1),
+                    ])->compact()->inlineLabel()->columns(['default' => 1, 'md' => 2, 'xl' => 3])->columnSpanFull(),
                     Infolists\Components\Section::make('Credit term')->icon('heroicon-o-banknotes')->headerActions([static::editCard('credit', 'Credit term', CustomerForm::creditFields())])->schema([
                         Infolists\Components\TextEntry::make('credit_term_days')->label('Credit term')
                             ->formatStateUsing(fn ($state) => CustomerForm::creditTermOptions()[$state] ?? "{$state} days"),
@@ -192,7 +182,7 @@ class CustomerResource extends Resource
             ->fillForm(function (Customer $record) use ($key): array {
                 $data = $record->attributesToArray();
 
-                if ($key === 'contact') {
+                if (in_array($key, ['contact', 'account'], true)) {
                     $data['pics'] = $record->pics()->orderByDesc('is_default')->orderBy('id')->get(['id', 'name', 'phone'])->toArray() ?: [['id' => null, 'name' => '', 'phone' => '']];
                 }
 
@@ -204,7 +194,7 @@ class CustomerResource extends Resource
                 return $data;
             })
             ->action(function (Customer $record, array $data) use ($key, $heading): void {
-                if ($key === 'contact') {
+                if (in_array($key, ['contact', 'account'], true)) {
                     static::savePics($record, (array) ($data['pics'] ?? []));
                     unset($data['pics']);
                 }

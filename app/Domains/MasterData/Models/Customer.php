@@ -36,6 +36,9 @@ class Customer extends Model
         'account_opening_date', 'mailing_address',
     ];
 
+    /** The SST tax code a customer starts with: every customer pays SST unless the code is cleared (client, 23 Nov 2026). */
+    public const DEFAULT_SST_CODE = 'SV-6';
+
     protected static function booted(): void
     {
         // every customer is also a consignor / consignee (user, 25 Oct 2026)
@@ -47,6 +50,15 @@ class Customer extends Model
             if ($customer->isDirty('default_order_type') && in_array($customer->default_order_type, ['cash', 'term', 'cod'], true)) {
                 $customer->is_credit = $customer->default_order_type === 'term';
             }
+
+            // SST is charged when the SST tax code is filled in (client, 23 Nov 2026: the code and the Charge SST switch
+            // were two fields for one fact; the switch is gone from the form)
+            // A new customer pays SST by default (client, 23 Nov 2026): the code SV-6 unless the form said otherwise.
+            if (! $customer->exists && ! array_key_exists('tax_type', $customer->getAttributes())) {
+                $customer->tax_type = self::DEFAULT_SST_CODE;
+            }
+
+            $customer->charges_sst = filled(trim((string) $customer->tax_type));
         });
 
         // the special prices are kept by debtor code: a code changed on the customer takes them along (user, 11 Nov
@@ -114,6 +126,25 @@ class Customer extends Model
     {
         return OrderType::tryFrom((string) $this->default_order_type)
             ?? ($this->is_credit ? OrderType::Term : OrderType::Cash);
+    }
+
+    /**
+     * The payment terms an order of this customer may have (client, 23 Nov 2026 - one rule for Create order, Edit
+     * order, the order page and the customer portal): a Credit customer Credit / Term, COD or Cash; a COD customer
+     * COD or Cash; a Cash customer Cash only. Credit / Term also needs credit (is_credit): the credit check on
+     * acceptance runs for credit customers only.
+     *
+     * @return list<OrderType>
+     */
+    public function allowedOrderTypes(): array
+    {
+        $allowed = match ($this->customerType()) {
+            OrderType::Term => [OrderType::Term, OrderType::Cod, OrderType::Cash],
+            OrderType::Cod => [OrderType::Cod, OrderType::Cash],
+            OrderType::Cash => [OrderType::Cash],
+        };
+
+        return $this->is_credit ? $allowed : array_values(array_filter($allowed, fn (OrderType $type) => $type !== OrderType::Term));
     }
 
     /** customerType() as a query: customers of the given type ('cash', 'cod' or 'term'). */

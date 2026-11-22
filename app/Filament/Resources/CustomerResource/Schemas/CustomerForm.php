@@ -46,12 +46,8 @@ class CustomerForm
                 static::rule('Notes'),
                 ...static::noteFields(),
             ]),
-            // not in the document, but used by the e-invoice sent to LHDN and by the customer's own portal profile
-            // (user, 16 Nov 2026: a field used elsewhere stays): a closed section; blank = the account's own details
-            static::section('E-invoice buyer (MyInvois)', 'heroicon-o-receipt-percent', static::einvoiceFields())
-                ->description('Leave blank to use the company name, TIN no., registration no. and billing address above.')
-                ->collapsible()
-                ->collapsed(),
+            // no E-invoice buyer box (client, 23 Nov 2026): the e-invoice uses the company name, TIN no., registration
+            // no. and billing address above
             static::section('Pricing consent', 'heroicon-o-document-check', static::consentFields())
                 ->description('A credit customer may hold a consent letter so approved special prices proceed without another customer confirmation.')
                 ->collapsible()
@@ -243,19 +239,17 @@ class CustomerForm
             Forms\Components\Grid::make(4)->schema([
                 Forms\Components\TextInput::make('gst_no')->label('GST no.')->maxLength(50),
                 Forms\Components\TextInput::make('sst_registration_no')->label('SST no.')->maxLength(50),
+                // filled = the customer's orders carry SST; no separate Charge SST switch (client, 23 Nov 2026)
                 Forms\Components\TextInput::make('tax_type')
                     ->label('SST tax code')
                     ->placeholder('SV-6')
+                    ->default(\App\Domains\MasterData\Models\Customer::DEFAULT_SST_CODE)
+                    ->hintIcon('heroicon-m-information-circle', tooltip: 'Filled in: SST is charged on this customer\'s orders. Blank: no SST.')
                     ->maxLength(50),
                 Forms\Components\TextInput::make('tin')->label('TIN no.')->maxLength(50),
                 Forms\Components\TextInput::make('msic_code')->label('MSIC 1')->maxLength(20),
                 Forms\Components\TextInput::make('msic_code_2')->label('MSIC 2')->maxLength(20),
                 Forms\Components\TextInput::make('msic_code_3')->label('MSIC 3')->maxLength(20),
-                // the customer's orders carry SST (user, 3 Nov 2026): Order Quotation, Proforma, Cash Bill / Invoice
-                Forms\Components\Toggle::make('charges_sst')
-                    ->label(fn () => 'Charge SST '.rtrim(rtrim(number_format((float) config('og.sst_rate', 6), 2, '.', ''), '0'), '.').'% on orders')
-                    ->default(false)
-                    ->inline(false),
             ]),
         ];
     }
@@ -458,7 +452,8 @@ class CustomerForm
     public static function creditTermOptions(): array
     {
         return [
-            0 => 'C.O.D.',
+            // no credit days: "Cash" (client, 23 Nov 2026 - it read "C.O.D." beside a Cash debtor type)
+            0 => 'Cash',
             7 => '7 days',
             14 => '14 days',
             30 => '30 days',

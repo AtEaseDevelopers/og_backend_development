@@ -98,6 +98,17 @@ class CreateOrderDefaultsTest extends TestCase
             ->assertSet('orders.0.pairs.0.pickup_stops.0.pics_extra', [['name' => '', 'phone' => '']]);
 
         // saved joined, like the consignor's own PICs
+        // the payment terms by customer type (client, 23 Nov 2026): Credit - all three, COD - COD or Cash, Cash - Cash
+        $terms = function (string $type, bool $credit) use ($company): array {
+            $customer = \App\Domains\MasterData\Models\Customer::query()->where('company_id', $company->id)->firstOrFail();
+            $customer->forceFill(['default_order_type' => $type, 'is_credit' => $credit])->saveQuietly();
+
+            return array_keys(Livewire::test(CreateOrder::class)->set('orders.0.form.customer_id', (string) $customer->id)->instance()->orderTypeOptions());
+        };
+        $this->assertEqualsCanonicalizing(['term', 'cod', 'cash'], $terms('term', true));
+        $this->assertEqualsCanonicalizing(['cod', 'cash'], $terms('cod', false));
+        $this->assertSame(['cash'], $terms('cash', false));
+
         // a field that fails the check (user, 19 Nov 2026): a notice, its message under it, the page scrolls to it
         Livewire::test(CreateOrder::class)
             ->call('save')

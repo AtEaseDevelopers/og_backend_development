@@ -20,6 +20,36 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class JobSheetPdfController
 {
+    /**
+     * The amount the driver collects for a CSN, null when none: a COD CSN's total less what is paid already (0.00
+     * when it was paid at the counter, so the driver does not ask again); else the total of an 'Advance taken' CSN.
+     */
+    public static function toCollect(?ConsignmentNote $csn): ?float
+    {
+        if (! $csn) {
+            return null;
+        }
+
+        $cod = $csn->order_type === \App\Enums\OrderType::Cod || $csn->billing_type === \App\Enums\CsnBillingType::Cod;
+
+        if (! $cod) {
+            return $csn->advance_taken ? (float) $csn->total_amount : null;
+        }
+
+        if (in_array($csn->payment_status, [\App\Enums\PaymentStatus::CodCollected, \App\Enums\PaymentStatus::CodReconciled, \App\Enums\PaymentStatus::Paid], true)) {
+            return 0.0;
+        }
+
+        $paid = (float) \App\Domains\Billing\Models\Payment::query()->where('consignment_note_id', $csn->id)->where('status', 'completed')->sum('amount');
+
+        // paid on the order before the CSN existed (its Proforma): counted when the order has this CSN only
+        if ($csn->quotation_id && ConsignmentNote::query()->where('quotation_id', $csn->quotation_id)->count() === 1) {
+            $paid = max($paid, (float) \Illuminate\Support\Facades\DB::table('quotations')->where('id', $csn->quotation_id)->value('paid_amount'));
+        }
+
+        return round(max(0.0, (float) $csn->total_amount - $paid), 2);
+    }
+
     public function __invoke(string $tenant, int|string $jobSheet): Response
     {
         abort_unless(Filament::auth()->user(), 403);
@@ -63,8 +93,9 @@ class JobSheetPdfController
                         'consignee' => (string) ($csn?->consignee_name ?? ''),
                         'qty' => $qty,
                         'uom' => $units,
-                        // the amount the driver collects on the way (a COD CSN with the advance taken)
-                        'advance' => $csn && $csn->advance_taken ? (float) $csn->total_amount : null,
+                        // the amount the driver collects on the way: what a COD CSN still owes (client, 23 Nov 2026 -
+                        // it printed blank), or the total of a CSN marked 'Advance taken'
+                        'advance' => static::toCollect($csn),
                         'note' => $do->subsheet_id ? (string) ($subsheets[$do->subsheet_id]?->notes ?? '') : '',
                     ];
                 })->values();

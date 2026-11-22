@@ -30,6 +30,14 @@ class ProformaInvoicePdfController
             abort_unless($user->canAccessTenant($record->company), 403);
         }
 
+        return static::build($record)->stream(($record->number ?: 'proforma').'.pdf');
+    }
+
+    /** The Proforma Invoice as a PDF with its page numbers (also a page of the order's print set). */
+    public static function build(ProformaInvoice $record): \Barryvdh\DomPDF\PDF
+    {
+        $record->loadMissing(['quotation.lines', 'quotation.destinations', 'quotation.portalEnquiry', 'quotation.salesperson', 'quotation.fromLocation', 'quotation.toLocation', 'customer', 'company', 'consignmentNote']);
+
         $quotation = $record->quotation;
         $branch = $quotation?->branch ?? CurrentCompany::branch();
         $destinations = $quotation?->destinations->keyBy('id') ?? collect();
@@ -53,7 +61,6 @@ class ProformaInvoicePdfController
             'outstanding' => max(0, (float) $record->total_amount - (float) $record->paid_amount),
         ])->setPaper('a4');
 
-        \App\Support\PdfPageNumbers::stamp($pdf); // Page X of Y bottom right (client, 5 Nov 2026)
-        return $pdf->stream(($record->number ?: 'proforma').'.pdf');
+        return \App\Support\PdfPageNumbers::stamp($pdf); // Page X of Y bottom right (client, 5 Nov 2026)
     }
 }

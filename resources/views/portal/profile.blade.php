@@ -41,28 +41,7 @@
     </form>
 </div>
 
-<div class="card">
-    <h3>E-invoice details (LHDN buyer)</h3>
-    <p class="muted" style="margin-top:-.5rem">Used on your e-invoices. Changes apply after O&amp;G verifies them.</p>
-    <form method="POST" action="{{ route('portal.profile.einvoice') }}">
-        @csrf
-        <div class="grid-form">
-            <div><label>Buyer name *</label><input name="einvoice_buyer_name" value="{{ old('einvoice_buyer_name', $customer->einvoice_buyer_name ?: $customer->company_name) }}" required></div>
-            <div><label>Buyer TIN *</label><input name="einvoice_tin" value="{{ old('einvoice_tin', $customer->einvoice_tin ?: $customer->tin) }}" required></div>
-            <div><label>ID type *</label>
-                <select name="einvoice_id_type" required>
-                    @foreach ($idTypes as $value => $label)
-                        <option value="{{ $value }}" @selected(old('einvoice_id_type', $customer->einvoice_id_type ?: 'BRN') === $value)>{{ $label }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div><label>ID number *</label><input name="einvoice_id_value" value="{{ old('einvoice_id_value', $customer->einvoice_id_value ?: $customer->brn) }}" required></div>
-        </div>
-        <label>Buyer address</label>
-        <textarea name="einvoice_address" rows="2">{{ old('einvoice_address', $customer->einvoice_address ?: $customer->address) }}</textarea>
-        <div class="actions"><button type="submit">Save e-invoice details</button></div>
-    </form>
-</div>
+{{-- no E-invoice details card (client, 23 Nov 2026): the e-invoice uses the company details above --}}
 
 <div class="card">
     <h3>Persons in charge</h3>

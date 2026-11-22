@@ -146,7 +146,10 @@ class OrderDetail extends Page
         $detail = $this->detail();
         abort_unless($detail, 404);
 
-        if (request()->boolean('print')) {
+        // one PDF with every document of the order (client, 23 Nov 2026); the documents one by one only without it
+        if (request()->boolean('print') && $this->order() && ($set = \App\Support\OrderPrintSet::url($records = \App\Support\OrderPrintSet::recordsOf($this->order())))) {
+            $this->printDocs = [['label' => \App\Support\OrderPrintSet::summary(\App\Support\OrderPrintSet::documents($records)), 'url' => $set]];
+        } elseif (request()->boolean('print')) {
             // a COD order prints its Proforma Invoice with the CSN (client, 17 Nov 2026); Cash its Cash Bill; Term the CSN
             $cod = $this->order()?->orderType() === \App\Enums\OrderType::Cod;
             $this->printDocs = collect($detail['overview']['linked'] ?? [])
