@@ -301,6 +301,8 @@ class CreateQuotation extends CreateOrder
             'form.salesperson_id' => 'nullable|exists:users,id',
             'form.contact_person_id' => 'nullable|exists:users,id',
             'pairs.*.customer_do_number' => 'nullable|string|max:100',
+            // the extra charges of a product, on top of its pick-up minimum (user, 25 Nov 2026)
+            'pairs.*.extra_charge' => 'nullable|numeric|min:0|max:9999999',
             // each product's drop-off location: its price list price, and its special price once accepted
             'pairs.*.to_location_id' => 'required|exists:locations,id',
             // the new product and the special price block of each row
@@ -354,6 +356,30 @@ class CreateQuotation extends CreateOrder
         return UomResource::columnsFor($this->itemKind($item) ?: Uom::MEASUREMENT);
     }
 
+    /**
+     * "Duplicate" on a product (user, 25 Nov 2026): the same product again right under it - type, size, locations,
+     * minimums, extra charges and quantity ranges - for the user to change what differs.
+     */
+    public function duplicatePair(int $index): void
+    {
+        if (! isset($this->pairs[$index])) {
+            return;
+        }
+
+        $copy = $this->pairs[$index];
+        unset($copy['record_id']);
+        $copy['items'] = array_map(fn (array $item) => array_merge($item, ['photos' => [], 'existing_photos' => []]), array_values($copy['items'] ?? []));
+
+        array_splice($this->pairs, $index + 1, 0, [$copy]);
+        $this->photoUploads = [];
+    }
+
+    /** Section 3, the additional charges: each product's pick-up minimum plus its Extra charges, by pickup point. @return list<array{label: string, amount: float, minimum: float, extra: float}> */
+    public function extraChargeLines(array $pairs): array
+    {
+        return \App\Support\QuoteExtraCharges::lines($pairs);
+    }
+
     /** "+ Add range": the next quantity range of a row's special price block is shown (range A always is). */
     public function showRange(int $index, int $itemIndex = 0): void
     {
@@ -363,9 +389,9 @@ class CreateQuotation extends CreateOrder
 
     public function inOrder(int $index, string $method, mixed ...$arguments): void
     {
-        if ($method === 'showRange' && isset($this->orders[$index])) {
+        if (in_array($method, ['showRange', 'duplicatePair'], true) && isset($this->orders[$index])) {
             $this->switchToOrder($index);
-            $this->showRange(...array_map('intval', $arguments));
+            $this->{$method}(...array_map('intval', $arguments));
             $this->stashActive();
 
             return;

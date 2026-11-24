@@ -380,6 +380,25 @@ class CreateOrder extends Page
     }
 
     /**
+     * The sizes (size bands) of a Measurement product, to start a quotation row from (user, 25 Nov 2026): choosing
+     * one fills the L, W, H ranges and the weight, which stay editable. @return array<int, string>
+     */
+    public function sizeBandOptions(string $subCategory): array
+    {
+        if (trim($subCategory) === '') {
+            return [];
+        }
+
+        return Uom::query()
+            ->whereIn('id', $this->offeredProductIds())
+            ->where('category', Uom::MEASUREMENT)
+            ->where('sub_category', $subCategory)
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
+    }
+
+    /**
      * The sub-categories of a type's offered products (Pipe, Ladder, … for Item), chosen before the product
      * (user, 25 Oct 2026). Measurement's are measurementOptions(). @return array<string, string>
      */
@@ -1313,6 +1332,8 @@ class CreateOrder extends Page
             'expected_delivery_date' => '',
             // the day the goods are picked up (client, 18 Nov 2026): tomorrow to start, not before today
             'pickup_date' => today()->addDay()->toDateString(),
+            // Create quotation: the extra charges of the product, on top of its pick-up minimum (user, 25 Nov 2026)
+            'extra_charge' => '',
             // the lorry, when it is known already (client, 23 Nov 2026); blank = assigned later in CSN management
             'lorry_id' => '',
             // Driver notes (printed on the CSN) and Admin notes (internal), user 27 Oct 2026
@@ -1329,6 +1350,7 @@ class CreateOrder extends Page
             'line_type' => 'uom', 'catalog_key' => '', 'item_name' => '', 'uom' => '', 'quantity' => 1,
             // the product type first (Measurement / Item / Lorry, user 21 Oct 2026); a Measurement product is its
             // sub-category with the goods' size and weight: the size band they fit is the product priced
+            'size_band' => '',
             'kind' => '', 'sub_category' => '', 'base_item' => '', 'length' => '', 'length_max' => '', 'width' => '', 'width_max' => '', 'height' => '', 'height_max' => '', 'weight' => '',
             // a Measurement row whose size no band fits: named by its size, the price keyed in
             'no_band' => false,
@@ -1773,10 +1795,32 @@ class CreateOrder extends Page
             return;
         }
 
-        if (preg_match('/^(\d+)\.items\.(\d+)\.(kind|sub_category|base_item|length|length_max|width|width_max|height|height_max|weight)$/', $key, $m)) {
+        if (preg_match('/^(\d+)\.items\.(\d+)\.(kind|sub_category|base_item|length|length_max|width|width_max|height|height_max|weight|size_band)$/', $key, $m)) {
             $index = (int) $m[1];
             $itemIndex = (int) $m[2];
             $item = &$this->pairs[$index]['items'][$itemIndex];
+
+            // a size chosen from the product's sizes (user, 25 Nov 2026): its L, W, H ranges and weight fill the row,
+            // then the row goes on as if they were typed; the choice is not kept (the note names the band that fits)
+            if ($m[3] === 'size_band') {
+                $band = filled($value) ? Uom::query()->whereIn('id', $this->offeredProductIds())->where('category', Uom::MEASUREMENT)->find((int) $value) : null;
+                $item['size_band'] = '';
+
+                if (! $band || $this->itemKind($item) !== Uom::MEASUREMENT) {
+                    return;
+                }
+
+                $size = \App\Support\MeasurementBand::sampleSize($band);
+
+                // Create / Edit order key one value a side (not a range): the largest the size allows
+                if (! $this->isQuote()) {
+                    foreach (['length', 'width', 'height'] as $dim) {
+                        $size[$dim] = $size[$dim.'_max'];
+                    }
+                }
+
+                $item = array_merge($item, $size);
+            }
 
             // sub-category "Others" (user, 25 Oct 2026): a product not in the system, named and priced on this order
             // only (no product is created)

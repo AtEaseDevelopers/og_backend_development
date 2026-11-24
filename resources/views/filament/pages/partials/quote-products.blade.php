@@ -21,7 +21,7 @@
                     <th></th>
                 </tr>
             </thead>
-            <tbody>
+                {{-- each product is its own bordered box (user, 25 Nov 2026), with Duplicate and Remove at its top right --}}
                 @foreach ($pairs as $i => $pair)
                     @php
                         $item = $pair['items'][0] ?? [];
@@ -30,6 +30,20 @@
                         $row = "orders.{$oi}.pairs.{$i}";
                         $field = "{$row}.items.0";
                     @endphp
+                    <tbody class="ow-q-product" wire:key="ow-q{{ $oi }}-product-{{ $i }}">
+                    <tr class="ow-q-product-head">
+                        <td colspan="5">
+                            <div class="ow-q-product-bar">
+                                <span class="ow-q-product-title">Product {{ $i + 1 }}@if (filled($item['item_name'] ?? null)) <span class="ow-muted">· {{ $item['item_name'] }}</span>@endif</span>
+                                <span class="ow-actions">
+                                    <button type="button" wire:click="inOrder({{ $oi }}, 'duplicatePair', {{ $i }})" class="ow-btn ow-btn-sm" title="Add the same product again under this one, to change what differs">Duplicate</button>
+                                    @if (count($pairs) > 1)
+                                        <button type="button" wire:click="inOrder({{ $oi }}, 'removePair', {{ $i }})" class="ow-icon-btn" title="Remove this product" aria-label="Remove this product">✕</button>
+                                    @endif
+                                </span>
+                            </div>
+                        </td>
+                    </tr>
                     <tr wire:key="ow-q{{ $oi }}-row-{{ $i }}">
                         <td style="min-width:20rem">
                             <div class="ow-product-pick">
@@ -47,13 +61,26 @@
                                         @endforeach
                                         <option value="__new__">+ New product / size band…</option>
                                     </select>
+                                    {{-- the sizes the product has in Master Data → Measurements (user, 25 Nov 2026): choosing one
+                                         fills the L, W, H ranges and the weight below, which can then be edited --}}
+                                    @php $sizeBands = $new ? [] : $this->sizeBandOptions((string) ($item['sub_category'] ?? '')); @endphp
+                                    @if ($sizeBands !== [])
+                                        <select wire:model.live="{{ $field }}.size_band" class="ow-select" aria-label="Size" title="Choose one of this product's sizes: its L, W, H and weight are filled in below and can be edited">
+                                            <option value="">— Choose a size ({{ count($sizeBands) }}) to fill L, W, H —</option>
+                                            @foreach ($sizeBands as $id => $label)
+                                                <option value="{{ $id }}">{{ $label }}</option>
+                                            @endforeach
+                                        </select>
+                                    @endif
                                 @elseif ($kind !== '')
                                     {{-- type, then sub-category, then the product of that sub-category (user, 25 Oct 2026) --}}
                                     @php $sub = (string) ($item['sub_category'] ?? ''); @endphp
                                     <select wire:model.live="{{ $field }}.sub_category" class="ow-select" aria-label="Sub-category">
                                         <option value="">— Sub-category —</option>
-                                        @foreach ($this->subCategoryOptions($kind) as $value => $label)
-                                            <option value="{{ $value }}">{{ $label }}</option>
+                                        {{-- the option's value is the sub-category's NAME (user, 25 Nov 2026: it was its position in
+                                             the list - 0, 1, 2 - so no item or lorry of the sub-category was ever found) --}}
+                                        @foreach ($this->subCategoryOptions($kind) as $label)
+                                            <option value="{{ $label }}">{{ $label }}</option>
                                         @endforeach
                                     </select>
                                     <select wire:model.live="{{ $field }}.catalog_key" class="ow-select" aria-label="Product">
@@ -104,11 +131,7 @@
                              price is range A's (the one for quantity 1) --}}
                         {{-- no unit price, line total or quotation total (user, 21 Oct 2026): the quantity ranges below are the
                              price the customer is asked to agree to --}}
-                        <td style="width:3rem">
-                            @if (count($pairs) > 1)
-                                <button type="button" wire:click="inOrder({{ $oi }}, 'removePair', {{ $i }})" class="ow-icon-btn" title="Remove this product" aria-label="Remove this product">✕</button>
-                            @endif
-                        </td>
+                        <td style="width:1rem"></td>
                     </tr>
                     @if ($kind !== '')
                         @php $columns = $this->specialColumns($item); @endphp
@@ -163,7 +186,22 @@
                                                 <span>{{ $minimumLabels[$minimum] }}</span>
                                                 <input type="text" inputmode="decimal" autocomplete="off" wire:model.live.debounce.600ms="{{ $field }}.special.{{ $minimum }}" class="ow-input" x-on:input="{{ $decimalOnly }}">
                                             </label>
+                                            @if ($minimum === 'pickup_min_charge')
+                                                {{-- on top of the pick-up minimum (user, 25 Nov 2026): the two together are the pickup
+                                                     point's charge in "3. Additional charges" and on the PDF --}}
+                                                <label class="ow-dim">
+                                                    <span title="Added to the pick-up minimum: together they are this pickup point's charge in section 3 and on the quotation PDF">Extra charges (RM)</span>
+                                                    <input type="text" inputmode="decimal" autocomplete="off" wire:model.live.debounce.600ms="{{ $row }}.extra_charge" class="ow-input" x-on:input="{{ $decimalOnly }}">
+                                                    @error($ep.'pairs.'.$i.'.extra_charge')<div class="ow-field-error">{{ $message }}</div>@enderror
+                                                </label>
+                                            @endif
                                         @endforeach
+                                        @unless (in_array('pickup_min_charge', $columns['minimums'], true))
+                                            <label class="ow-dim">
+                                                <span>Extra charges (RM)</span>
+                                                <input type="text" inputmode="decimal" autocomplete="off" wire:model.live.debounce.600ms="{{ $row }}.extra_charge" class="ow-input" x-on:input="{{ $decimalOnly }}">
+                                            </label>
+                                        @endunless
                                     </div>
                                     @php
                                         // range A always; the others once filled (e.g. the default price's) or added with "+ Add range"
@@ -210,8 +248,9 @@
                             </td>
                         </tr>
                     @endif
+                    </tbody>
+                    @unless ($loop->last)<tbody class="ow-q-gap" aria-hidden="true"><tr><td colspan="5"></td></tr></tbody>@endunless
                 @endforeach
-            </tbody>
         </table>
     </div>
     <div style="margin-top:.6rem">
@@ -224,4 +263,37 @@
             @endforeach
         </datalist>
     @endforeach
+</div>
+
+{{-- 3. Additional charges (user, 25 Nov 2026): a summary, also printed under the quotation PDF - each pickup point's
+     pick-up minimum plus the Extra charges of its product --}}
+@php $extraLines = $this->extraChargeLines($pairs); @endphp
+<div class="ow-card ow-card-pad">
+    <div class="ow-card-title">3. Additional charges</div>
+    @if ($extraLines === [])
+        <p class="ow-muted" style="margin:0">None yet. A product with a pickup location is listed here with its pick-up minimum plus its Extra charges.</p>
+    @else
+        <div class="ow-table-wrap">
+            <table class="ow-price-table">
+                <thead>
+                    <tr>
+                        <th>Charge</th>
+                        <th class="ow-num">Pick-up minimum (RM)</th>
+                        <th class="ow-num">Extra charges (RM)</th>
+                        <th class="ow-num">Total (RM)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($extraLines as $line)
+                        <tr>
+                            <td>{{ $line['label'] }} <span class="ow-muted">ADD(+) · per service</span></td>
+                            <td class="ow-num">{{ number_format($line['minimum'], 2) }}</td>
+                            <td class="ow-num">{{ number_format($line['extra'], 2) }}</td>
+                            <td class="ow-num"><strong>{{ number_format($line['amount'], 2) }}</strong></td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
 </div>

@@ -191,6 +191,17 @@
         <div class="tw-line">No transport charges listed.</div>
     @endif
 
+    {{-- the additional charges (user, 25 Nov 2026), as the client's quotation: a title, a rule, a line per pickup point --}}
+    @if (! empty($extraCharges))
+        <div class="notes" style="margin-top:14px">
+            <div style="font-weight:bold">ADDITIONAL CHARGES</div>
+            <div style="border-top:1px dashed #000;width:210px;margin:1px 0 6px"></div>
+            @foreach ($extraCharges as $line)
+                <div style="font-weight:bold">{{ $line }}</div>
+            @endforeach
+        </div>
+    @endif
+
     <div class="notes">
         @foreach ($minimums as $line)
             <div>* {{ $line }}</div>

@@ -99,6 +99,14 @@
         .ow-page .ow-special-row td { background: rgb(248 250 252); padding-top: .5rem; padding-bottom: .65rem; }
         .dark .ow-page .ow-special-row td { background: rgb(17 24 39 / .45); }
         .ow-page .ow-special { display: grid; gap: .5rem; }
+        /* Create quotation: each product in its own bordered box (user, 25 Nov 2026) */
+        .ow-page .ow-q-product { outline: 1px solid rgb(148 163 184 / .7); outline-offset: -1px; }
+        .ow-page .ow-q-product-head td { background: rgb(241 245 249); padding: .35rem .6rem; border-bottom: 1px solid rgb(148 163 184 / .45); }
+        .dark .ow-page .ow-q-product-head td { background: rgb(30 41 59 / .8); }
+        .ow-page .ow-q-product-bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+        .ow-page .ow-q-product-title { font-weight: 600; font-size: .8rem; }
+        .ow-page .ow-q-gap td { height: .75rem; padding: 0; border: 0; background: transparent; }
+        .ow-page .ow-num { text-align: right; white-space: nowrap; }
         .ow-page .ow-special-title { font-size: .72rem; font-weight: 600; color: var(--ow-muted); }
         .ow-page .ow-special-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: .4rem; }
         .ow-page .ow-ranges { width: auto; border-collapse: collapse; font-size: .7rem; color: var(--ow-muted); }
@@ -809,6 +817,17 @@
                                                         @endforeach
                                                         <option value="{{ \App\Filament\Pages\CreateOrder::OTHER_PRODUCT }}">Others</option>
                                                     </select>
+                                                    {{-- the sizes the product has in Master Data → Measurements (user, 25 Nov 2026): choosing one
+                                                         fills L, W, H and the weight below (the largest the size allows), which can be edited --}}
+                                                    @php $sizeBands = ($locked ?? false) || ($item['sub_category'] ?? '') === \App\Filament\Pages\CreateOrder::OTHER_PRODUCT ? [] : $this->sizeBandOptions((string) ($item['sub_category'] ?? '')); @endphp
+                                                    @if ($sizeBands !== [])
+                                                        <select wire:model.live="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.size_band" class="ow-select" aria-label="Size" title="Choose one of this product's sizes: its L, W, H and weight are filled in below and can be edited">
+                                                            <option value="">— Choose a size ({{ count($sizeBands) }}) to fill L, W, H —</option>
+                                                            @foreach ($sizeBands as $id => $label)
+                                                                <option value="{{ $id }}">{{ $label }}</option>
+                                                            @endforeach
+                                                        </select>
+                                                    @endif
                                                     @if (($item['sub_category'] ?? '') === \App\Filament\Pages\CreateOrder::OTHER_PRODUCT)
                                                         <input type="text" wire:model.live.debounce.600ms="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.item_name" class="ow-input" placeholder="Product name" aria-label="Product name" autocomplete="off">
                                                     @endif
