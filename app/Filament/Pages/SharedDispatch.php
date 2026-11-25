@@ -159,7 +159,7 @@ class SharedDispatch extends Page implements HasForms
             Notification::make()
                 ->title('Assigned via shared dispatch')
                 ->body(sprintf(
-                    'CSN %s → DO %s on Job Sheet %s (lorry company %s, source %s)',
+                    'CSN %s → DO %s on Job %s (lorry company %s, source %s)',
                     $csn->number,
                     $do->number,
                     $do->jobSheet?->number,

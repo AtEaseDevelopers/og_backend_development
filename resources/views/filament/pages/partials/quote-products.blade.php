@@ -8,7 +8,7 @@
     $minimumLabels = ['pickup_min_charge' => 'Pick-up minimum (RM)', 'construction_min_charge' => 'Construction site minimum (RM)', 'drop_off_min_charge' => 'Drop-off minimum (RM)'];
     $decimalOnly = "\$el.value = \$el.value.replace(/[^0-9.]/g, '').replace(/(\\..*)\\./g, '\$1')";
 @endphp
-<div class="ow-card ow-card-pad">
+<div class="ow-card ow-card-pad" @if ($this->isViewOnly()) inert @endif>
     <div class="ow-card-title">2. Products</div>
     <div class="ow-table-wrap">
         <table class="ow-price-table ow-products">
@@ -61,17 +61,6 @@
                                         @endforeach
                                         <option value="__new__">+ New product / size band…</option>
                                     </select>
-                                    {{-- the sizes the product has in Master Data → Measurements (user, 25 Nov 2026): choosing one
-                                         fills the L, W, H ranges and the weight below, which can then be edited --}}
-                                    @php $sizeBands = $new ? [] : $this->sizeBandOptions((string) ($item['sub_category'] ?? '')); @endphp
-                                    @if ($sizeBands !== [])
-                                        <select wire:model.live="{{ $field }}.size_band" class="ow-select" aria-label="Size" title="Choose one of this product's sizes: its L, W, H and weight are filled in below and can be edited">
-                                            <option value="">— Choose a size ({{ count($sizeBands) }}) to fill L, W, H —</option>
-                                            @foreach ($sizeBands as $id => $label)
-                                                <option value="{{ $id }}">{{ $label }}</option>
-                                            @endforeach
-                                        </select>
-                                    @endif
                                 @elseif ($kind !== '')
                                     {{-- type, then sub-category, then the product of that sub-category (user, 25 Oct 2026) --}}
                                     @php $sub = (string) ($item['sub_category'] ?? ''); @endphp
@@ -167,7 +156,8 @@
                                                 {{-- L, W, H as min – max ranges, as on the order page (user, 28 Oct 2026): the size bands are ranges too --}}
                                                 @foreach (['length' => 'L (cm)', 'width' => 'W (cm)', 'height' => 'H (cm)'] as $dim => $dimLabel)
                                                     <div class="ow-dim">
-                                                        <span>{{ $dimLabel }} <span class="ow-req">*</span></span>
+                                                        {{-- optional (user, 25 Nov 2026): the price may be given before the size is known --}}
+                                                        <span>{{ $dimLabel }}</span>
                                                         <div class="ow-dim-range">
                                                             <input type="text" inputmode="decimal" autocomplete="off" placeholder="Min" aria-label="{{ $dimLabel }} min" wire:model.live.debounce.600ms="{{ $field }}.{{ $dim }}" class="ow-input" x-on:input="{{ $decimalOnly }}">
                                                             <span aria-hidden="true">–</span>
@@ -177,7 +167,7 @@
                                                 @endforeach
                                             @endif
                                             <label class="ow-dim">
-                                                <span>Weight (kg) @if ($kind === 'measurement')<span class="ow-req">*</span>@endif</span>
+                                                <span>Weight (kg)</span>
                                                 <input type="text" inputmode="decimal" autocomplete="off" wire:model.live.debounce.600ms="{{ $field }}.weight" class="ow-input" x-on:input="{{ $decimalOnly }}">
                                             </label>
                                         @endif

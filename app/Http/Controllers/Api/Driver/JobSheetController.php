@@ -26,7 +26,7 @@ class JobSheetController extends Controller
             ?? $trips->first();
 
         if (! $jobSheet) {
-            return response()->json(['message' => 'No job sheet for this date', 'data' => null, 'trips' => []], 404);
+            return response()->json(['message' => 'No job for this date', 'data' => null, 'trips' => []], 404);
         }
 
         return response()->json([
@@ -49,7 +49,7 @@ class JobSheetController extends Controller
     public function detail(Request $request, JobSheet $jobSheet): JsonResponse
     {
         $driverId = $request->user()->driver_id;
-        abort_unless((int) $jobSheet->driver_id === (int) $driverId, 403, 'This job sheet is not assigned to you.');
+        abort_unless((int) $jobSheet->driver_id === (int) $driverId, 403, 'This job is not assigned to you.');
 
         return response()->json(['data' => $this->transform($this->tripsQuery($driverId, null)->findOrFail($jobSheet->id), $driverId)]);
     }

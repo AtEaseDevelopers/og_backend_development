@@ -5,6 +5,8 @@
     /* the document number under its barcode: large and readable; printed nowhere else */
     .lh-qr { width: 190px; text-align: right; vertical-align: top; padding-top: 4px; }
     .lh-qr img { width: 180px; height: 40px; }
+    /* the copy a printed set is for, above the barcode (client, 26 Nov 2026): CUSTOMER COPY / CUSTOMER USE / OFFICE USE */
+    .lh-copy { font-size: 11px; font-weight: bold; letter-spacing: .08em; text-align: right; border: 1.5px solid #000; padding: 1px 6px; display: inline-block; margin-bottom: 3px; }
     .lh-qr-text { font-size: 14px; font-weight: bold; letter-spacing: .8px; margin-top: 2px; }
     /* the billing customer block: a bold label, the value in normal text (user, 6 Nov 2026) */
     table.bt { border-collapse: collapse; width: 100%; }

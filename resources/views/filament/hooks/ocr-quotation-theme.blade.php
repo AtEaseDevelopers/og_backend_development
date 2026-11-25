@@ -6,6 +6,11 @@
         color: rgb(17 24 39);
     }
 
+    /* readable in dark mode too (it stayed near-black on the dark page) */
+    .dark .fi-resource-ocr-uploads.fi-resource-list-records-page .fi-header-heading {
+        color: rgb(243 244 246);
+    }
+
     .fi-resource-ocr-uploads.fi-resource-list-records-page .fi-header-subheading {
         font-size: 0.9375rem;
         color: rgb(107 114 128);

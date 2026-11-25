@@ -24,7 +24,33 @@ class JobSheet extends Model
         'number', 'kind', 'parent_job_sheet_id', 'transfer_code', 'company_id', 'operating_branch_id', 'lorry_id', 'driver_id',
         'operating_date', 'status', 'is_shared_dispatch', 'checked_in_at',
         'trip_no', 'checked_in_lorry_id', 'planned_departure_at', 'departed_at', 'arrived_at', 'completed_at',
+        // the lorry, driver and attendant as they were when the job got them (client, 26 Nov 2026)
+        'lorry_no', 'lorry_type', 'driver_name', 'driver_phone', 'attendant_name', 'attendant_phone',
     ];
+
+    /**
+     * A job is a hard record (client, 26 Nov 2026): its lorry no., driver and attendant (names and phones) are copied
+     * onto it when it is made or given another lorry / driver, so a later change in Master Data leaves it as it was
+     * and only reaches the jobs made after.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $sheet): void {
+            if (! $sheet->exists || $sheet->isDirty('lorry_id')) {
+                $lorry = $sheet->lorry_id ? \App\Domains\MasterData\Models\Lorry::query()->withoutGlobalScopes()->find($sheet->lorry_id) : null;
+                $sheet->lorry_no = $lorry?->registration_no;
+                $sheet->lorry_type = $lorry?->type;
+            }
+
+            if (! $sheet->exists || $sheet->isDirty('driver_id')) {
+                $driver = $sheet->driver_id ? \App\Domains\MasterData\Models\Driver::query()->withoutGlobalScopes()->find($sheet->driver_id) : null;
+                $sheet->driver_name = $driver?->name;
+                $sheet->driver_phone = $driver?->phone;
+                $sheet->attendant_name = $driver?->attendant_name;
+                $sheet->attendant_phone = $driver?->attendant_phone;
+            }
+        });
+    }
 
     protected function casts(): array
     {

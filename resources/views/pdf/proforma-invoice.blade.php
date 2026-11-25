@@ -55,7 +55,7 @@
                 <td class="lh-small">@if ($branch?->sst_no)SST No. : {{ $branch->sst_no }}@endif</td>
             </tr></table>
         </div>
-    </td><td class="lh-qr"><img src="{{ \App\Support\BarcodeImage::code128DataUri($proforma->number) }}" alt="Barcode {{ $proforma->number }}"><div class="lh-qr-text">{{ $proforma->number }}</div></td></tr></table>
+    </td><td class="lh-qr">@if (filled($copyLabel ?? null))<div class="lh-copy">{{ $copyLabel }}</div>@endif<img src="{{ \App\Support\BarcodeImage::code128DataUri($proforma->number) }}" alt="Barcode {{ $proforma->number }}"><div class="lh-qr-text">{{ $proforma->number }}</div></td></tr></table>
     <div class="lh-rule"></div>
     {{-- the title at the left, no order type or payment line (client, 7 Nov 2026) --}}
     <table class="lh-meta"><tr>

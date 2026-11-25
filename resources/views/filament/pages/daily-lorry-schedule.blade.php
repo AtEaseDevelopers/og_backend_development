@@ -95,7 +95,7 @@
                 <table data-og-xtable class="w-full text-left text-sm">
                     <thead class="bg-gray-50 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:bg-white/5 dark:text-gray-400">
                         <tr>
-                            <th class="px-3 py-2">Job sheet</th>
+                            <th class="px-3 py-2">Job</th>
                             <th class="px-3 py-2">Lorry</th>
                             <th class="px-3 py-2">Driver</th>
                             <th class="px-3 py-2">From</th>

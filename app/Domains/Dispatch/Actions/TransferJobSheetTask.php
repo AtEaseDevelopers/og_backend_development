@@ -42,11 +42,11 @@ class TransferJobSheetTask
         $do->loadMissing(['jobSheet.lorry', 'jobSheet.driver', 'consignmentNote', 'driver', 'lorry']);
 
         if (! $do->job_sheet_id) {
-            throw new InvalidArgumentException('Delivery order is not on a Job Sheet.');
+            throw new InvalidArgumentException('Delivery order is not on a Job.');
         }
 
         if ($do->job_sheet_id === $toJobSheet->id) {
-            throw new InvalidArgumentException('Delivery order is already on the target Job Sheet.');
+            throw new InvalidArgumentException('Delivery order is already on the target Job.');
         }
 
         if ($do->status === DeliveryOrderStatus::Delivered) {

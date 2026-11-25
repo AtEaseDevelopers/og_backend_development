@@ -13,8 +13,15 @@
     }
 
     .fi-resource-missing-csn-logs.fi-resource-list-records-page .mc-page-intro {
-        margin-bottom: 1rem;
+        margin-bottom: 0;
     }
+
+    /* the cards close together (user, 26 Nov 2026: big gaps between them): the page's 2rem gap and each card's own
+       bottom margin become one 0.75rem gap */
+    .fi-resource-missing-csn-logs.fi-resource-list-records-page .grid.gap-y-8 { row-gap: 0.75rem; }
+    .fi-resource-missing-csn-logs.fi-resource-list-records-page .mc-stats-grid,
+    .fi-resource-missing-csn-logs.fi-resource-list-records-page .mc-rule-card,
+    .fi-resource-missing-csn-logs.fi-resource-list-records-page .mc-filter-card { margin-bottom: 0 !important; }
 
     .fi-resource-missing-csn-logs.fi-resource-list-records-page .mc-page-badges {
         display: flex;

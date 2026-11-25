@@ -53,10 +53,42 @@ class JobSheetPdfController
     public function __invoke(string $tenant, int|string $jobSheet): Response
     {
         abort_unless(Filament::auth()->user(), 403);
-
-        $sheet = JobSheet::query()->with(['lorry.defaultDriver', 'driver', 'operatingBranch', 'deliveryOrders'])->findOrFail($jobSheet);
         $companyId = CurrentCompany::id();
+
+        // several jobs ticked on the list (client, 26 Nov 2026): ?ids=1,2 - one PDF, each job after the other
+        $ids = collect(explode(',', (string) request()->query('ids')))->map(fn ($id) => (int) $id)->filter()->unique()->take(100);
+
+        if ($ids->isNotEmpty()) {
+            $sheets = JobSheet::query()->whereIn('id', $ids)->orderBy('operating_date')->orderBy('id')->get();
+            abort_if($sheets->isEmpty() || $sheets->contains(fn (JobSheet $s) => $companyId && (int) $s->company_id !== (int) $companyId), 404);
+
+            $merged = new \setasign\Fpdi\Fpdi;
+            $merged->SetAutoPageBreak(false);
+
+            foreach ($sheets as $one) {
+                $pages = $merged->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString(static::build($one)->output()));
+
+                for ($page = 1; $page <= $pages; $page++) {
+                    $template = $merged->importPage($page);
+                    $size = $merged->getTemplateSize($template);
+                    $merged->AddPage($size['orientation'], [$size['width'], $size['height']]);
+                    $merged->useTemplate($template);
+                }
+            }
+
+            return response($merged->Output('S'), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="jobs-'.$sheets->count().'.pdf"']);
+        }
+
+        $sheet = JobSheet::query()->findOrFail($jobSheet);
         abort_if($companyId && (int) $sheet->company_id !== (int) $companyId, 404);
+
+        return static::build($sheet)->stream($sheet->number.'.pdf');
+    }
+
+    /** One job as a PDF with its page numbers. */
+    public static function build(JobSheet $sheet): \Barryvdh\DomPDF\PDF
+    {
+        $sheet->loadMissing(['lorry.defaultDriver', 'driver', 'operatingBranch', 'deliveryOrders']);
 
         $dos = $sheet->deliveryOrders->sortBy('id')->values();
         $subsheets = Subsheet::query()->whereIn('id', $dos->pluck('subsheet_id')->filter()->all())->get()->keyBy('id');
@@ -118,18 +150,20 @@ class JobSheetPdfController
             'sheet' => [
                 'number' => $sheet->number,
                 'date' => $sheet->operating_date?->format('d/m/Y'),
-                'lorry' => (string) ($sheet->lorry?->registration_no ?? ''),
-                'type' => (string) ($sheet->lorry?->type ?? ''),
+                // as kept on the job (a hard record: a later change in Master Data does not reach it)
+                'lorry' => (string) ($sheet->lorry_no ?? $sheet->lorry?->registration_no ?? ''),
+                'type' => (string) ($sheet->lorry_type ?? $sheet->lorry?->type ?? ''),
                 'lorry_company' => strtoupper((string) ($driver?->lorry_company ?? '')),
-                'driver' => strtoupper((string) ($driver?->name ?? '')),
-                'driver_tel' => (string) ($driver?->phone ?? ''),
+                'driver' => strtoupper((string) ($sheet->driver_name ?? $driver?->name ?? '')),
+                'driver_tel' => (string) ($sheet->driver_phone ?? $driver?->phone ?? ''),
+                'attendant' => strtoupper((string) ($sheet->attendant_name ?? '')),
+                'attendant_tel' => (string) ($sheet->attendant_phone ?? ''),
                 'branch' => (string) ($sheet->operatingBranch?->code ?? ''),
             ],
             'printedAt' => now()->format('d/m/Y').' Time: '.now()->format('H:i'),
             'groups' => $groups->isEmpty() ? collect([['code' => '', 'title' => 'Self', 'rows' => [], 'qty_total' => 0.0, 'advance_total' => 0.0]]) : $groups,
         ])->setPaper('a4'); // portrait (client, 13 Nov 2026)
 
-        \App\Support\PdfPageNumbers::stamp($pdf); // Page X of Y bottom right (client, 5 Nov 2026)
-        return $pdf->stream($sheet->number.'.pdf');
+        return \App\Support\PdfPageNumbers::stamp($pdf); // Page X of Y bottom right (client, 5 Nov 2026)
     }
 }

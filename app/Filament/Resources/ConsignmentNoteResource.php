@@ -9,6 +9,7 @@ use App\Domains\Dispatch\Actions\AssignCsnToLorry;
 use App\Domains\Dispatch\Actions\AssignDeliveryOrderToLorry;
 use App\Domains\Dispatch\Actions\CreateSubsheet;
 use App\Domains\Dispatch\Models\DeliveryOrder;
+use App\Domains\Dispatch\Models\JobSheet;
 use App\Domains\Dispatch\Models\Subsheet;
 use App\Domains\MasterData\Models\Customer;
 use App\Domains\MasterData\Models\Driver;
@@ -77,12 +78,8 @@ class ConsignmentNoteResource extends Resource
             $query->where(fn (Builder $q) => $q->where('company_id', $companyId)->orWhere('moved_to_company_id', $companyId));
         }
 
-        // a transfer code's staff only see the CSNs with a subsheet of their codes (user, 10 Nov 2026)
-        if (($codes = static::staffTransferCodes()) !== null) {
-            $query->whereHas('subsheets', fn (Builder $s) => $s->whereIn('transfer_code', $codes));
-        }
-
-        return $query;
+        // a transfer code's staff see only the CSNs of their codes (user, 10 and 26 Nov 2026)
+        return \App\Support\TransferCodeAccess::csns($query);
     }
 
     /**
@@ -154,6 +151,9 @@ class ConsignmentNoteResource extends Resource
                 // the day the goods are picked up (client, 18 Nov 2026); changed on the order page
                 Tables\Columns\TextColumn::make('pickup_date')
                     ->label('Pickup date')
+                    // a Customer Drop Off (Store) is not picked up (user, 26 Nov 2026): "—"; the day strip still lists it
+                    // on the day its CSN was made
+                    ->state(fn (ConsignmentNote $record) => ($record->service_type?->value ?? $record->service_type) === \App\Enums\ServiceType::Store->value ? null : $record->pickup_date)
                     ->date('d M Y')
                     ->placeholder('—')
                     ->sortable()
@@ -276,6 +276,8 @@ class ConsignmentNoteResource extends Resource
                             ->select('lorries.registration_no'),
                         $direction,
                     ))
+                    // which trip of the lorry it is on, e.g. "Trip 2 · KL0063" (user, 26 Nov 2026)
+                    ->description(fn (ConsignmentNote $record): ?string => ($sheet = $record->deliveryOrder?->jobSheet) ? $sheet->tripLabel().' · '.$sheet->number : null)
                     ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('subsheets_count')
                     ->counts('subsheets')
@@ -454,7 +456,7 @@ class ConsignmentNoteResource extends Resource
 
                             Notification::make()
                                 ->title('Transferred to '.$transfer->toLorry?->registration_no.' / '.($transfer->toDriver?->name ?? 'no driver'))
-                                ->body('Job sheet '.$transfer->toJobSheet?->number.'. Both drivers notified.')
+                                ->body('Job '.$transfer->toJobSheet?->number.'. Both drivers notified.')
                                 ->success()
                                 ->send();
                         } catch (Throwable $e) {
@@ -511,6 +513,9 @@ class ConsignmentNoteResource extends Resource
                 Tables\Actions\Action::make('assignLorry')
                     ->label('Assign to Lorry')
                     ->icon('heroicon-o-truck')
+                    // not in the row's menu (user, 26 Nov 2026): tick the CSN and use Assign to lorry above the table;
+                    // (the CSN page keeps its own Assign to Lorry button)
+                    ->hidden()
                     ->visible(fn (ConsignmentNote $record) => ! $record->deliveryOrder()->exists()
                         && $record->status !== CsnStatus::Cancelled
                         && $record->canAssignToLorry())
@@ -713,8 +718,8 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
         $parts = array_filter([
             $record->customer_do_number ? 'DO '.e($record->customer_do_number) : null,
             $record->sa_prefix ? e($record->sa_prefix) : null,
-            // the CSN's own lorry (its main delivery order)
-            $mainLorry ? static::lorryPlate($mainLorry) : null,
+            // the CSN's own lorry (its main delivery order) and which of its trips, e.g. "JVW 5123 · T2" (user, 26 Nov 2026)
+            $mainLorry ? static::lorryPlate($mainLorry.(($trip = $record->deliveryOrder?->jobSheet?->trip_no) ? ' · T'.$trip : '')) : null,
         ]);
 
         // no transfer code shown on the CSN list (client, 11 Nov 2026): not after the CSN number, not on the subsheet
@@ -803,7 +808,7 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
      */
     public static function lorryOptions(array $excludeIds = []): array
     {
-        $query = Lorry::query()->where('is_active', true)->orderBy('registration_no');
+        $query = \App\Support\TransferCodeAccess::lorries(Lorry::query()->where('is_active', true)->orderBy('registration_no'));
 
         if ($companyId = CurrentCompany::id()) {
             $query->where(function ($q) use ($companyId) {
@@ -938,17 +943,30 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
 
         // an order with a chartered lorry (user, 13 Nov 2026): a note of the size chartered and the fleet vehicles of
         // that size, over the lorry field — for the CSNs being assigned and those of the subsheets
-        $fit = \App\Support\CharteredLorryFit::banner(($csns ?? collect())->concat($subsheets->map(fn ($subsheet) => $subsheet->consignmentNote)));
+        // no banner (client, 26 Nov 2026): each lorry shows its size, and the ones that fit are tagged and listed first
+        $assigned = ($csns ?? collect())->concat($subsheets->map(fn ($subsheet) => $subsheet->consignmentNote));
+        $hint = \App\Support\CharteredLorryFit::hint($assigned);
 
         $fields = [
-            ...($fit ? [Forms\Components\Placeholder::make('chartered_lorry_fit')->hiddenLabel()->content($fit)->columnSpanFull()] : []),
             Forms\Components\Select::make('lorry_id')
                 ->label('Lorry')
                 ->placeholder('Select lorry')
-                ->helperText('The lorry\'s default driver drives it.')
-                ->options(fn () => static::lorryOptions())
+                ->helperText(($hint ? $hint.' ' : '').'The lorry\'s default driver drives it.')
+                ->options(fn () => \App\Support\CharteredLorryFit::options($assigned))
+                ->allowHtml()
                 ->required()
                 ->searchable()
+                ->live()
+                ->afterStateUpdated(fn ($state, Forms\Set $set) => $set('job_sheet_id', static::openTrips($state)->keys()->first()))
+                ->columnSpanFull(),
+            // a lorry with Trip 1 and Trip 2 open today: choose the trip (user, 26 Nov 2026); the latest one by default
+            Forms\Components\Select::make('job_sheet_id')
+                ->label('Trip')
+                ->options(fn (Forms\Get $get) => static::openTrips($get('lorry_id'))->all())
+                ->visible(fn (Forms\Get $get) => static::openTrips($get('lorry_id'))->count() > 1)
+                ->required(fn (Forms\Get $get) => static::openTrips($get('lorry_id'))->count() > 1)
+                ->selectablePlaceholder(false)
+                ->helperText('This lorry has more than one open trip today. Choose the trip this goes on.')
                 ->columnSpanFull(),
         ];
 
@@ -986,6 +1004,7 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
     {
         [$done, $doneSubsheets, $moved, $skipped] = [0, 0, 0, []];
         $lorry = Lorry::query()->findOrFail($data['lorry_id']);
+        $trip = filled($data['job_sheet_id'] ?? null) ? JobSheet::query()->where('lorry_id', $lorry->id)->find($data['job_sheet_id']) : null;
 
         foreach ($records as $record) {
             if ($record->status === CsnStatus::Cancelled) {
@@ -999,13 +1018,14 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
 
                 if ($main) {
                     // already on a lorry: move it to the lorry picked (a delivered / cancelled delivery is refused)
-                    if ((int) $main->lorry_id === (int) $lorry->id) {
+                    // the same lorry: skipped, unless another of its trips was chosen (moves Trip 1 -> Trip 2)
+                    if ((int) $main->lorry_id === (int) $lorry->id && (! $trip || (int) $main->job_sheet_id === (int) $trip->id)) {
                         $skipped[] = $record->number.' (already on '.$lorry->registration_no.')';
 
                         continue;
                     }
 
-                    app(AssignDeliveryOrderToLorry::class)->execute($main, $lorry);
+                    app(AssignDeliveryOrderToLorry::class)->execute($main, $lorry, null, null, $trip);
                     $moved++;
                 } elseif (! $record->canAssignToLorry()) {
                     $skipped[] = $record->number.' (not ready for dispatch)';
@@ -1202,19 +1222,48 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
         return $location ? strtoupper($location->name) : null;
     }
 
-    /** Puts one CSN on the lorry of the form (driver: the lorry's default driver; today's trip). */
+    /**
+     * A lorry's open (not completed) own trips on a date, newest first, as "Trip 2 · KL0063 (Draft)".
+     *
+     * @return \Illuminate\Support\Collection<int, string>
+     */
+    public static function openTrips(mixed $lorryId, ?string $date = null): \Illuminate\Support\Collection
+    {
+        if (blank($lorryId)) {
+            return collect();
+        }
+
+        return JobSheet::query()
+            ->where('kind', 'main')
+            ->where('lorry_id', $lorryId)
+            ->whereDate('operating_date', $date ?? now()->toDateString())
+            ->where('status', '!=', \App\Enums\JobSheetStatus::Completed->value)
+            ->orderByDesc('trip_no')
+            ->get(['id', 'number', 'trip_no', 'status'])
+            ->mapWithKeys(fn (JobSheet $sheet) => [$sheet->id => $sheet->tripLabel().' · '.$sheet->number.' ('.$sheet->status->getLabel().')']);
+    }
+
+    /** Puts one CSN on the lorry of the form (driver: the lorry's default driver; the trip chosen, else the open one). */
     public static function runAssignAndSubsheets(ConsignmentNote $record, array $data, bool $notify = true): void
     {
+        $lorry = Lorry::findOrFail($data['lorry_id']);
+        $trip = filled($data['job_sheet_id'] ?? null)
+            ? JobSheet::query()->where('lorry_id', $lorry->id)->find($data['job_sheet_id'])
+            : null;
+
         $do = app(AssignCsnToLorry::class)->execute(
             $record,
-            Lorry::findOrFail($data['lorry_id']),
+            $lorry,
             $data['operating_date'] ?? null,
             filled($data['driver_id'] ?? null) ? (int) $data['driver_id'] : null,
+            null,
+            $trip,
         );
 
         if ($notify) {
+            $do->loadMissing('jobSheet');
             Notification::make()
-                ->title('Assigned — DO '.$do->number)
+                ->title('Assigned — DO '.$do->number.' · '.$do->jobSheet?->tripLabel().' ('.$do->jobSheet?->number.')')
                 ->success()
                 ->send();
         }

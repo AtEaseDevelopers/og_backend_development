@@ -1,4 +1,13 @@
 <style>
+    /* Every filter section: Reset and Search sit at the end (right), never in the middle (user, 26 Nov 2026) */
+    @media (min-width: 768px) {
+        body.fi-panel-admin :is(.js-filter-actions, .bb-filter-actions, .cl-filter-actions, .dm-filter-actions, .fd-filter-actions, .mc-filter-actions, .pl-filter-actions) {
+            grid-column: 1 / -1 !important;
+            justify-content: flex-end !important;
+            margin-left: auto;
+        }
+    }
+
     body.fi-panel-admin .fi-main-sidebar > div:first-child {
         flex-shrink: 0;
         overflow: hidden !important;

@@ -54,6 +54,6 @@ class ScanValidationController extends Controller
     {
         $driverId = $request->user()->driver_id;
         abort_unless($driverId, 403, 'No driver profile linked to this account.');
-        abort_if($jobSheet->driver_id && (int) $jobSheet->driver_id !== (int) $driverId, 403, 'This job sheet is not assigned to you.');
+        abort_if($jobSheet->driver_id && (int) $jobSheet->driver_id !== (int) $driverId, 403, 'This job is not assigned to you.');
     }
 }

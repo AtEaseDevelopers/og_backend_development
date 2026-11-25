@@ -59,6 +59,13 @@ class ExpressCounterOrderTest extends TestCase
         $set = fn ($records) => array_map(fn (array $doc) => class_basename($doc['document']), \App\Support\OrderPrintSet::documents($records->map->fresh()));
         $this->assertSame(['ProformaInvoice', 'ConsignmentNote'], $set($cod));
         $this->assertSame(['ConsignmentNote', 'ConsignmentNote'], $set($term));
+        // each copy named above its barcode (client, 26 Nov 2026)
+        $copies = fn ($records) => array_column(\App\Support\OrderPrintSet::documents($records->map->fresh()), 'copy');
+        $this->assertSame(['CUSTOMER COPY', 'OFFICE USE'], $copies($cod));
+        $this->assertSame(['CUSTOMER USE', 'OFFICE USE'], $copies($term));
+        $printed = (new \Smalot\PdfParser\Parser)->parseContent(\App\Support\OrderPrintSet::pdf(\App\Support\OrderPrintSet::documents($term->map->fresh())))->getPages();
+        $this->assertStringContainsString('CUSTOMER USE', $printed[0]->getText());
+        $this->assertStringContainsString('OFFICE USE', $printed[count($printed) - 1]->getText());
         $this->assertSame('Proforma Invoice ×1 · CSN ×1', \App\Support\OrderPrintSet::summary(\App\Support\OrderPrintSet::documents($cod->map->fresh())));
 
         $pages = fn (string $pdf) => (new \setasign\Fpdi\Fpdi)->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($pdf));
@@ -74,6 +81,13 @@ class ExpressCounterOrderTest extends TestCase
         $response = $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF', $response->getContent());
         $this->assertGreaterThanOrEqual(4, $pages($response->getContent()));
+
+        // several CSNs in one PDF, each once (Bulk order processing, client 26 Nov 2026)
+        $twoCsns = [$cod->first()->fresh()->consignmentNotes()->value('id'), $term->first()->fresh()->consignmentNotes()->value('id')];
+        $csnsUrl = \App\Support\OrderPrintSet::csnsUrl($twoCsns);
+        $this->assertStringContainsString('csns=', (string) $csnsUrl);
+        $both = $this->get($csnsUrl)->assertOk()->assertHeader('Content-Type', 'application/pdf')->getContent();
+        $this->assertSame(2 * $csnPages, $pages($both));
 
         // the job sheet's COD (RM) column (client, 23 Nov 2026): what a COD CSN still owes, nothing for Credit / Term
         $codCsn = $cod->first()->fresh()->consignmentNotes()->firstOrFail();
@@ -95,6 +109,28 @@ class ExpressCounterOrderTest extends TestCase
         $this->assertSame($in3, $delivery->jobSheet->operating_date->toDateString());
         // without a lorry the CSN waits, as before
         $this->assertNull($term->first()->fresh()->consignmentNotes()->firstOrFail()->deliveryOrder()->first());
+
+        // a Pickup order (client, 26 Nov 2026): its CSN comes with a Pickup task, not on a lorry; a Customer Drop Off has none
+        $pickupCsn = $term->first()->fresh()->consignmentNotes()->firstOrFail();
+        $task = $pickupCsn->subsheets()->firstOrFail();
+        $this->assertSame('incoming_psi', $task->task_type);
+        $this->assertNull($task->delivery_order_id);
+        $this->assertSame(0, $drop->first()->fresh()->consignmentNotes()->firstOrFail()->subsheets()->where('task_type', 'incoming_psi')->count());
+        // with a lorry chosen on the order, that lorry collects and delivers: no separate pickup task
+        $this->assertSame(0, $withLorry->first()->fresh()->consignmentNotes()->firstOrFail()->subsheets()->count());
+
+        // a DO number used before (client, 26 Nov 2026): each number between the commas is checked; a warning, not a refusal
+        $cod->first()->update(['customer_do_number' => 'DO-7374, DO-8000']);
+        \Livewire\Livewire::test(\App\Filament\Pages\CreateOrder::class)
+            ->set('orders.0.form.customer_id', (string) $customer->id)
+            ->set('orders.0.pairs.0.customer_do_number', '12345, DO-7374')
+            ->assertSeeText('Used before: DO-7374')
+            ->assertDontSeeText('Used before: 12345')
+            ->set('orders.0.pairs.0.customer_do_number', '12345')
+            ->assertDontSeeText('Used before');
+
+        // View CSN on a record with one CSN opens that CSN's page
+        $this->assertStringContainsString('/consignment-notes/'.$pickupCsn->id, (string) app(\App\Support\OrderDetailData::class)->for('order', $term->first()->id)['banner']['cta_value']);
 
         // a Cash record is left to its payment
         $cash = $order(['order_type' => 'cash'] + $pair);

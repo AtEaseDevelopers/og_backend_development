@@ -120,7 +120,10 @@ class UpdateOrderRecords
     {
         $status = $order->status instanceof QuotationStatus ? $order->status : QuotationStatus::tryFrom((string) $order->status);
 
-        if (! $status || ! $status->isEditable()) {
+        // a confirmed order is open to an admin who may amend it, until its CSN is delivered (AmendOrder)
+        $amending = $status && ! $status->isEditable() && AmendOrder::amendable($order);
+
+        if (! $status || (! $status->isEditable() && ! $amending)) {
             return [
                 'label' => 'Locked · '.($status?->getLabel() ?? 'Unknown status'),
                 'note' => 'This record is '.strtolower((string) ($status?->getLabel() ?? 'locked')).' and is shown read-only. Confirmed records are changed with the Revise action on the order page.',
@@ -983,6 +986,10 @@ class UpdateOrderRecords
             }
 
             if (filled($data['customer_id'] ?? null) && (int) $data['customer_id'] !== (int) $order->customer_id) {
+                if ($order->status->isConfirmedOrLater() || $order->status === QuotationStatus::Converted) {
+                    throw new InvalidArgumentException($order->number.': the customer of a confirmed order cannot be changed.');
+                }
+
                 $fields['customer_id'] = (int) $data['customer_id'];
                 $consignor = OrderFormOptions::consignorStateForCustomer((string) $data['customer_id'], withPickupPreset: false);
                 $fields += Arr::only($consignor, ['attention', 'terms_of_payment']);
@@ -1145,6 +1152,11 @@ class UpdateOrderRecords
         }
 
         $order->refresh();
+
+        // an amended confirmed order: its CSN takes the change (client, 26 Nov 2026)
+        if ($order->consignmentNotes()->exists()) {
+            app(AmendOrder::class)->syncCsn($order);
+        }
 
         if (abs($oldTotal - (float) $order->total_amount) >= 0.005) {
             $changes[] = 'total RM '.number_format($oldTotal, 2).' → RM '.number_format((float) $order->total_amount, 2);

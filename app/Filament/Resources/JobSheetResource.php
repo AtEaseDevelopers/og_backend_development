@@ -42,11 +42,11 @@ class JobSheetResource extends Resource
 
     protected static ?int $navigationSort = 4;
 
-    protected static ?string $navigationLabel = 'Job Sheet Management';
+    protected static ?string $navigationLabel = 'Job Management';
 
-    protected static ?string $modelLabel = 'Job Sheet';
+    protected static ?string $modelLabel = 'Job';
 
-    protected static ?string $pluralModelLabel = 'Job Sheets';
+    protected static ?string $pluralModelLabel = 'Jobs';
 
     public static function form(Form $form): Form
     {
@@ -93,7 +93,7 @@ class JobSheetResource extends Resource
         return $table
             ->columns([
                 Tables\Columns\TextColumn::make('number')
-                    ->label('Job Sheet Number')
+                    ->label('Job Number')
                     // a transfer job sheet (client's BA, 3 Nov 2026): its code and the trip it was opened from
                     ->description(fn (JobSheet $record) => $record->isTransfer() ? 'Transfer '.$record->transfer_code.' · from '.($record->parent?->number ?? '—') : null)
                     ->sortable(),
@@ -117,12 +117,23 @@ class JobSheetResource extends Resource
                 Tables\Columns\TextColumn::make('operatingBranch.name')
                     ->label('Operating company')
                     ->sortable(),
-                Tables\Columns\TextColumn::make('lorry.registration_no')
+                // the lorry, driver and attendant as kept on the job (client, 26 Nov 2026: a hard record; a later change
+                // in Master Data does not reach it)
+                Tables\Columns\TextColumn::make('lorry_no')
                     ->label('Lorry')
+                    ->state(fn (JobSheet $record) => $record->lorry_no ?? $record->lorry?->registration_no)
                     ->placeholder('Unassigned')
                     ->sortable(),
-                Tables\Columns\TextColumn::make('driver.name')
+                Tables\Columns\TextColumn::make('driver_name')
                     ->label('Driver')
+                    ->state(fn (JobSheet $record) => $record->driver_name ?? $record->driver?->name)
+                    ->description(fn (JobSheet $record) => $record->driver_phone)
+                    ->placeholder('—')
+                    ->sortable(),
+                Tables\Columns\TextColumn::make('attendant_name')
+                    ->label('Attendant')
+                    ->description(fn (JobSheet $record) => $record->attendant_phone)
+                    ->placeholder('—')
                     ->sortable(),
                 // Named after Laravel's withCount alias (delivery_orders_count), or the cell stays empty and the sort has no column
                 // a transfer job sheet waiting for a lorry has no delivery orders yet: its legs count as its tasks
@@ -138,6 +149,21 @@ class JobSheetResource extends Resource
                     ->formatStateUsing(fn ($state, JobSheet $record) => $record->isUnassigned() ? 'Unassigned' : ($state instanceof JobSheetStatus ? $state->getLabel() : $state))
                     ->color(fn ($state, JobSheet $record) => $record->isUnassigned() ? 'warning' : ($state instanceof JobSheetStatus ? $state->getColor() : 'gray'))
                     ->sortable(),
+            ])
+            // tick jobs and print them together (client, 26 Nov 2026): one PDF in a new tab
+            ->bulkActions([
+                Tables\Actions\BulkAction::make('printTicked')
+                    ->label('Print')
+                    ->icon('heroicon-o-printer')
+                    ->color('primary')
+                    ->deselectRecordsAfterCompletion()
+                    ->action(function (\Illuminate\Support\Collection $records, $livewire): void {
+                        $url = route('filament.admin.job-sheets.pdf', ['tenant' => \Filament\Facades\Filament::getTenant(), 'jobSheet' => $records->first()->id, 'ids' => $records->pluck('id')->implode(',')]);
+                        $livewire->js('window.open('.json_encode($url).', "_blank")');
+                        \Filament\Notifications\Notification::make()->title($records->count().' job(s) ready to print')
+                            ->actions([\Filament\Notifications\Actions\Action::make('open')->label('Open PDF')->button()->url($url, shouldOpenInNewTab: true)])
+                            ->success()->send();
+                    }),
             ])
             ->actions([
                 // the Job Sheet print (client's layout, a page per job sheet code), user 27 Oct 2026
@@ -188,14 +214,14 @@ class JobSheetResource extends Resource
                             ->required(),
                         Forms\Components\Select::make('mode')
                             ->options([
-                                'job_sheet' => 'Existing Job Sheet',
-                                'lorry' => 'Another lorry (create/find Job Sheet)',
+                                'job_sheet' => 'Existing Job',
+                                'lorry' => 'Another lorry (create/find Job)',
                             ])
                             ->default('lorry')
                             ->live()
                             ->required(),
                         Forms\Components\Select::make('to_job_sheet_id')
-                            ->label('Target Job Sheet')
+                            ->label('Target Job')
                             ->options(fn (JobSheet $record) => JobSheet::query()
                                 ->where('id', '!=', $record->id)
                                 ->whereDate('operating_date', $record->operating_date)

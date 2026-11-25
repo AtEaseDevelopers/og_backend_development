@@ -29,23 +29,23 @@
     {{-- transfer job sheets (client's BA, 3 Nov 2026): a transfer sheet shows its origin; a main sheet the sheets opened from it --}}
     @if ($transfer['is_transfer'] ?? false)
         <div class="jsv-card">
-            <div class="jsv-card-title">Transfer job sheet · code {{ $transfer['code'] ?? '—' }}</div>
+            <div class="jsv-card-title">Transfer job · code {{ $transfer['code'] ?? '—' }}</div>
             <div style="font-size:.85rem">
                 @if ($transfer['origin'] ?? null)
                     Opened from <a href="{{ $transfer['origin']['url'] }}" wire:navigate class="jsv-action-link">{{ $transfer['origin']['number'] }}</a>
                     (main lorry {{ $display($transfer['origin']['lorry'] ?? null) }}).
                 @endif
                 @if ($transfer['unassigned'] ?? false)
-                    <strong>Unassigned</strong> · use <em>Assign job sheet</em> to give every leg on it to a lorry and driver.
+                    <strong>Unassigned</strong> · use <em>Assign job</em> to give every leg on it to a lorry and driver.
                 @endif
             </div>
         </div>
     @elseif (($transfer['sheets'] ?? []) !== [])
         <div class="jsv-card">
-            <div class="jsv-card-title">Transfer job sheets opened from this trip</div>
+            <div class="jsv-card-title">Transfer jobs opened from this trip</div>
             <div class="jsv-table-wrap">
                 <table class="jsv-table">
-                    <thead><tr><th>Job sheet</th><th>Code</th><th>Legs</th><th>Lorry</th><th>Driver</th><th>Status</th></tr></thead>
+                    <thead><tr><th>Job</th><th>Code</th><th>Legs</th><th>Lorry</th><th>Driver</th><th>Status</th></tr></thead>
                     <tbody>
                         @foreach ($transfer['sheets'] as $sheet)
                             <tr>
@@ -121,7 +121,7 @@
                 </div>
             </div>
         @empty
-            <div class="jsv-empty">No tasks assigned to this job sheet yet.</div>
+            <div class="jsv-empty">No tasks assigned to this job yet.</div>
         @endforelse
     </div>
 

@@ -165,6 +165,11 @@ class OrderDetail extends Page
 
         $this->initPricing($detail);
 
+        // after an amend that raised a Cash order's total: the pop-up for the balance Cash Bill opens at once
+        if (request()->boolean('balance') && $this->balanceDue()) {
+            $this->defaultAction = 'issueBalanceBill';
+        }
+
         // Section A: hold the enquiry while it is being prepared (released when sent / confirmed)
         $enquiry = $detail['enquiry'];
         if ($enquiry && auth()->user() && in_array($detail['stage']['key'], ['enquiry', 'quotation'], true) && ! $enquiry->acquireLock(auth()->user())) {
@@ -1305,6 +1310,42 @@ class OrderDetail extends Page
             });
     }
 
+    /** A Cash order amended to a higher total: what is still to bill (AmendOrder), for whoever may amend. */
+    public function balanceDue(): ?array
+    {
+        $order = $this->order();
+
+        return $order && \App\Support\Permissions::allows('orders.amend') ? \App\Domains\Quotation\Actions\AmendOrder::cashBalance($order) : null;
+    }
+
+    /** "The amount is different": a Cash Bill for the balance, referring to the first one (client, 26 Nov 2026). */
+    public function issueBalanceBillAction(): Action
+    {
+        return Action::make('issueBalanceBill')
+            ->label('Issue Cash Bill for the balance')
+            ->icon('heroicon-o-document-plus')
+            ->modalHeading('The order amount is different')
+            ->modalDescription(function (): string {
+                $due = $this->balanceDue();
+
+                return $due
+                    ? 'The order total is now RM '.number_format($due['total'], 2).'; RM '.number_format($due['billed'], 2).' was billed on Cash Bill '.$due['first']->number.'. A new Cash Bill will be issued for the balance of RM '.number_format($due['balance'], 2).', referring to '.$due['first']->number.'. Record the payment as usual.'
+                    : 'Nothing more to bill.';
+            })
+            ->modalSubmitActionLabel(fn () => 'Issue Cash Bill RM '.number_format((float) ($this->balanceDue()['balance'] ?? 0), 2))
+            ->modalCancelActionLabel('Later')
+            ->visible(fn () => $this->balanceDue() !== null)
+            ->action(function (): void {
+                try {
+                    $invoice = app(\App\Domains\Quotation\Actions\AmendOrder::class)->issueBalanceBill($this->order(), auth()->user());
+                    Notification::make()->title('Cash Bill '.$invoice->number.' issued for RM '.number_format((float) $invoice->total_amount, 2))->body('It is under Linked records. Record the payment with + Add payment.')->success()->send();
+                    $this->refreshDetail();
+                } catch (Throwable $e) {
+                    Notification::make()->title($e->getMessage())->danger()->send();
+                }
+            });
+    }
+
     public function reviseAction(): Action
     {
         return Action::make('revise')
@@ -1512,7 +1553,17 @@ class OrderDetail extends Page
             ->action(function (): void {
                 try {
                     $csns = app(\App\Domains\Quotation\Actions\MarkStoreItemReady::class)->execute($this->order(), auth()->user());
-                    Notification::make()->title('CSN created')->body($csns->pluck('number')->implode(', ') ?: null)->success()->send();
+                    // the CSN opens in a new tab, ready to print (client, 26 Nov 2026); the notice keeps a button in
+                    // case the browser blocked the tab
+                    $printUrl = \App\Support\OrderPrintSet::csnsUrl($csns->pluck('id'));
+                    Notification::make()->title('CSN created')->body($csns->pluck('number')->implode(', ') ?: null)->success()->persistent()
+                        ->actions($printUrl ? [\Filament\Notifications\Actions\Action::make('print')->label('Print CSN')->button()->url($printUrl, shouldOpenInNewTab: true)] : [])
+                        ->send();
+
+                    if ($printUrl) {
+                        $this->js('window.open('.json_encode($printUrl).', "_blank")');
+                    }
+
                     $this->refreshDetail();
                 } catch (Throwable $e) {
                     Notification::make()->title($e->getMessage())->danger()->send();

@@ -23,7 +23,7 @@ class ViewJobSheetAuditLog extends ViewRecord
 
     public function getTitle(): string
     {
-        return 'Job Sheet Audit Log';
+        return 'Job Audit Log';
     }
 
     protected function getHeaderActions(): array

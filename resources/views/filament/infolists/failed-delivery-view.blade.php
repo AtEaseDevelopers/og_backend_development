@@ -41,7 +41,7 @@
             <span class="fdv-meta-badge">DO: {{ $header['do_number'] }}</span>
         @endif
         @if ($header['job_sheet_number'] ?? null)
-            <span class="fdv-meta-badge">Job Sheet: {{ $header['job_sheet_number'] }}</span>
+            <span class="fdv-meta-badge">Job: {{ $header['job_sheet_number'] }}</span>
         @endif
         <span class="fdv-status-badge fdv-status-badge-danger">Status: {{ $display($header['status_label'] ?? null) }}</span>
     </div>
@@ -54,7 +54,7 @@
                 <span class="fdv-ref-value">{{ $display($reference['do_number'] ?? null) }}</span>
             </div>
             <div class="fdv-ref-item">
-                <span class="fdv-ref-label">Job Sheet</span>
+                <span class="fdv-ref-label">Job</span>
                 <span class="fdv-ref-value">{{ $display($reference['job_sheet_number'] ?? null) }}</span>
             </div>
             <div class="fdv-ref-item">

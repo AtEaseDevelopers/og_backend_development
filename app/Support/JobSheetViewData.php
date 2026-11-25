@@ -62,9 +62,13 @@ class JobSheetViewData
                 'status_color' => $status->getColor(),
             ],
             'assignment' => [
-                'lorry_number' => $jobSheet->lorry?->registration_no,
+                // as kept on the job (a later change in Master Data does not reach it)
+                'lorry_number' => trim(($jobSheet->lorry_no ?? $jobSheet->lorry?->registration_no).($jobSheet->lorry_type ? ' · '.$jobSheet->lorry_type : '')) ?: null,
                 'default_driver' => $jobSheet->lorry?->defaultDriver?->name,
-                'current_driver' => $jobSheet->driver?->name,
+                'current_driver' => $jobSheet->driver_name ?? $jobSheet->driver?->name,
+                'driver_phone' => $jobSheet->driver_phone,
+                'attendant' => $jobSheet->attendant_name,
+                'attendant_phone' => $jobSheet->attendant_phone,
                 'current_driver_id' => $jobSheet->driver_id,
                 'lorry_id' => $jobSheet->lorry_id,
                 'editable' => $status === JobSheetStatus::Draft,

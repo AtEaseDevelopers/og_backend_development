@@ -52,9 +52,70 @@ class ListJobSheets extends ListRecords
         $this->filterOperatingFrom = $this->filterOperatingTo = now()->format('Y-m-d');
     }
 
+    /**
+     * Create a job by hand (user, 26 Nov 2026): the job number is free text (it need not follow the job number
+     * format), in a modal; the lorry's driver, attendant and branch fill in as for any job.
+     */
+    protected function getHeaderActions(): array
+    {
+        return [
+            \Filament\Actions\Action::make('manualCreateJob')
+                ->label('Create job')
+                ->icon('heroicon-o-plus')
+                ->modalHeading('Create job')
+                ->modalWidth('lg')
+                ->modalSubmitActionLabel('Create')
+                ->form([
+                    \Filament\Forms\Components\TextInput::make('number')->label('Job number')->required()->maxLength(100)
+                        ->unique('job_sheets', 'number')
+                        ->helperText('Any number, it does not need to follow the job number format.'),
+                    \Filament\Forms\Components\Select::make('lorry_id')->label('Lorry')->required()->searchable()
+                        ->options(fn () => $this->lorryFilterOptions())
+                        ->live()
+                        ->afterStateUpdated(fn ($state, \Filament\Forms\Set $set) => $set('driver_id', $state ? Lorry::query()->find($state)?->default_driver_id : null)),
+                    \Filament\Forms\Components\Select::make('driver_id')->label('Driver')->searchable()
+                        ->options(fn () => $this->driverFilterOptions())
+                        ->placeholder('The lorry\'s driver'),
+                    \Filament\Forms\Components\DatePicker::make('operating_date')->label('Operating date')->required()
+                        ->native(false)->displayFormat('d/m/Y')->default(now()->format('Y-m-d'))->live(),
+                    // the trip it becomes: the lorry's next trip on that date (user, 26 Nov 2026)
+                    \Filament\Forms\Components\Placeholder::make('trip_preview')->label('Trip')
+                        ->content(fn (\Filament\Forms\Get $get): string => $get('lorry_id') && $get('operating_date')
+                            ? 'Trip '.static::nextTripNo((int) $get('lorry_id'), (string) $get('operating_date'))
+                            : 'Choose the lorry and date'),
+                ])
+                ->action(function (array $data): void {
+                    $lorry = Lorry::query()->findOrFail($data['lorry_id']);
+                    $tripNo = static::nextTripNo($lorry->id, $data['operating_date']);
+
+                    $job = \App\Domains\Dispatch\Models\JobSheet::query()->create([
+                        'number' => trim($data['number']),
+                        'kind' => 'main',
+                        'company_id' => $lorry->company_id ?? CurrentCompany::id(),
+                        'operating_branch_id' => $lorry->branch_id ?? \App\Domains\MasterData\Models\Company::query()->find(CurrentCompany::id())?->branch_id,
+                        'lorry_id' => $lorry->id,
+                        'driver_id' => ($data['driver_id'] ?? null) ?: $lorry->default_driver_id,
+                        'operating_date' => $data['operating_date'],
+                        'trip_no' => $tripNo,
+                        'status' => JobSheetStatus::Draft,
+                    ]);
+
+                    \Filament\Notifications\Notification::make()->success()->title('Job '.$job->number.' created')->send();
+                    $this->redirect(JobSheetResource::getUrl('view', ['record' => $job]));
+                }),
+        ];
+    }
+
+    /** The lorry's next trip number on a date (its own trips, completed or not). */
+    public static function nextTripNo(int $lorryId, string $date): int
+    {
+        return (int) \App\Domains\Dispatch\Models\JobSheet::query()->where('kind', 'main')
+            ->where('lorry_id', $lorryId)->whereDate('operating_date', \Illuminate\Support\Carbon::parse($date)->toDateString())->max('trip_no') + 1;
+    }
+
     public function getHeading(): string
     {
-        return 'Job Sheet Management';
+        return 'Job Management';
     }
 
     public function getSubheading(): ?string

@@ -18,6 +18,11 @@ class OrderPrintSetController
         abort_unless($user, 403);
         abort_unless(OrderPrintSet::available(), 404);
 
+        // ?csns=1,2: those CSNs, each once (Bulk order processing, client 26 Nov 2026)
+        if (filled($request->query('csns'))) {
+            return $this->csns($request, $user);
+        }
+
         $ids = collect(explode(',', (string) $request->query('records')))->map(fn (string $id) => (int) $id)->filter()->unique()->take(50);
         abort_if($ids->isEmpty(), 404);
 
@@ -40,6 +45,33 @@ class OrderPrintSetController
         abort_if($documents === [], 404);
 
         $name = ($records->first()->orderNumber() ?: 'order').'-documents.pdf';
+
+        return response(OrderPrintSet::pdf($documents), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.preg_replace('/[^A-Za-z0-9._-]+/', '-', $name).'"',
+        ]);
+    }
+
+    private function csns(Request $request, $user): Response
+    {
+        $ids = collect(explode(',', (string) $request->query('csns')))->map(fn (string $id) => (int) $id)->filter()->unique()->take(200);
+        $csns = \App\Domains\Consignment\Models\ConsignmentNote::query()->whereIn('id', $ids)->orderBy('id')->get();
+        abort_if($csns->isEmpty(), 404);
+
+        $currentTenant = Filament::getTenant() ?? CurrentCompany::get();
+
+        foreach ($csns as $csn) {
+            if ($currentTenant && (int) $csn->company_id !== (int) $currentTenant->getKey()) {
+                abort(404);
+            }
+
+            if (method_exists($user, 'canAccessTenant') && $csn->company) {
+                abort_unless($user->canAccessTenant($csn->company), 403);
+            }
+        }
+
+        $documents = $csns->map(fn ($csn) => ['label' => 'CSN '.$csn->number, 'document' => $csn, 'copy' => null])->values()->all();
+        $name = 'CSN-'.$csns->first()->number.($csns->count() > 1 ? '-and-'.($csns->count() - 1).'-more' : '').'.pdf';
 
         return response(OrderPrintSet::pdf($documents), 200, [
             'Content-Type' => 'application/pdf',

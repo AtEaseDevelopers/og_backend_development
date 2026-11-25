@@ -89,6 +89,68 @@ class CharteredLorryFit
         return $fit;
     }
 
+    /**
+     * The Lorry choices of "Assign to lorry" (client, 26 Nov 2026: no banner - the size in the list, the lorries that
+     * fit marked): each lorry with its size; with a chartered lorry on the CSNs, the ones of that size first under
+     * "Fits", then the larger ones, then the rest - each fitting one with a green "Fits 10 FT" tag.
+     *
+     * @param  Collection<int, ConsignmentNote|null>  $csns
+     * @return array<int|string, string|array<int, string>> options, grouped when a size was chartered (HTML labels)
+     */
+    public static function options(Collection $csns): array
+    {
+        // a user given transfer codes picks among the lorries of those codes (user, 26 Nov 2026)
+        $lorries = TransferCodeAccess::lorries(Lorry::query()->where('is_active', true)
+            ->when(CurrentCompany::id(), fn ($q, $id) => $q->where(fn ($w) => $w->where('company_id', $id)->orWhereNull('company_id'))))
+            ->with('transferCode:id,code')
+            ->orderBy('registration_no')->get(['id', 'registration_no', 'type', 'transfer_code_id']);
+        $sizes = collect(static::requirements($csns))->pluck('size')->filter()->unique('label')->values();
+        $label = function (Lorry $lorry, ?string $tag = null, string $tone = 'green'): string {
+            $type = trim((string) $lorry->type);
+            $colors = $tone === 'green' ? 'border:1.5px solid #16a34a;color:#15803d;background:#f0fdf4' : 'border:1.5px solid #d97706;color:#b45309;background:#fffbeb';
+
+            return '<span style="font-weight:600">'.e($lorry->registration_no).'</span>'
+                .($type !== '' ? ' <span style="opacity:.7">· '.e($type).'</span>' : '')
+                // the lorry's transfer code (user, 26 Nov 2026)
+                .($lorry->transferCode ? ' <span style="border:1px solid #60a5fa;color:#1d4ed8;background:#eff6ff;border-radius:.3rem;padding:0 .35rem;margin-left:.35rem;font-size:.72rem;font-weight:600">CODE '.e($lorry->transferCode->code).'</span>' : '')
+                .($tag ? ' <span style="'.$colors.';border-radius:9999px;padding:0 .45rem;margin-left:.35rem;font-size:.75rem;font-weight:600;white-space:nowrap">'.e($tag).'</span>' : '');
+        };
+
+        if ($sizes->isEmpty()) {
+            return $lorries->mapWithKeys(fn (Lorry $lorry) => [$lorry->id => $label($lorry)])->all();
+        }
+
+        $groups = ['fits' => [], 'larger' => [], 'other' => []];
+
+        foreach ($lorries as $lorry) {
+            $own = static::size($lorry->type);
+            $match = $own ? $sizes->first(fn (array $size) => $size['unit'] === $own['unit'] && abs($size['value'] - $own['value']) < 0.001) : null;
+            $bigger = $own && ! $match ? $sizes->first(fn (array $size) => $size['unit'] === $own['unit'] && $own['value'] > $size['value']) : null;
+
+            match (true) {
+                $match !== null => $groups['fits'][$lorry->id] = $label($lorry, '✓ Fits '.$match['label']),
+                $bigger !== null => $groups['larger'][$lorry->id] = $label($lorry, 'Larger than '.$bigger['label'], 'amber'),
+                default => $groups['other'][$lorry->id] = $label($lorry),
+            };
+        }
+
+        $chartered = $sizes->pluck('label')->implode(' / ');
+
+        return array_filter([
+            'Fits the chartered '.$chartered => $groups['fits'],
+            'Larger than '.$chartered => $groups['larger'],
+            'Other lorries' => $groups['other'],
+        ]);
+    }
+
+    /** "Chartered: 10 FT Lorry" for under the Lorry field, or null. @param  Collection<int, ConsignmentNote|null>  $csns */
+    public static function hint(Collection $csns): ?string
+    {
+        $items = collect(static::requirements($csns))->pluck('item')->unique()->values();
+
+        return $items->isEmpty() ? null : 'Chartered on this order: '.$items->implode(', ').' · the lorries that fit are marked ✓ and listed first.';
+    }
+
     /** The banner, or null when no CSN has a chartered lorry. */
     public static function banner(Collection $csns): ?HtmlString
     {

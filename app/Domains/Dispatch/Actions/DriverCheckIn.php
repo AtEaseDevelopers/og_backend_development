@@ -25,7 +25,7 @@ class DriverCheckIn
         ?int $confirmedLorryId = null,
     ): JobSheet {
         if ($jobSheet->driver_id && $jobSheet->driver_id !== $driver->id) {
-            throw new InvalidArgumentException('Job sheet is assigned to another driver.');
+            throw new InvalidArgumentException('Job is assigned to another driver.');
         }
 
         if ($jobSheet->status === JobSheetStatus::Completed) {
@@ -60,7 +60,7 @@ class DriverCheckIn
 
         if ($lorry?->branch_id && $jobSheet->operating_branch_id && (int) $lorry->branch_id !== (int) $jobSheet->operating_branch_id) {
             throw new InvalidArgumentException(
-                'Branch mismatch: lorry '.$lorry->registration_no.' belongs to another operating branch than this job sheet. Contact Admin to correct the assignment.'
+                'Branch mismatch: lorry '.$lorry->registration_no.' belongs to another operating branch than this job. Contact Admin to correct the assignment.'
             );
         }
 

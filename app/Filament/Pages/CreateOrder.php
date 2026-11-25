@@ -157,6 +157,10 @@ class CreateOrder extends Page
             $this->duplicateFrom($duplicate);
         }
 
+        if (($deliveryOrder = (int) request()->query('from_do')) > 0 && ! $this->isQuote()) {
+            $this->prefillFromDeliveryOrder($deliveryOrder);
+        }
+
         $this->orders = [$this->snapshotActive()];
         $this->activeOrder = 0;
 
@@ -343,6 +347,139 @@ class CreateOrder extends Page
     /** The sub-category for a product not in the system: its name and price are keyed in on the order. */
     public const OTHER_PRODUCT = '__other__';
 
+    /**
+     * The DO numbers of a block already on another order (client, 26 Nov 2026): each number between the commas is
+     * checked on its own - "12345, 7374" warns for 7374 only. A warning, never a refusal: the order is still saved.
+     * The customer's orders when a customer is chosen, else the company's; the record being edited is left out.
+     *
+     * @return array<string, list<string>> DO number => the order numbers it is on
+     */
+    public function usedDoNumbers(int $index): array
+    {
+        $pair = $this->pairs[$index] ?? [];
+        $numbers = collect(preg_split('/[,;]+/', (string) ($pair['customer_do_number'] ?? '')) ?: [])
+            ->map(fn ($n) => trim((string) $n))->filter(fn ($n) => mb_strlen($n) >= 2)->unique()->values();
+
+        if ($numbers->isEmpty()) {
+            return [];
+        }
+
+        $recordId = (int) ($pair['record_id'] ?? 0);
+        $used = [];
+
+        $records = Quotation::query()
+            ->when(CurrentCompany::id(), fn ($q, $id) => $q->where('company_id', $id))
+            ->when(filled($this->form['customer_id'] ?? null), fn ($q) => $q->where('customer_id', (int) $this->form['customer_id']))
+            ->when($recordId > 0, fn ($q) => $q->where('id', '!=', $recordId)->where(fn ($w) => $w->whereNull('root_quotation_id')->orWhere('root_quotation_id', '!=', (int) (Quotation::query()->whereKey($recordId)->value('root_quotation_id') ?? $recordId))))
+            ->whereNotIn('status', [\App\Enums\QuotationStatus::Cancelled->value, \App\Enums\QuotationStatus::Superseded->value])
+            ->where(fn ($q) => $numbers->each(fn ($n) => $q->orWhere('customer_do_number', 'like', '%'.$n.'%')))
+            ->limit(200)
+            ->get(['id', 'number', 'portal_enquiry_id', 'customer_do_number']);
+
+        foreach ($records as $record) {
+            $theirs = collect(preg_split('/[,;]+/', (string) $record->customer_do_number) ?: [])->map(fn ($n) => mb_strtolower(trim((string) $n)));
+
+            foreach ($numbers as $n) {
+                if ($theirs->contains(mb_strtolower($n))) {
+                    $used[$n][] = $record->orderNumber() ?: $record->number;
+                }
+            }
+        }
+
+        return array_map(fn (array $orders) => array_values(array_unique($orders)), $used);
+    }
+
+    /** The Delivery Order this order was filled from (Upload Delivery Order): its file name and what was not found. */
+    public ?array $fromDeliveryOrder = null;
+
+    /**
+     * Upload Delivery Order (user, 26 Nov 2026): the customer's DO, read by the OCR, fills the order - the customer
+     * (matched by name), the consignee and its address, the DO number and the goods (as 'Others' products with
+     * their quantity). Everything stays editable; what was not found is listed for the user to fill.
+     */
+    protected function prefillFromDeliveryOrder(int $uploadId): void
+    {
+        $upload = \App\Domains\Quotation\Models\OcrUpload::query()
+            ->when(CurrentCompany::id(), fn ($q, $id) => $q->where('company_id', $id))
+            ->find($uploadId);
+        $data = (array) ($upload?->extracted_data ?? []);
+
+        if (! $upload || $data === []) {
+            return;
+        }
+
+        $missing = [];
+        $name = trim((string) ($data['customer_name'] ?? ''));
+        $customer = $name === '' ? null : Customer::query()
+            ->when(CurrentCompany::id(), fn ($q, $id) => $q->where('company_id', $id))
+            ->where(fn ($q) => $q->whereRaw('LOWER(company_name) = ?', [mb_strtolower($name)])
+                ->orWhere('company_name', 'like', '%'.mb_substr($name, 0, 20).'%'))
+            ->orderByRaw('LOWER(company_name) = ? DESC', [mb_strtolower($name)])
+            ->first();
+
+        if ($customer) {
+            $this->updatingForm((string) $customer->id, 'customer_id');
+            $this->form['customer_id'] = (string) $customer->id;
+            $this->updatedForm((string) $customer->id, 'customer_id');
+        } else {
+            $missing[] = 'customer'.($name !== '' ? ' ("'.$name.'" is not a customer)' : '');
+        }
+
+        $pair = &$this->pairs[0];
+        $consignee = trim((string) ($data['consignee_name'] ?? ''));
+        $address = trim((string) (($data['deliver_to_address'] ?? null) ?: ($data['delivery_address'] ?? '')));
+
+        if ($consignee !== '' && mb_strtolower($consignee) !== mb_strtolower($name)) {
+            $pair['consignee_name'] = $consignee;
+        } else {
+            $missing[] = 'consignee';
+        }
+
+        if ($address !== '') {
+            $pair['drop_off_preset'] = OrderFormOptions::NEW_ADDRESS;
+            $pair['drop_off_location'] = $address;
+            $area = OrderFormOptions::areaIdFromAddress($address, CurrentCompany::branch()?->code);
+
+            if ($area !== null) {
+                $pair['to_location_id'] = $area;
+            }
+        } else {
+            $missing[] = 'drop-off address';
+        }
+
+        if (filled($data['do_number'] ?? null)) {
+            $pair['customer_do_number'] = (string) $data['do_number'];
+        } else {
+            $missing[] = 'DO number';
+        }
+
+        $items = [];
+
+        foreach ((array) ($data['lines'] ?? []) as $line) {
+            $itemName = trim((string) ($line['item_name'] ?? ''));
+
+            if ($itemName === '' || $itemName === 'Extracted goods / service') {
+                continue;
+            }
+
+            $items[] = array_merge($this->itemTemplate(), [
+                'kind' => Uom::MEASUREMENT,
+                'sub_category' => self::OTHER_PRODUCT,
+                'item_name' => mb_substr($itemName, 0, 255),
+                'quantity' => max(1, (int) round((float) ($line['quantity'] ?? 1))),
+            ]);
+        }
+
+        if ($items !== []) {
+            $pair['items'] = $items;
+        } else {
+            $missing[] = 'goods';
+        }
+
+        unset($pair);
+        $this->fromDeliveryOrder = ['file' => (string) $upload->original_filename, 'missing' => $missing];
+    }
+
     /** The product types of the price list (Master Data → Measurements, Items and Chartered Lorry). @return array<string, string> */
     public function productKinds(): array
     {
@@ -376,25 +513,6 @@ class CreateOrder extends Page
             ->orderBy('sub_category')
             ->pluck('sub_category')
             ->mapWithKeys(fn (string $sub) => [$sub => $sub])
-            ->all();
-    }
-
-    /**
-     * The sizes (size bands) of a Measurement product, to start a quotation row from (user, 25 Nov 2026): choosing
-     * one fills the L, W, H ranges and the weight, which stay editable. @return array<int, string>
-     */
-    public function sizeBandOptions(string $subCategory): array
-    {
-        if (trim($subCategory) === '') {
-            return [];
-        }
-
-        return Uom::query()
-            ->whereIn('id', $this->offeredProductIds())
-            ->where('category', Uom::MEASUREMENT)
-            ->where('sub_category', $subCategory)
-            ->orderBy('name')
-            ->pluck('name', 'id')
             ->all();
     }
 
@@ -573,7 +691,7 @@ class CreateOrder extends Page
         $quote = $this->isQuote();
 
         if ($sub === '') {
-            return $quote ? 'Choose the product, then enter its size range and weight.' : 'Choose the product. Enter its size and weight for the list price, or key in the price.';
+            return $quote ? 'Choose the product. Its size range and weight are optional: the price can be keyed in without them.' : 'Choose the product. Enter its size and weight for the list price, or key in the price.';
         }
 
         $size = $this->measurementRanges($item);
@@ -582,11 +700,11 @@ class CreateOrder extends Page
 
         if (! $complete) {
             if ($quote) {
-                return $matched ? 'Size band: '.$item['item_name'].' · enter the L, W, H ranges and weight to check it.' : 'Enter the L, W, H ranges (min – max) and weight: the size band they fit sets the price.';
+                return $matched ? 'Size band: '.$item['item_name'].' · enter the L, W, H ranges and weight to check it.' : 'Optional: enter the L, W, H ranges (min – max) and weight to find the size band and its list price · or key in the price below.';
             }
 
-            // Create order: L, W and H are required (user, 10 Nov 2026; 0 allowed), the weight is optional
-            return 'Enter L, W and H (0 if none) and the weight: the size band they fit sets the price · or key in the price.';
+            // Create order: L, W, H and the weight are optional (user, 26 Nov 2026)
+            return 'Optional: enter L, W, H and the weight for the list price of the size band they fit · or key in the price.';
         }
 
         return $matched
@@ -995,6 +1113,12 @@ class CreateOrder extends Page
         return false;
     }
 
+    /** The page only shows what was saved (an accepted quotation, CreateQuotation); the order forms never are. */
+    public function isViewOnly(): bool
+    {
+        return false;
+    }
+
     public function needsHeartbeat(): bool
     {
         return false;
@@ -1287,11 +1411,22 @@ class CreateOrder extends Page
     */
 
     /** @return array<string, mixed> */
+    /** The store a Customer Drop Off starts on: the admin's own branch's (client, 17 Nov 2026), else the only store of the order's branch. */
+    protected function defaultStoreId(): ?int
+    {
+        $own = auth()->user()?->sa_location_id
+            ? Store::query()->active()->where('sa_location_id', auth()->user()->sa_location_id)->orderBy('id')->value('id')
+            : null;
+        $branchStores = Store::query()->active()->where('branch_id', CurrentCompany::branchId())->pluck('id');
+
+        return $own ?: ($branchStores->count() === 1 ? (int) $branchStores->first() : null);
+    }
+
     protected function pairTemplate(): array
     {
         $consignor = filled($this->form['customer_id'] ?? null) ? OrderFormOptions::consignorStateForCustomer((string) $this->form['customer_id']) : [];
 
-        return [
+        $pair = [
             // a saved consignor / consignee picked for the block (Master Data → Consignor / Consignee)
             'consignor_party_id' => '',
             'consignee_party_id' => '',
@@ -1299,7 +1434,8 @@ class CreateOrder extends Page
             'consignor_name' => $this->customerName() ?? '',
             // the block's own payment term (selector beside Remove), starting as the customer's type
             'order_type' => $this->defaultOrderType(),
-            // Pickup (collected from the consignor) or Store (the consignor brings the goods to a store, Master Data → Stores)
+            // Pickup (collected from the consignor) or Store (the consignor brings the goods to a store, Master Data → Stores);
+            // a new order starts on Customer Drop Off (client, 26 Nov 2026), its store and From set below
             'service_type' => ServiceType::Pickup->value,
             'store_id' => '',
             'from_location_id' => $consignor['from_location_id'] ?? '',
@@ -1341,6 +1477,22 @@ class CreateOrder extends Page
             'admin_notes' => '',
             'items' => [$this->itemTemplate()],
         ];
+
+        // a new order starts as a Customer Drop Off on the default store, the consignee as Deliver (client, 26 Nov
+        // 2026); a quotation has no consignor side. The consignor's own pickup is kept for a switch back to Pickup.
+        if (! $this->isQuote() && ($storeId = $this->defaultStoreId())) {
+            $pair['pickup_from_location_id'] = (string) ($pair['from_location_id'] ?? '');
+            $pair['pickup_restore'] = ['preset' => (string) ($pair['pickup_preset'] ?? ''), 'location' => (string) ($pair['pickup_location'] ?? '')];
+            $pair['service_type'] = ServiceType::Store->value;
+            $pair['store_id'] = (string) $storeId;
+            $store = OrderFormOptions::storeDefaults($pair['store_id']);
+
+            if (($store['from_location_id'] ?? '') !== '') {
+                $pair['from_location_id'] = $store['from_location_id'];
+            }
+        }
+
+        return $pair;
     }
 
     /** @return array<string, mixed> */
@@ -1350,7 +1502,6 @@ class CreateOrder extends Page
             'line_type' => 'uom', 'catalog_key' => '', 'item_name' => '', 'uom' => '', 'quantity' => 1,
             // the product type first (Measurement / Item / Lorry, user 21 Oct 2026); a Measurement product is its
             // sub-category with the goods' size and weight: the size band they fit is the product priced
-            'size_band' => '',
             'kind' => '', 'sub_category' => '', 'base_item' => '', 'length' => '', 'length_max' => '', 'width' => '', 'width_max' => '', 'height' => '', 'height_max' => '', 'weight' => '',
             // a Measurement row whose size no band fits: named by its size, the price keyed in
             'no_band' => false,
@@ -1612,11 +1763,7 @@ class CreateOrder extends Page
                 // no store picked yet: the store of the admin's own branch (client, 17 Nov 2026: a KL warehouse admin
                 // starts on the KL warehouse), else the only store of the order's branch; it can be changed
                 if (! $store) {
-                    $own = auth()->user()?->sa_location_id
-                        ? Store::query()->active()->where('sa_location_id', auth()->user()->sa_location_id)->orderBy('id')->value('id')
-                        : null;
-                    $branchStores = Store::query()->active()->where('branch_id', CurrentCompany::branchId())->pluck('id');
-                    $default = $own ?: ($branchStores->count() === 1 ? $branchStores->first() : null);
+                    $default = $this->defaultStoreId();
 
                     if ($default) {
                         $pair['store_id'] = (string) $default;
@@ -1795,32 +1942,10 @@ class CreateOrder extends Page
             return;
         }
 
-        if (preg_match('/^(\d+)\.items\.(\d+)\.(kind|sub_category|base_item|length|length_max|width|width_max|height|height_max|weight|size_band)$/', $key, $m)) {
+        if (preg_match('/^(\d+)\.items\.(\d+)\.(kind|sub_category|base_item|length|length_max|width|width_max|height|height_max|weight)$/', $key, $m)) {
             $index = (int) $m[1];
             $itemIndex = (int) $m[2];
             $item = &$this->pairs[$index]['items'][$itemIndex];
-
-            // a size chosen from the product's sizes (user, 25 Nov 2026): its L, W, H ranges and weight fill the row,
-            // then the row goes on as if they were typed; the choice is not kept (the note names the band that fits)
-            if ($m[3] === 'size_band') {
-                $band = filled($value) ? Uom::query()->whereIn('id', $this->offeredProductIds())->where('category', Uom::MEASUREMENT)->find((int) $value) : null;
-                $item['size_band'] = '';
-
-                if (! $band || $this->itemKind($item) !== Uom::MEASUREMENT) {
-                    return;
-                }
-
-                $size = \App\Support\MeasurementBand::sampleSize($band);
-
-                // Create / Edit order key one value a side (not a range): the largest the size allows
-                if (! $this->isQuote()) {
-                    foreach (['length', 'width', 'height'] as $dim) {
-                        $size[$dim] = $size[$dim.'_max'];
-                    }
-                }
-
-                $item = array_merge($item, $size);
-            }
 
             // sub-category "Others" (user, 25 Oct 2026): a product not in the system, named and priced on this order
             // only (no product is created)
@@ -2995,8 +3120,10 @@ class CreateOrder extends Page
                     continue;
                 }
 
+                // optional on the admin form (user, 26 Nov 2026: the price can be keyed in without the size); a number
+                // when entered. The customer portal still asks for them.
                 foreach (['length', 'width', 'height'] as $dim) {
-                    $rules["pairs.{$i}.items.{$j}.{$dim}"] = 'required|numeric|min:0|max:99999';
+                    $rules["pairs.{$i}.items.{$j}.{$dim}"] = 'nullable|numeric|min:0|max:99999';
                 }
             }
         }

@@ -52,7 +52,7 @@ class JobSheetCommission extends Page
 
     public function getTitle(): string
     {
-        return 'Job sheet '.($this->jobSheet()?->number ?? '—');
+        return 'Job '.($this->jobSheet()?->number ?? '—');
     }
 
     public function getBreadcrumbs(): array
@@ -63,7 +63,7 @@ class JobSheetCommission extends Page
             CommissionBatchResource::getUrl('index') => 'Commission Batches',
             CommissionBatchResource::getUrl('view', ['record' => $this->getRecord()]) => $this->getRecord()->number,
             ($sheet?->lorry_id ? CommissionBatchResource::getUrl('lorry', ['record' => $this->getRecord(), 'lorry' => $sheet->lorry_id]) : null) => $sheet?->lorry?->registration_no ? 'Lorry '.$sheet->lorry->registration_no : null,
-            'Job sheet '.($sheet?->number ?? ''),
+            'Job '.($sheet?->number ?? ''),
         ]);
     }
 }

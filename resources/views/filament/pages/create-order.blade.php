@@ -8,6 +8,9 @@
     // Create quotation reuses this page: customer or lead, no payment / photos
     $isQuote = $this->isQuote();
     $copy = $this->pageCopy();
+    // an accepted quotation: read only, with its PDF at the top right (user, 26 Nov 2026)
+    $viewOnly = $this->isViewOnly();
+    $viewInfo = $viewOnly ? $this->viewInfo() : null;
     $headerEditable = $this->headerEditable();
     $pairs = $this->orders[$workingOrder]['pairs'] ?? [];
     $lockedCount = count(array_filter(array_keys($pairs), fn ($i) => $this->isPairLocked($i)));
@@ -18,7 +21,7 @@
     $newAddress = \App\Support\OrderFormOptions::NEW_ADDRESS;
 @endphp
 
-<x-filament-panels::page class="ow-page">
+<x-filament-panels::page @class(['ow-page', 'ow-view-only' => $viewOnly])>
     {{-- consignor block: Pickup / Store switch, quick links beside a label, PIC + contact pair, store address card --}}
     <style>
         .ow-page .ow-party-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem .75rem; flex-wrap: wrap; margin-bottom: .6rem; }
@@ -148,13 +151,45 @@
         <div>
             {{-- the main label only (user, 28 Oct 2026): no crumb line or description --}}
             <h1 class="ow-title">{{ $copy['title'] }}</h1>
+            @if ($viewInfo)
+                <div class="ow-note" style="margin-top:.2rem"><span class="ow-view-status">{{ $viewInfo['status'] }}</span> · shown as it was accepted, it can no longer be changed</div>
+            @endif
         </div>
+        @if ($viewInfo)
+            <div class="ow-actions">
+                @if ($viewInfo['customer_url'])
+                    <a href="{{ $viewInfo['customer_url'] }}" class="ow-btn" title="The customer's page: these prices are its special prices">Customer's special prices</a>
+                @endif
+                <a href="{{ $viewInfo['pdf'] }}" target="_blank" rel="noopener" class="ow-btn ow-btn-primary" title="Open the quotation PDF in a new tab to print">PDF</a>
+            </div>
+        @endif
     </div>
+    @if ($viewOnly)
+        <style>
+            /* read only: the fields show their values but take no input; the buttons that change the quotation are gone */
+            .ow-view-only .ow-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+            .ow-view-only .ow-btn-link, .ow-view-only .ow-q-product-bar .ow-actions, .ow-view-only .ow-req, .ow-view-only .ow-icon-btn { display: none !important; }
+            .ow-view-only .ow-view-status { font-weight: 600; color: #15803d; }
+        </style>
+    @endif
 
     {{-- the consignor is picked from the customers, as the Customer field (searchable, user 26 Oct 2026) --}}
     @php $consignorNames = $this->consignorNames(); @endphp
 
     <div class="ow-stack">
+        @if ($isQuote && filled($this->prefilledFrom ?? null))
+            <div class="ow-callout ow-callout-info">
+                <strong>Prefilled from {{ $this->prefilledFrom }}'s special prices</strong> · one product a price row, with its locations, minimum charges and quantity ranges. Change what is needed, then create the quotation.
+            </div>
+        @endif
+        @if (! $isQuote && $this->fromDeliveryOrder)
+            <div class="ow-callout ow-callout-info">
+                <strong>Filled from the Delivery Order {{ $this->fromDeliveryOrder['file'] }}</strong> · check every field before saving.
+                @if ($this->fromDeliveryOrder['missing'] !== [])
+                    Not found on the DO, fill in: {{ implode(', ', $this->fromDeliveryOrder['missing']) }}.
+                @endif
+            </div>
+        @endif
         @if ($this->duplicatedFrom)
             <div class="ow-callout ow-callout-info">
                 <strong>Prefilled from {{ $this->duplicatedFrom }}</strong> · the customer, consignors &amp; consignees and products are copied; the prices are today's. Check the details, then create the order.
@@ -214,7 +249,7 @@
         @endif
 
         {{-- 1. Customer & ownership --}}
-        <div class="ow-card ow-card-pad" id="ow-order-section1-{{ $oi }}">
+        <div class="ow-card ow-card-pad" id="ow-order-section1-{{ $oi }}" @if ($viewOnly) inert @endif>
             <div class="ow-card-title">1. Customer &amp; ownership</div>
             {{-- one grid, visual order = DOM (tab) order: Customer · Billing address (2 columns) · Received through, then PIC · Contact number and the rest; on 2-column widths Customer takes its own row so Billing address does not leave a gap beside it --}}
             @php $customerTags = $this->customerTypeTags(); @endphp
@@ -609,8 +644,14 @@
                              "-" when the customer has none; nothing about it on the consignor side --}}
                         <div class="ow-field">
                             <label for="{{ $fieldId }}-do">DO number @unless ($isQuote)<span class="ow-req">*</span>@endunless</label>
-                            <input id="{{ $fieldId }}-do" type="text" wire:model="orders.{{ $oi }}.pairs.{{ $i }}.customer_do_number" class="ow-input" maxlength="255" placeholder="Several: separate with a comma · none: type -">
+                            <input id="{{ $fieldId }}-do" type="text" wire:model.blur="orders.{{ $oi }}.pairs.{{ $i }}.customer_do_number" class="ow-input" maxlength="255" placeholder="Several: separate with a comma · none: type -">
                             @error($ep.'pairs.'.$i.'.customer_do_number')<div class="ow-field-error">{{ $message }}</div>@enderror
+                            {{-- a DO number already on another order (client, 26 Nov 2026): a warning only, the order is still saved --}}
+                            @if (($usedDo = $this->usedDoNumbers($i)) !== [])
+                                <div class="ow-field-warning" style="color:#b45309;font-size:.72rem;margin-top:.2rem">
+                                    ⚠ Used before: @foreach ($usedDo as $doNo => $onOrders){{ $doNo }} (order {{ implode(', ', array_slice($onOrders, 0, 3)) }}{{ count($onOrders) > 3 ? ' +'.(count($onOrders) - 3) : '' }})@if (! $loop->last); @endif @endforeach · you can still save.
+                                </div>
+                            @endif
                         </div>
                         @include('filament.pages.partials.saved-party-select', ['role' => 'consignee', 'parties' => $savedConsignees, 'model' => "orders.{$oi}.pairs.{$i}.consignee_party_id", 'oi' => $oi, 'pi' => $i, 'current' => $pair['consignee_name'] ?? '', 'partyId' => $pair['consignee_party_id'] ?? ''])
                         @error($ep.'pairs.'.$i.'.consignee_name')<div class="ow-field-error">{{ $message }}</div>@enderror
@@ -817,17 +858,6 @@
                                                         @endforeach
                                                         <option value="{{ \App\Filament\Pages\CreateOrder::OTHER_PRODUCT }}">Others</option>
                                                     </select>
-                                                    {{-- the sizes the product has in Master Data → Measurements (user, 25 Nov 2026): choosing one
-                                                         fills L, W, H and the weight below (the largest the size allows), which can be edited --}}
-                                                    @php $sizeBands = ($locked ?? false) || ($item['sub_category'] ?? '') === \App\Filament\Pages\CreateOrder::OTHER_PRODUCT ? [] : $this->sizeBandOptions((string) ($item['sub_category'] ?? '')); @endphp
-                                                    @if ($sizeBands !== [])
-                                                        <select wire:model.live="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.size_band" class="ow-select" aria-label="Size" title="Choose one of this product's sizes: its L, W, H and weight are filled in below and can be edited">
-                                                            <option value="">— Choose a size ({{ count($sizeBands) }}) to fill L, W, H —</option>
-                                                            @foreach ($sizeBands as $id => $label)
-                                                                <option value="{{ $id }}">{{ $label }}</option>
-                                                            @endforeach
-                                                        </select>
-                                                    @endif
                                                     @if (($item['sub_category'] ?? '') === \App\Filament\Pages\CreateOrder::OTHER_PRODUCT)
                                                         <input type="text" wire:model.live.debounce.600ms="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.item_name" class="ow-input" placeholder="Product name" aria-label="Product name" autocomplete="off">
                                                     @endif
@@ -881,7 +911,7 @@
                                                          optional (user, 2 Nov 2026) — the size band they fit sets the price, else the price is keyed in --}}
                                                     @foreach (array_intersect_key(['length' => 'L (cm)', 'width' => 'W (cm)', 'height' => 'H (cm)'], array_flip($dims)) as $dim => $dimLabel)
                                                         <div class="ow-dim">
-                                                            <span>{{ $dimLabel }} @if ($isQuote || $kind === 'measurement')<span class="ow-req">*</span>@endif</span>
+                                                            <span>{{ $dimLabel }}</span>
                                                             @if ($isQuote && $kind === 'measurement')
                                                                 <div class="ow-dim-range">
                                                                     <input type="text" inputmode="decimal" autocomplete="off" placeholder="Min" aria-label="{{ $dimLabel }} min" wire:model.live.debounce.600ms="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.{{ $dim }}" class="ow-input" x-on:input="$el.value = $el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1')">
@@ -896,7 +926,7 @@
                                                     @endforeach
                                                     @if (in_array('weight', $dims, true))
                                                     <label class="ow-dim">
-                                                        <span>Weight (kg) @if ($isQuote)<span class="ow-req">*</span>@endif</span>
+                                                        <span>Weight (kg)</span>
                                                         <input type="text" inputmode="decimal" autocomplete="off" wire:model.live.debounce.600ms="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.weight" class="ow-input" x-on:input="$el.value = $el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1')" @disabled($locked)>
                                                     </label>
                                                     @endif
@@ -1270,7 +1300,7 @@
                     · {{ count($pairs) }} {{ $this->enquiryOnly ? 'consignor & consignee '.\Illuminate\Support\Str::plural('block', count($pairs)) : \Illuminate\Support\Str::plural('record', count($pairs)) }} under {{ $this->orderNumber }}
                     @if ($lockedCount > 0) · {{ $lockedCount }} locked @endif
                 @else
-                    · {{ $isQuote ? 'Pending confirmation until Create order' : 'Customer confirmation: Not requested' }}
+                    · {{ $viewOnly ? ($viewInfo['status'] ?? 'Accepted') : ($isQuote ? 'Pending confirmation until Create order' : 'Customer confirmation: Not requested') }}
                     · {{ $multiOrder ? count($pageOrders).' orders, '.collect($pageOrders)->sum(fn ($o) => $o['summary']['records'] ?? 0).' records' : count($pairs).' '.\Illuminate\Support\Str::plural('record', count($pairs)).' under one order number' }}
                 @endif
             </div>
@@ -1284,6 +1314,9 @@
                 @if ($isQuote && filled($this->quoteId ?? null))
                     <button type="button" wire:click="mountAction('history')" class="ow-btn" title="The fields changed on this quotation before: from which value to which value">History</button>
                 @endif
+                @if ($viewOnly)
+                    <a href="{{ $copy['cancel_url'] }}" class="ow-btn">Back to quotations</a>
+                @else
                 <a href="{{ $copy['cancel_url'] }}" class="ow-btn">Cancel</a>
                 @php
                     $payNow = $this->paysAny();
@@ -1295,6 +1328,7 @@
                     };
                 @endphp
                 <button type="button" wire:click="save" wire:loading.attr="disabled" class="ow-btn ow-btn-primary">{{ $submit }}</button>
+                @endif
                 @if (! $editing && ! $isQuote)
                     {{-- the customer at the counter with the goods (client, 1 Nov 2026): one click confirms, records the Cash
                          payment, issues the Cash Bill and creates the CSN, then opens both to print --}}
@@ -1373,6 +1407,20 @@
                 const box = error.parentElement?.querySelector('.ow-input, .ow-select, .ow-textarea') ?? error.previousElementSibling?.querySelector?.('.ow-input, .ow-select, .ow-textarea');
                 if (box && ! box.disabled && box.tagName !== 'SELECT') box.focus({ preventScroll: true });
             }, 350));
+
+            // Enter in a box goes to the next field, as Tab does (client, 26 Nov 2026); not in a multi-line box (a new
+            // line), a search box of a dropdown, or a button (it still clicks)
+            document.addEventListener('keydown', (event) => {
+                const el = event.target;
+                if (event.key !== 'Enter' || event.shiftKey || event.ctrlKey || event.altKey || event.isComposing) return;
+                if (! el.closest?.('.ow-page') || el.tagName !== 'INPUT' || el.closest('.og-ss-panel, [role="listbox"], .choices')) return;
+                if (['checkbox', 'radio', 'button', 'submit', 'file'].includes(el.type)) return;
+                event.preventDefault();
+                const fields = [...document.querySelectorAll('.ow-page input, .ow-page select, .ow-page textarea, .ow-page button, .ow-page [tabindex]:not([tabindex="-1"])')]
+                    .filter((f) => ! f.disabled && f.tabIndex >= 0 && f.type !== 'hidden' && f.offsetParent !== null && ! f.closest('[inert], .og-ss-panel'));
+                const next = fields[fields.indexOf(el) + 1];
+                if (next) { next.focus(); if (next.select && next.tagName === 'INPUT') next.select(); }
+            });
 
             const open = (tile) => window.dispatchEvent(new CustomEvent('og-file-view', { detail: {
                 url: tile.dataset.url,

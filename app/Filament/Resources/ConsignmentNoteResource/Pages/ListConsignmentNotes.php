@@ -207,7 +207,7 @@ class ListConsignmentNotes extends ListRecords
     {
         return $this->applyFilterBar(parent::getTableQuery())
             ->with([
-                'company:id,code,name', 'movedToCompany:id,code,name', 'movedBy:id,name', 'deliveryOrder.lorry', 'deliveryOrders.failedDelivery', 'quotation', 'transferCode',
+                'company:id,code,name', 'movedToCompany:id,code,name', 'movedBy:id,name', 'deliveryOrder.lorry', 'deliveryOrder.jobSheet:id,number,trip_no', 'deliveryOrders.failedDelivery', 'quotation', 'transferCode',
                 // a transfer code's staff see only the subsheets of their codes under each CSN (user, 10 Nov 2026)
                 'subsheets' => fn ($q) => ($codes = ConsignmentNoteResource::staffTransferCodes()) === null ? $q : $q->whereIn('transfer_code', $codes),
                 'subsheets.subLorry', 'subsheets.deliveryOrder', 'returnedCsn.receivedBy',
@@ -313,7 +313,8 @@ class ListConsignmentNotes extends ListRecords
                         ->label('Lorry')
                         ->placeholder('Select lorry')
                         ->helperText('The lorry\'s default driver drives it.')
-                        ->options(fn () => ConsignmentNoteResource::lorryOptions())
+                        ->options(fn () => \App\Support\CharteredLorryFit::options(collect()))
+                        ->allowHtml() // each lorry with its size (client, 26 Nov 2026)
                         ->required()
                         ->searchable(),
                     // the CSNs may go through a transfer code (user, 10 Nov 2026); a code's staff assign subsheets that have one

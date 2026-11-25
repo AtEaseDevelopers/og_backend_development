@@ -49,7 +49,7 @@ class Permissions
         'orders' => ['group' => 'Orders', 'label' => 'Orders', 'note' => 'orders, customer order review, credit approval list', 'abilities' => ['view', 'create', 'edit'], 'roles' => self::STAFF],
         'quotations' => ['group' => 'Quotations', 'label' => 'Quotations', 'note' => 'quotations and price lists', 'abilities' => ['view', 'create', 'edit', 'delete'], 'roles' => self::STAFF],
         'csn' => ['group' => 'CSN & Dispatch', 'label' => 'Consignment notes', 'note' => 'CSNs, delivery orders, subsheets, missing CSNs; Edit covers assign to lorry, subsheets and the other buttons', 'abilities' => ['view', 'edit'], 'roles' => self::STAFF],
-        'jobsheets' => ['group' => 'CSN & Dispatch', 'label' => 'Job sheets', 'note' => 'job sheets, daily lorry schedule, break-bulk, failed deliveries', 'abilities' => ['view', 'create', 'edit', 'delete'], 'roles' => self::STAFF],
+        'jobsheets' => ['group' => 'CSN & Dispatch', 'label' => 'Jobs', 'note' => 'jobs, daily lorry schedule, break-bulk, failed deliveries', 'abilities' => ['view', 'create', 'edit', 'delete'], 'roles' => self::STAFF],
         'billing' => ['group' => 'Billing', 'label' => 'Billing', 'note' => 'invoices, payments, refund notes, statements, COD, cash bill counter', 'abilities' => ['view', 'create', 'edit', 'delete'], 'roles' => self::STAFF],
         'commission' => ['group' => 'Commission', 'label' => 'Commission', 'note' => 'commission batches, rules and purchase orders', 'abilities' => ['view', 'create', 'edit', 'delete'], 'roles' => self::STAFF],
         'customers' => ['group' => 'Customers', 'label' => 'Customers', 'note' => 'customers, consignors / consignees, leads', 'abilities' => ['view', 'create', 'edit', 'delete'], 'roles' => self::STAFF],
@@ -69,6 +69,8 @@ class Permissions
         'orders.override_price' => ['group' => 'Orders', 'label' => 'Enter a price different from the price list', 'kinds' => ['Edit'], 'roles' => self::MANAGERS],
         'orders.release' => ['group' => 'Orders', 'label' => 'Release an order held for payment or credit', 'kinds' => ['Approve'], 'roles' => ['super_admin', 'branch_admin', 'branch_manager', 'finance']],
         'orders.credit_approval' => ['group' => 'Orders', 'label' => 'Approve or reject a credit approval', 'kinds' => ['Approve'], 'roles' => self::MANAGERS],
+        // edit a confirmed order, its CSN follows (client, 26 Nov 2026) - mostly admins
+        'orders.amend' => ['group' => 'Orders', 'label' => 'Amend a confirmed order (its CSN follows; a Cash order pays the balance)', 'kinds' => ['Edit'], 'roles' => self::ADMINS],
         'orders.revise_confirmed' => ['group' => 'Orders', 'label' => 'Revise an order after it is confirmed', 'kinds' => ['Edit'], 'roles' => ['super_admin']],
         'orders.reassign_salesperson' => ['group' => 'Orders', 'label' => 'Change a locked salesperson of an order', 'kinds' => ['Edit'], 'roles' => ['super_admin']],
         'csn.claim' => ['group' => 'CSN & Dispatch', 'label' => 'Claim a consignment note', 'kinds' => ['Edit'], 'roles' => ['super_admin', 'branch_admin', 'branch_manager', 'dispatcher', 'storekeeper', 'counter']],

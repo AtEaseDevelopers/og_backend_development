@@ -20,7 +20,35 @@ class TransferCode extends Model
         return self::TYPES[$this->type] ?? ucfirst((string) $this->type);
     }
 
-    protected $fillable = ['code', 'name', 'destination_branch_id', 'type', 'is_active'];
+    protected $fillable = ['company_id', 'code', 'name', 'destination_branch_id', 'type', 'is_active'];
+
+    /**
+     * Each company has its own transfer codes (user, 26 Nov 2026): the opened company's are the ones listed and looked
+     * up; a new code belongs to the opened company.
+     */
+    protected static function booted(): void
+    {
+        static::addGlobalScope('company', function (\Illuminate\Database\Eloquent\Builder $query): void {
+            if ($companyId = \App\Support\CurrentCompany::id()) {
+                $query->where($query->qualifyColumn('company_id'), $companyId);
+            }
+        });
+
+        static::creating(function (self $code): void {
+            $code->company_id ??= \App\Support\CurrentCompany::id();
+        });
+    }
+
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
+
+    /** The lorries given this code (Master Data -> Lorry Database). */
+    public function lorries(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Lorry::class);
+    }
 
     protected function casts(): array
     {

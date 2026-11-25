@@ -17,7 +17,7 @@
             {{ $this->form }}
             <div class="flex justify-end">
                 <x-filament::button type="submit">
-                    Assign to lorry / job sheet
+                    Assign to lorry / job
                 </x-filament::button>
             </div>
         </form>
@@ -25,7 +25,7 @@
 
     <x-filament::section>
         <x-slot name="heading">
-            Daily job sheets
+            Daily jobs
             <span class="ms-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-600 dark:bg-white/10 dark:text-gray-300">{{ $total }}</span>
         </x-slot>
         <x-slot name="description">
@@ -35,7 +35,7 @@
 
         @if ($total === 0)
             <div class="rounded-lg border border-dashed border-gray-300 px-4 py-8 text-center text-sm text-gray-500 dark:border-white/10">
-                No job sheets yet for this date. Assigning a CSN to a lorry opens its first trip.
+                No jobs yet for this date. Assigning a CSN to a lorry opens its first trip.
             </div>
         @else
             <div class="space-y-6">
@@ -53,7 +53,7 @@
                             <table data-og-xtable class="w-full text-left text-sm">
                                 <thead class="bg-gray-50 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:bg-white/5 dark:text-gray-400">
                                     <tr>
-                                        <th class="px-4 py-2.5">Job sheet</th>
+                                        <th class="px-4 py-2.5">Job</th>
                                         <th class="px-4 py-2.5">Trip</th>
                                         <th class="px-4 py-2.5">Lorry</th>
                                         <th class="px-4 py-2.5">Driver</th>

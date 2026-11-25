@@ -34,10 +34,12 @@ class ConsignmentNotePdfController
     }
 
     /** The CSN as a PDF with its page numbers (also a page of the order's print set). */
-    public static function build(ConsignmentNote $record, string $layout = 'stack'): \Barryvdh\DomPDF\PDF
+    public static function build(ConsignmentNote $record, string $layout = 'stack', ?string $copyLabel = null): \Barryvdh\DomPDF\PDF
     {
         $document = app(CsnDocumentData::class)->fromConsignmentNote($record);
         $document['layout'] = $layout;
+        // which copy this print is (the counter's print set): shown above the barcode
+        $document['copyLabel'] = $copyLabel;
 
         $pdf = Pdf::loadView('pdf.consignment-note', [
             'document' => $document,

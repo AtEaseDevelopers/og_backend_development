@@ -36,7 +36,7 @@
     </div>
 
     @if ($lines->isEmpty())
-        <p class="text-sm text-gray-500 dark:text-gray-400">No commission line for this job sheet in the batch.</p>
+        <p class="text-sm text-gray-500 dark:text-gray-400">No commission line for this job in the batch.</p>
     @else
         @include('filament.resources.commission-batch-resource.partials.commission-lines', ['lines' => $lines, 'editable' => $editable])
     @endif

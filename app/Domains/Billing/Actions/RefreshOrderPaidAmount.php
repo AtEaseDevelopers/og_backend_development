@@ -78,6 +78,11 @@ class RefreshOrderPaidAmount
 
         $quotation->proformaInvoice?->update(['paid_amount' => $paid]);
 
+        // an amended Cash order (AmendOrder): its balance Cash Bill is paid once the order is paid in full
+        if ($quotation->orderType() === OrderType::Cash && $paid + 0.005 >= (float) $quotation->total_amount && (float) $quotation->total_amount > 0) {
+            $quotation->invoices()->where('type', 'cash_bill')->where('status', 'outstanding')->update(['status' => 'paid']);
+        }
+
         // a COD order with its CSN gets the COD invoice once fully paid and every driver collection is verified
         // (COD Reconciliation); payments recorded by Admin are approved already
         if ($quotation->orderType() === OrderType::Cod

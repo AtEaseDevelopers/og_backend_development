@@ -29,7 +29,9 @@
         .fi-resource-consignment-notes .fi-table-header-cell-payment-status > [role="button"] { white-space: normal; }
         .fi-resource-consignment-notes .fi-table-header-cell-return-status .fi-ta-header-cell-label,
         .fi-resource-consignment-notes .fi-table-header-cell-payment-status .fi-ta-header-cell-label { display: block; flex: none; max-width: 5.6rem; white-space: normal; line-height: 1.3; }
-        .fi-resource-consignment-notes td.fi-table-cell-number { min-width: 19rem; }
+        /* as wide as the CSN no. and its subsheet lines need, no more (user, 26 Nov 2026: it left a wide gap) */
+        .fi-resource-consignment-notes td.fi-table-cell-number, .fi-resource-consignment-notes th.fi-table-header-cell-number { width: 1%; min-width: 0; white-space: nowrap; }
+        .fi-resource-consignment-notes td.fi-table-cell-number .ow-sub-line { white-space: nowrap; }
 
         /* lorry plate with a lorry icon (the CSN's lorry, each subsheet's) */
         .ow-lorry-plate { display: inline-flex; align-items: center; gap: .2rem; font-weight: 600; white-space: nowrap; }
@@ -41,6 +43,10 @@
         .csn-toggle-field nav { margin-left: 0; margin-right: 0; }
         .csn-toggle-caption { padding-left: .35rem; font-size: .75rem; font-weight: 500; color: rgb(100 116 139); }
         .dark .csn-toggle-caption { color: rgb(148 163 184); }
+        /* the toggle chosen stands out (user, 26 Nov 2026: a light grey was hard to see): filled blue, white text */
+        .csn-toggles .fi-tabs-item.fi-active, .csn-toggles .fi-tabs-item-active { background: rgb(37 99 235) !important; box-shadow: 0 1px 2px rgb(0 0 0 / .15); }
+        .csn-toggles .fi-tabs-item.fi-active .fi-tabs-item-label, .csn-toggles .fi-tabs-item-active .fi-tabs-item-label { color: #fff !important; font-weight: 600; }
+        .csn-toggles .fi-tabs-item.fi-active .fi-badge, .csn-toggles .fi-tabs-item-active .fi-badge { background: rgb(255 255 255 / .9) !important; color: rgb(30 64 175) !important; }
 
         /* a CSN's subsheets: one line each under its number (tick = select for Assign to lorry) */
         .ow-sub-lines { display: grid; gap: .2rem; margin-top: .35rem; }

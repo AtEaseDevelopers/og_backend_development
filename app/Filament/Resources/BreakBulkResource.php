@@ -59,7 +59,7 @@ class BreakBulkResource extends Resource
                         ->options(fn (): array => static::eligibleDeliveryOrderOptions())
                         ->getSearchResultsUsing(fn (string $search): array => static::eligibleDeliveryOrderOptions($search))
                         ->getOptionLabelUsing(fn ($value): ?string => static::eligibleDeliveryOrderLabel((int) $value))
-                        ->helperText('Only delivery orders on a job sheet without an active Break-Bulk are listed.'),
+                        ->helperText('Only delivery orders on a job without an active Break-Bulk are listed.'),
                     Forms\Components\TextInput::make('location')
                         ->label('Intermediate Location')
                         ->placeholder('e.g. Ipoh Transit Hub')
@@ -143,7 +143,7 @@ class BreakBulkResource extends Resource
                 Infolists\Components\TextEntry::make('number'),
                 Infolists\Components\TextEntry::make('deliveryOrder.number')->label('DO'),
                 Infolists\Components\TextEntry::make('consignmentNote.number')->label('CSN'),
-                Infolists\Components\TextEntry::make('jobSheet.number')->label('Job Sheet'),
+                Infolists\Components\TextEntry::make('jobSheet.number')->label('Job'),
                 Infolists\Components\TextEntry::make('originalDriver.name')->label('Original driver'),
                 Infolists\Components\TextEntry::make('originalLorry.registration_no')->label('Original lorry'),
                 Infolists\Components\TextEntry::make('replacementDriver.name')->label('Replacement driver'),

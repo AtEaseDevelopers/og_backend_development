@@ -15,13 +15,15 @@
         }
         body { margin: 0; font-family: "Segoe UI", "Helvetica Neue", sans-serif; background: linear-gradient(160deg, #fff7ed 0%, #fafaf9 45%, #e7e5e4 100%); color: var(--ink); min-height: 100vh; }
         .wrap { max-width: 1080px; margin: 0 auto; padding: 1.5rem; }
-        header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+        /* the menu always in the same place (user, 26 Nov 2026: beside the name on one page, under it on another): the
+           name on top, the menu on its own line under it, on every page */
+        header { display: flex; flex-direction: column; align-items: flex-start; gap: .6rem; margin-bottom: 1.5rem; }
         .brand { display: flex; align-items: center; gap: .75rem; }
         .brand img { height: 2.75rem; width: auto; object-fit: contain; }
         .brand-text { font-size: 1.15rem; font-weight: 700; letter-spacing: .02em; line-height: 1.1; }
         .brand-text span { color: var(--accent); }
         .brand-account { font-size: .8rem; color: var(--muted); font-weight: 400; }
-        nav { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem 1rem; }
+        nav { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem 1rem; width: 100%; padding-top: .5rem; border-top: 1px solid var(--line); }
         nav a { text-decoration: none; color: var(--ink); font-size: .92rem; }
         nav a.active { color: var(--accent); font-weight: 600; }
         a { color: var(--accent); }
@@ -75,6 +77,7 @@
         @media (max-width: 640px) { .wrap { padding: 1rem; } h1 { font-size: 1.35rem; } }
     </style>
     @include('filament.hooks.searchable-select')
+    @include('partials.all-caps')
 </head>
 <body>
 @php

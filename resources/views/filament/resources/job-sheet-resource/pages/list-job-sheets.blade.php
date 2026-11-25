@@ -21,7 +21,7 @@
         {{-- One filter per table column, in column order; desktop rows: number, trip, date (2 wide), branch, lorry / driver, task count, status, buttons --}}
         <form wire:submit="applyFilters" class="js-filter-grid">
             <div class="js-filter-field js-filter-field-start">
-                <label class="js-filter-label" for="filterNumber">Job Sheet Number</label>
+                <label class="js-filter-label" for="filterNumber">Job Number</label>
                 <input
                     id="filterNumber"
                     type="text"
@@ -77,7 +77,7 @@
                 <select id="filterKind" wire:model.defer="filterKind" class="js-filter-input">
                     <option value="">All</option>
                     <option value="main">Main (lorry's own trip)</option>
-                    <option value="transfer">Transfer job sheets</option>
+                    <option value="transfer">Transfer jobs</option>
                     <option value="unassigned">Transfer · unassigned</option>
                 </select>
             </div>
@@ -108,7 +108,7 @@
 
     <div class="js-list-panel">
             <div class="js-list-header">
-                <h2 class="js-list-title">Job Sheet Listing</h2>
+                <h2 class="js-list-title">Job Listing</h2>
                 <span class="js-record-count">{{ number_format($this->getFilteredJobSheetCount()) }} Records</span>
             </div>
             {{ $this->table }}

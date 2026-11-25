@@ -6,7 +6,9 @@ use App\Domains\MasterData\Models\Customer;
 use App\Domains\MasterData\Models\Lead;
 use App\Domains\Quotation\Models\Quote;
 use App\Filament\Pages\CreateQuotation;
+use App\Filament\Resources\CustomerResource;
 use App\Filament\Resources\QuoteResource;
+use Filament\Tables;
 use App\Support\CurrentCompany;
 use Filament\Actions;
 use Filament\Resources\Pages\ListRecords;
@@ -20,6 +22,9 @@ use Livewire\Attributes\Url;
  */
 class ListQuotes extends ListRecords
 {
+    // a funnel on every column header (user, 25 Nov 2026): sort, and a checklist of the column's values or a date range
+    use \App\Filament\Concerns\HasExcelColumnFilters;
+
     protected static string $resource = QuoteResource::class;
 
     protected static string $view = 'filament.resources.quote-resource.pages.list-quotes';
@@ -54,7 +59,62 @@ class ListQuotes extends ListRecords
 
     public function table(Table $table): Table
     {
-        return parent::table($table)->modifyQueryUsing(fn (Builder $query) => $this->applyFilterBar($query));
+        return parent::table($table)
+            ->modifyQueryUsing(fn (Builder $query) => $this->applyFilterBar($query))
+            // a customer searched for without any quotation (user, 26 Nov 2026 - e.g. one from the old system, whose
+            // prices came in with the special price list): say so, and lead to its special prices
+            ->emptyStateHeading(fn () => match (count($found = $this->customersWithoutQuotation())) {
+                0 => 'No quotations',
+                1 => $found[0]->company_name.' has no quotation',
+                default => count($found).' customers found, none has a quotation',
+            })
+            ->emptyStateDescription(fn () => $this->customersWithoutQuotation() !== []
+                ? 'This customer has no quotation in the system.'
+                : null)
+            // the actions are fixed (Filament takes an array): one per customer found, up to 5, shown when there is one
+            ->emptyStateActions([
+                ...array_map(fn (int $n) => Tables\Actions\Action::make('special_price_'.$n)
+                    ->label(fn () => count($this->customersWithoutQuotation()) > 1
+                        ? ($this->customersWithoutQuotation()[$n]->code ?: $this->customersWithoutQuotation()[$n]->company_name).' · special price'
+                        : 'View special price')
+                    ->icon('heroicon-o-tag')
+                    ->url(fn () => isset($this->customersWithoutQuotation()[$n]) ? CustomerResource::specialPriceUrl($this->customersWithoutQuotation()[$n]) : null)
+                    ->visible(fn () => isset($this->customersWithoutQuotation()[$n])), range(0, 4)),
+                // make up the quotation from the customer's special prices (user, 26 Nov 2026), in place of a new tab
+                Tables\Actions\Action::make('special_price_edit')
+                    ->label('Edit')
+                    ->icon('heroicon-o-pencil-square')
+                    ->color('gray')
+                    ->tooltip('A new quotation for this customer, filled with its special prices: change what is needed and save')
+                    ->url(fn () => count($this->customersWithoutQuotation()) === 1 ? \App\Filament\Pages\CreateQuotation::getUrl(['from_customer' => $this->customersWithoutQuotation()[0]->id]) : null)
+                    ->visible(fn () => count($this->customersWithoutQuotation()) === 1),
+            ]);
+    }
+
+    /** @var list<Customer>|null */
+    protected ?array $ogNoQuoteCustomers = null;
+
+    /**
+     * The customers the search names (name or debtor code), when the list is empty: up to 5 of this company.
+     *
+     * @return list<Customer>
+     */
+    public function customersWithoutQuotation(): array
+    {
+        $term = trim($this->search);
+
+        if (mb_strlen($term) < 2) {
+            return [];
+        }
+
+        return $this->ogNoQuoteCustomers ??= Customer::query()
+            ->when(CurrentCompany::id(), fn (Builder $q, $id) => $q->where('company_id', $id))
+            ->where(fn (Builder $q) => $q->where('company_name', 'like', '%'.$term.'%')->orWhere('code', 'like', '%'.$term.'%'))
+            ->whereNotIn('id', QuoteResource::getEloquentQuery()->whereNotNull('customer_id')->select('customer_id'))
+            ->orderBy('company_name')
+            ->limit(5)
+            ->get()
+            ->all();
     }
 
     protected function applyFilterBar(Builder $query, bool $withDate = true): Builder
@@ -76,6 +136,8 @@ class ListQuotes extends ListRecords
 
     public function updated(string $property): void
     {
+        $this->ogNoQuoteCustomers = null;
+
         if (in_array($property, ['search', 'dateFrom', 'dateTo', 'party', 'status'], true)) {
             $this->resetPage();
         }

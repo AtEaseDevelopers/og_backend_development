@@ -40,7 +40,9 @@ class TransferCodeResource extends Resource
     public static function form(Form $form): Form
     {
         return $form->schema([
-            Forms\Components\TextInput::make('code')->required()->unique(ignoreRecord: true)->maxLength(50),
+            // unique within the opened company (each company has its own codes, user 26 Nov 2026)
+            Forms\Components\TextInput::make('code')->required()->maxLength(50)
+                ->unique(ignoreRecord: true, modifyRuleUsing: fn (\Illuminate\Validation\Rules\Unique $rule) => $rule->where('company_id', \App\Support\CurrentCompany::id())),
             Forms\Components\TextInput::make('name')->required()->maxLength(120),
             Forms\Components\Select::make('destination_branch_id')
                 ->relationship('destinationBranch', 'name')
@@ -72,7 +74,7 @@ class TransferCodeResource extends Resource
             ->columns([
                 Tables\Columns\TextColumn::make('code')->searchable()->sortable(),
                 Tables\Columns\TextColumn::make('name')->searchable(),
-                Tables\Columns\TextColumn::make('destinationBranch.code')->label('Company'),
+                // no Company column (user, 26 Nov 2026); the destination company stays on the form
                 Tables\Columns\TextColumn::make('type')->badge()->formatStateUsing(fn ($state) => \App\Domains\MasterData\Models\TransferCode::TYPES[$state] ?? ucfirst((string) $state)),
                 Tables\Columns\TextColumn::make('staff.name')->label('Staff')->listWithLineBreaks()->limitList(3)->expandableLimitedList()->placeholder('—'),
                 Tables\Columns\IconColumn::make('is_active')->boolean(),

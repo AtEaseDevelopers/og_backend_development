@@ -35,7 +35,7 @@ class ViewJobSheet extends ViewRecord
         /** @var JobSheet $record */
         $record = $this->getRecord();
 
-        return 'Job Sheet Details — '.$record->number;
+        return 'Job Details — '.$record->number;
     }
 
     public function saveDraft(): void
@@ -45,7 +45,7 @@ class ViewJobSheet extends ViewRecord
 
         if ($record->status !== JobSheetStatus::Draft) {
             Notification::make()
-                ->title('Only draft job sheets can be saved.')
+                ->title('Only draft jobs can be saved.')
                 ->warning()
                 ->send();
 
@@ -68,7 +68,8 @@ class ViewJobSheet extends ViewRecord
 
         $record->update([
             'driver_id' => $this->driverId,
-            'lorry_id' => $this->lorryId,
+            // a job on a lorry keeps it (client, 26 Nov 2026: shown as a label, not changed here)
+            'lorry_id' => $record->lorry_id ?: $this->lorryId,
         ]);
 
         $this->refreshRecord();
@@ -87,7 +88,7 @@ class ViewJobSheet extends ViewRecord
         return [
             // the Job Sheet print (client's layout): Self + one page per job sheet code (user, 27 Oct 2026)
             Actions\Action::make('pdf')
-                ->label('Print job sheet')
+                ->label('Print job')
                 ->icon('heroicon-o-printer')
                 ->url(fn () => route('filament.admin.job-sheets.pdf', ['tenant' => \Filament\Facades\Filament::getTenant(), 'jobSheet' => $record->id]))
                 ->openUrlInNewTab(),
@@ -101,12 +102,12 @@ class ViewJobSheet extends ViewRecord
                 ->url(fn (): string => JobSheetResource::getUrl('audit-log', ['record' => $record])),
             // a transfer job sheet waiting to be picked up (client's BA, 3 Nov 2026)
             Actions\Action::make('assignJobSheet')
-                ->label('Assign job sheet')
+                ->label('Assign job')
                 ->icon('heroicon-o-truck')
                 ->color('primary')
                 ->visible(fn (): bool => $record->isUnassigned())
                 ->modalHeading(fn () => 'Assign '.$record->number.' to a lorry')
-                ->modalDescription('Every leg on this transfer job sheet goes to the lorry and its driver.')
+                ->modalDescription('Every leg on this transfer job goes to the lorry and its driver.')
                 ->form([
                     \Filament\Forms\Components\Select::make('lorry_id')->label('Lorry')->options(fn () => \App\Filament\Resources\ConsignmentNoteResource::lorryOptions())->required()->searchable(),
                     \Filament\Forms\Components\Select::make('driver_id')->label('Driver')->options(fn () => \App\Domains\MasterData\Models\Driver::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id'))->searchable()->helperText('Blank: the lorry\'s default driver.'),

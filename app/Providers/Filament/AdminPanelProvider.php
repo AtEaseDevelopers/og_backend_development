@@ -107,6 +107,11 @@ class AdminPanelProvider extends PanelProvider
                 Route::get('/daily-lorry-schedule/pdf', \App\Http\Controllers\Admin\DailyLorrySchedulePdfController::class)
                     ->name('daily-lorry-schedule.pdf');
             })
+            // everything in capitals, and what is typed too (client, 26 Nov 2026)
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn (): View => view('partials.all-caps'),
+            )
             ->renderHook(
                 PanelsRenderHook::TOPBAR_START,
                 fn (): View => view('filament.hooks.branch-switcher'),

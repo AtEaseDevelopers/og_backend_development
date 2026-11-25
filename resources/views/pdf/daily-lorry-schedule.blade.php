@@ -31,7 +31,7 @@
     <h1>DATE : {{ $date->format('d/m/Y') }} ({{ strtoupper($date->format('D')) }}) <span>O&amp;G {{ $group['code'] }}</span></h1>
     <table>
         <thead>
-            <tr><th>Job sheet</th><th>Lorry</th><th>From</th><th>To</th><th>Drops</th></tr>
+            <tr><th>Job</th><th>Lorry</th><th>From</th><th>To</th><th>Drops</th></tr>
         </thead>
         <tbody>
             @foreach ($group['trips'] as $trip)

@@ -51,13 +51,16 @@ class CustomerResource extends Resource
     {
         return $infolist->schema([
             // the details on one tab, a section per part as on the form (user, 25 Oct 2026); special prices on their own tab
-            Infolists\Components\Tabs::make('Customer')->tabs([
+            // ?tab=special-price opens the Special price tab (user, 26 Nov 2026: from the Quotation list's search)
+            Infolists\Components\Tabs::make('Customer')->activeTab(fn () => request()->query('tab') === 'special-price' ? 2 : 1)->tabs([
                 Infolists\Components\Tabs\Tab::make('Details')->schema([
                     // compact cards side by side, label beside value (user, 25 Oct 2026), so the page needs little scrolling
                     Infolists\Components\ViewEntry::make('compact_style')->hiddenLabel()->view('filament.infolists.customer-compact-style')->columnSpanFull(),
                     // the view page keeps its cards (user, 16 Nov 2026: one panel read as confusing here; the one-panel layout
                     // is the edit form's only)
-                    Infolists\Components\Grid::make(['default' => 1, 'md' => 2, 'xl' => 3])->extraAttributes(['class' => 'cv-compact'])->schema([
+                    // left and right, as the client's document (user, 26 Nov 2026): Account on the left, its fields one under
+                    // the other in the document's order; Credit term and Notes on the right
+                    Infolists\Components\Grid::make(['default' => 1, 'lg' => 2])->extraAttributes(['class' => 'cv-compact'])->schema([
                     // the cards follow the client's Customer Master Data V2 (user, 16 Nov 2026): Account (with the billing
                     // address, contact and tax of the account), Credit term, Notes
                     // THREE cards, as the client's Customer Master Data V2 (client, 23 Nov 2026: it still showed six): the
@@ -69,10 +72,6 @@ class CustomerResource extends Resource
                             ->state(fn (Customer $record) => CustomerForm::debtorTypes()[$record->default_order_type] ?? ($record->is_credit ? 'Credit' : 'Cash')),
                         Infolists\Components\TextEntry::make('company_name')->label('Company name'),
                         Infolists\Components\TextEntry::make('brn')->label('Company registration no.')->placeholder('—'),
-                        Infolists\Components\TextEntry::make('status')->label('Status')->badge()
-                            ->formatStateUsing(fn (?string $state) => $state === 'active' ? 'Active' : 'Inactive')
-                            ->color(fn (?string $state) => $state === 'active' ? 'success' : 'gray'),
-                        Infolists\Components\TextEntry::make('salesperson.name')->label('Salesperson')->placeholder('—'),
                         Infolists\Components\TextEntry::make('address')->label('Billing address')->placeholder('—'),
                         Infolists\Components\TextEntry::make('postcode')->label('Postcode')->placeholder('—'),
                         // the attention list: "name · phone", the default first (row 1 = Attention and Phone 1, row 2 = Phone 2)
@@ -90,7 +89,12 @@ class CustomerResource extends Resource
                         Infolists\Components\TextEntry::make('msic_code')->label('MSIC 1')->placeholder('—'),
                         Infolists\Components\TextEntry::make('msic_code_2')->label('MSIC 2')->placeholder('—'),
                         Infolists\Components\TextEntry::make('msic_code_3')->label('MSIC 3')->placeholder('—'),
-                    ])->compact()->inlineLabel()->columns(['default' => 1, 'md' => 2, 'xl' => 3])->columnSpanFull(),
+                        Infolists\Components\TextEntry::make('status')->label('Status')->badge()
+                            ->formatStateUsing(fn (?string $state) => $state === 'active' ? 'Active' : 'Inactive')
+                            ->color(fn (?string $state) => $state === 'active' ? 'success' : 'gray'),
+                        Infolists\Components\TextEntry::make('salesperson.name')->label('Salesperson')->placeholder('—'),
+                    ])->compact()->inlineLabel()->columns(1)->columnSpan(1),
+                    Infolists\Components\Group::make([
                     Infolists\Components\Section::make('Credit term')->icon('heroicon-o-banknotes')->headerActions([static::editCard('credit', 'Credit term', CustomerForm::creditFields())])->schema([
                         Infolists\Components\TextEntry::make('credit_term_days')->label('Credit term')
                             ->formatStateUsing(fn ($state) => CustomerForm::creditTermOptions()[$state] ?? "{$state} days"),
@@ -99,13 +103,14 @@ class CustomerResource extends Resource
                             ->formatStateUsing(fn (?string $state) => ['invoice_date' => 'Invoice date (I)', 'due_date' => 'Due date (D)'][$state] ?? $state),
                         Infolists\Components\TextEntry::make('statement_type')->label('Statement type')->placeholder('—')
                             ->formatStateUsing(fn (?string $state) => ['open_item' => 'Open item (O)', 'balance_forward' => 'Balance forward (B)', 'no_statement' => 'No statement (N)'][$state] ?? $state),
-                    ])->compact()->inlineLabel()->columns(1)->columnSpan(1),
+                    ])->compact()->inlineLabel()->columns(1),
                     Infolists\Components\Section::make('Notes')->icon('heroicon-o-chat-bubble-bottom-center-text')->headerActions([static::editCard('notes', 'Notes', CustomerForm::noteFields())])->schema([
                         Infolists\Components\TextEntry::make('account_opening_date')->label('Account opening date')->date('d/m/Y')->placeholder('—'),
                         Infolists\Components\TextEntry::make('mailing_address')->label('Mailing address')->placeholder('—'),
                         Infolists\Components\TextEntry::make('mailing_statement_remark')->label('Mailing statement remarks')->placeholder('—'),
                         Infolists\Components\TextEntry::make('own_note')->label('Internal office note')->placeholder('—'),
-                    ])->compact()->inlineLabel()->columns(1)->columnSpan(1),
+                    ])->compact()->inlineLabel()->columns(1),
+                    ])->columnSpan(1),
                     ]),
                 ]),
                 // read only: special prices come from the price-list import and accepted quotations only
@@ -119,6 +124,12 @@ class CustomerResource extends Resource
                                 ->icon('heroicon-o-arrow-down-tray')
                                 ->color('gray')
                                 ->action(fn (Customer $record) => \App\Support\SpecialPriceExport::download($record)),
+                            // the same prices as a PDF, to print or send (user, 26 Nov 2026)
+                            Infolists\Components\Actions\Action::make('exportSpecialPricePdf')
+                                ->label('Export special price (PDF)')
+                                ->icon('heroicon-o-document-arrow-down')
+                                ->color('gray')
+                                ->action(fn (Customer $record) => \App\Support\SpecialPriceExport::downloadPdf($record)),
                         ])->alignEnd()->visible(fn (Customer $record) => static::specialPriceCount($record) > 0)->columnSpanFull(),
                         Infolists\Components\ViewEntry::make('special_prices')
                             ->hiddenLabel()
@@ -202,6 +213,12 @@ class CustomerResource extends Resource
                 $record->update($data);
                 \Filament\Notifications\Notification::make()->title($heading.' saved')->success()->send();
             });
+    }
+
+    /** The customer page, opened on its Special price tab. */
+    public static function specialPriceUrl(Customer $customer): string
+    {
+        return static::getUrl('view', ['record' => $customer, 'tab' => 'special-price']);
     }
 
     /** The customer's special price rows (one per product and condition, as the price list template's rows). */

@@ -49,7 +49,7 @@ class DeliveryOrderResource extends Resource
                 Infolists\Components\TextEntry::make('number'),
                 Infolists\Components\TextEntry::make('consignmentNote.number')->label('CSN'),
                 Infolists\Components\TextEntry::make('sourceBranch.name')->label('Source company'),
-                Infolists\Components\TextEntry::make('jobSheet.number')->label('Job Sheet'),
+                Infolists\Components\TextEntry::make('jobSheet.number')->label('Job'),
                 Infolists\Components\TextEntry::make('lorry.registration_no')->label('Lorry'),
                 Infolists\Components\TextEntry::make('driver.name')->label('Driver'),
                 Infolists\Components\TextEntry::make('status')->badge(),
@@ -69,7 +69,7 @@ class DeliveryOrderResource extends Resource
                 Tables\Columns\TextColumn::make('sourceBranch.name')->label('Company'),
                 Tables\Columns\TextColumn::make('lorry.registration_no')->label('Lorry'),
                 Tables\Columns\TextColumn::make('driver.name'),
-                Tables\Columns\TextColumn::make('jobSheet.number')->label('Job Sheet'),
+                Tables\Columns\TextColumn::make('jobSheet.number')->label('Job'),
                 Tables\Columns\TextColumn::make('status')->badge(),
                 Tables\Columns\TextColumn::make('delivered_at')->dateTime(),
             ])

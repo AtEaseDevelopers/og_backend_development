@@ -1000,6 +1000,9 @@ class EditOrder extends CreateOrder
             return OrderDetail::urlFor('order', (int) $first->id);
         }
 
-        return OrderDetail::urlFor($this->recordType, $this->recordId);
+        // an amended Cash order now costs more: the order page asks for the balance Cash Bill (client, 26 Nov 2026)
+        $due = collect($result['updated'] ?? [])->contains(fn (Quotation $q) => \App\Domains\Quotation\Actions\AmendOrder::cashBalance($q->fresh()) !== null);
+
+        return OrderDetail::urlFor($this->recordType, $this->recordId).($due ? '?balance=1' : '');
     }
 }

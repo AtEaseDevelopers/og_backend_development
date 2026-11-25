@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Storage;
 
 class ProcessOcrUpload
 {
-    public function execute(UploadedFile $file, User $actor, ?int $branchId = null, ?int $customerId = null): OcrUpload
+    public function execute(UploadedFile $file, User $actor, ?int $branchId = null, ?int $customerId = null, bool $queue = true): OcrUpload
     {
         $path = $file->store('ocr-uploads', 'local');
 
@@ -32,7 +32,10 @@ class ProcessOcrUpload
             ]);
         });
 
-        ProcessOcrExtractionJob::dispatch($upload->id)->afterResponse();
+        // read later by the queue, unless the caller reads it at once (Upload Delivery Order)
+        if ($queue) {
+            ProcessOcrExtractionJob::dispatch($upload->id)->afterResponse();
+        }
 
         return $upload;
     }

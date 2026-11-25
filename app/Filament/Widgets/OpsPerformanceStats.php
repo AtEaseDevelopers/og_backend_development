@@ -109,7 +109,7 @@ class OpsPerformanceStats extends BaseWidget
                 ->descriptionIcon('heroicon-m-document-text')
                 ->color('info'),
 
-            Stat::make('Job sheets today', (string) $activeJobsToday)
+            Stat::make('Jobs today', (string) $activeJobsToday)
                 ->description('Draft or in transit for '.$today)
                 ->descriptionIcon('heroicon-m-map')
                 ->color('gray'),

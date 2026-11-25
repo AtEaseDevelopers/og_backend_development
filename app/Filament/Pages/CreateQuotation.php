@@ -42,6 +42,117 @@ class CreateQuotation extends CreateOrder
     /** Editing a quotation (?quote=id): its id. */
     public ?int $quoteId = null;
 
+    /**
+     * An accepted quotation is opened to be read (user, 26 Nov 2026 - it opened the customer's page, there was no
+     * page of the quotation itself): the same form, nothing editable, with a PDF button at the top right.
+     */
+    #[\Livewire\Attributes\Locked]
+    public bool $viewOnly = false;
+
+    /** A new quotation started from a customer's special prices (?from_customer=id): that customer's name. */
+    public ?string $prefilledFrom = null;
+
+    public function isViewOnly(): bool
+    {
+        return $this->viewOnly;
+    }
+
+    /** An accepted quotation has its own page to read (user, 26 Nov 2026: not the form with its fields greyed out). */
+    public function getView(): string
+    {
+        return $this->viewOnly ? 'filament.pages.quotation-view' : parent::getView();
+    }
+
+    /**
+     * What the view page shows: the quotation's details, then each product - its type, locations, size, minimum
+     * charges, extra charges and quantity ranges - and the additional charges.
+     *
+     * @return array<string, mixed>
+     */
+    public function quotationView(): array
+    {
+        $quote = Quote::query()->with(['customer', 'lead', 'creator'])->findOrFail($this->quoteId);
+        $form = (array) $quote->form;
+        $locations = \App\Domains\MasterData\Models\Location::query()->withTrashed()->pluck('name', 'id');
+        $money = fn ($value) => is_numeric($value) ? 'RM '.number_format((float) $value, 2) : null;
+        $size = function (array $item): ?string {
+            $range = function (string $dim) use ($item): ?string {
+                $min = $item[$dim] ?? null;
+                $max = $item[$dim.'_max'] ?? null;
+
+                return match (true) {
+                    ! is_numeric($min) && ! is_numeric($max) => null,
+                    is_numeric($min) && is_numeric($max) && (float) $min !== (float) $max => (float) $min.' – '.(float) $max,
+                    default => (string) (float) (is_numeric($max) ? $max : $min),
+                };
+            };
+            $parts = array_filter(['L' => $range('length'), 'W' => $range('width'), 'H' => $range('height')]);
+            $text = implode(' × ', array_map(fn ($label, $value) => $label.' '.$value, array_keys($parts), $parts));
+            $kg = is_numeric($item['weight'] ?? null) ? (float) $item['weight'].' kg' : null;
+
+            return trim($text.($text !== '' ? ' cm' : '').($kg ? ($text !== '' ? ' · ' : '').$kg : '')) ?: null;
+        };
+
+        $products = [];
+
+        foreach (array_values((array) $quote->pairs) as $pair) {
+            foreach ((array) ($pair['items'] ?? []) as $item) {
+                $special = (array) ($item['special'] ?? []);
+                $kind = $this->itemKind($item);
+                $products[] = [
+                    'name' => (string) ($item['item_name'] ?? '') ?: '—',
+                    'type' => trim((Uom::CATEGORIES[$kind] ?? '').(filled($item['sub_category'] ?? null) && ! in_array($item['sub_category'], ['__new__'], true) ? ' · '.$item['sub_category'] : ''), ' ·'),
+                    'pickup' => filled($pair['from_location_id'] ?? null) ? ($locations[$pair['from_location_id']] ?? null) : null,
+                    'dropoff' => filled($pair['to_location_id'] ?? null) ? ($locations[$pair['to_location_id']] ?? null) : null,
+                    'drop_off_type' => \App\Enums\DropOffType::tryFrom((string) ($pair['drop_off_type'] ?? ''))?->getLabel() ?? \App\Enums\DropOffType::Default->getLabel(),
+                    'size' => $size($item),
+                    'charges' => array_filter([
+                        'Pick-up minimum' => $money($special['pickup_min_charge'] ?? null),
+                        'Extra charges' => $money($pair['extra_charge'] ?? null),
+                        'Construction site minimum' => $money($special['construction_min_charge'] ?? null),
+                        'Drop-off minimum' => $money($special['drop_off_min_charge'] ?? null),
+                    ]),
+                    'ranges' => UomPriceRows::rangeLines($special),
+                ];
+            }
+        }
+
+        $contact = filled($form['contact_person_id'] ?? null) ? \App\Models\User::query()->whereKey($form['contact_person_id'])->value('name') : null;
+
+        return [
+            'number' => $quote->number,
+            'details' => array_filter([
+                'Quotation type' => Quote::TYPES[$quote->type] ?? null,
+                'Quotation date' => $quote->quote_date?->format('d/m/Y'),
+                'Customer / lead' => $quote->customer ? trim(($quote->customer->code ? $quote->customer->code.' — ' : '').$quote->customer->company_name) : ($quote->partyName() ?? null),
+                'Billing address' => trim((string) ($form['customer_address'] ?? '')) ?: $quote->customer?->address,
+                'PIC name' => trim((string) ($form['customer_pic_name'] ?? '')) ?: null,
+                'Contact number' => trim((string) ($form['customer_pic_phone'] ?? '')) ?: null,
+                'Contact person' => $contact ?? $quote->creator?->name,
+                'Created by' => $quote->creator?->name,
+                'Accepted' => trim(($quote->accepted_by ? 'by '.$quote->accepted_by : '').($quote->accepted_at ? ' · '.$quote->accepted_at->format('d/m/Y') : '')) ?: null,
+            ]),
+            'products' => $products,
+            'extra' => \App\Support\QuoteExtraCharges::lines((array) $quote->pairs),
+        ];
+    }
+
+    /** What the view page shows beside the title: the status line, the PDF and the customer's special prices. @return array{status: string, pdf: string, customer_url: ?string}|null */
+    public function viewInfo(): ?array
+    {
+        $quote = $this->viewOnly && $this->quoteId ? Quote::query()->with('customer')->find($this->quoteId) : null;
+
+        if (! $quote) {
+            return null;
+        }
+
+        return [
+            'status' => $quote->statusLabel().(filled($quote->accepted_by) ? ' by '.$quote->accepted_by : '').($quote->accepted_at ? ' · '.$quote->accepted_at->format('d/m/Y') : ''),
+            'pdf' => QuoteResource::pdfUrl($quote),
+            'customer_url' => $quote->customer ? \App\Filament\Resources\CustomerResource::specialPriceUrl($quote->customer) : null,
+        ];
+    }
+
     public function mount(): void
     {
         parent::mount();
@@ -50,9 +161,11 @@ class CreateQuotation extends CreateOrder
 
         if ($id > 0) {
             $quote = Quote::query()->when(CurrentCompany::id(), fn ($q, $companyId) => $q->where('company_id', $companyId))->find($id);
-            abort_unless($quote && $quote->isPending(), 404);
+            abort_unless($quote, 404);
 
             $this->quoteId = $quote->id;
+            // no longer pending (accepted): shown, not edited
+            $this->viewOnly = ! $quote->isPending();
             $this->form = array_merge($this->formTemplate(), (array) $quote->form, [
                 'customer_id' => $quote->customer_id ? (string) $quote->customer_id : '',
                 'lead_id' => $quote->lead_id ? (string) $quote->lead_id : '',
@@ -65,13 +178,97 @@ class CreateQuotation extends CreateOrder
 
             foreach ((array) ($quote->pairs ?: [$this->pairTemplate()]) as $pair) {
                 foreach (($pair['items'] ?? []) ?: [$this->itemTemplate()] as $item) {
-                    $rows[] = array_merge($this->pairTemplate(), $pair, ['items' => [array_merge($this->itemTemplate(), $item)]]);
+                    $item = array_merge($this->itemTemplate(), $item);
+
+                    // an older quotation kept the product only: its type and sub-category are read from the product, so
+                    // the three dropdowns of the row show what was quoted
+                    if (blank($item['sub_category'] ?? null) && preg_match('/^uom:(\d+)$/', (string) ($item['catalog_key'] ?? ''), $m) && ($product = Uom::query()->find((int) $m[1]))) {
+                        $item['kind'] = $item['kind'] ?: (string) $product->category;
+                        $item['sub_category'] = (string) $product->sub_category;
+                    }
+
+                    $rows[] = array_merge($this->pairTemplate(), $pair, ['items' => [$item]]);
                 }
             }
 
             $this->pairs = $rows;
             $this->orders = [$this->snapshotActive()];
+
+            return;
         }
+
+        $customerId = (int) request()->query('from_customer', 0);
+
+        if ($customerId > 0) {
+            $this->prefillFromSpecialPrices($customerId);
+        }
+    }
+
+    /**
+     * "Edit" on a customer without a quotation (user, 26 Nov 2026 - a customer from the old system: its prices came in
+     * with the special price list, there is no quotation of them): a new quotation for that customer with one product
+     * row per special price row - product, pickup and drop-off location, drop-off type, minimum charges and quantity
+     * ranges - to change and save, so the record is made up afterwards.
+     */
+    protected function prefillFromSpecialPrices(int $customerId): void
+    {
+        $customer = Customer::query()->when(CurrentCompany::id(), fn ($q, $companyId) => $q->where('company_id', $companyId))->find($customerId);
+
+        if (! $customer) {
+            return;
+        }
+
+        $this->form = array_merge($this->form, [
+            'quote_type' => Quote::TYPE_CUSTOMER,
+            'party' => 'customer:'.$customer->id,
+            'customer_id' => (string) $customer->id,
+            'lead_id' => '',
+            'customer_address' => trim((string) $customer->address),
+            'customer_pic_name' => trim((string) ($customer->attention ?? '')),
+            'customer_pic_phone' => trim((string) ($customer->phone ?? '')),
+        ]);
+
+        $locations = \App\Domains\MasterData\Models\Location::query()->pluck('id', 'name')->mapWithKeys(fn ($id, $name) => [mb_strtolower(trim((string) $name)) => $id]);
+        $rows = [];
+
+        foreach (\App\Filament\Resources\CustomerResource::specialPrices($customer) as $price) {
+            $uom = Uom::query()->find($price['uom_id']);
+
+            if (! $uom) {
+                continue;
+            }
+
+            $special = array_merge(UomPriceRows::blankRow(), array_intersect_key($price, UomPriceRows::blankRow()), ['effective_from' => null, 'expires_on' => null]);
+            $shown = count(array_filter(UomPriceRows::RANGES, fn (string $l) => filled($special["range_{$l}_from"] ?? null) || filled($special["range_{$l}_price"] ?? null)));
+            $pickup = filled($price['pickup_location'] ?? null) ? ($locations[mb_strtolower(trim((string) $price['pickup_location']))] ?? null) : null;
+            $dropOff = ($price['drop_off_type'] ?? '') ?: DropOffType::Default->value;
+            $item = array_merge($this->itemTemplate(), [
+                'kind' => (string) ($uom->category ?: Uom::MEASUREMENT),
+                'sub_category' => (string) $uom->sub_category,
+                'base_item' => (string) ($uom->base_item ?? ''),
+                'line_type' => 'uom',
+                'catalog_key' => 'uom:'.$uom->id,
+                'item_name' => $uom->name,
+                'uom' => $uom->code,
+                'special' => $special,
+                'special_for' => 'uom:'.$uom->id.'|'.$price['location_id'].'|'.$dropOff,
+                'ranges_shown' => max(1, $shown),
+            ]);
+
+            $rows[] = array_merge($this->pairTemplate(), [
+                'from_location_id' => $pickup ? (string) $pickup : '',
+                'to_location_id' => filled($price['location_id'] ?? null) ? (string) $price['location_id'] : '',
+                'drop_off_type' => $dropOff,
+                'items' => [$item],
+            ]);
+        }
+
+        if ($rows !== []) {
+            $this->pairs = $rows;
+        }
+
+        $this->prefilledFrom = $customer->company_name;
+        $this->orders = [$this->snapshotActive()];
     }
 
     public static function getRelativeRouteName(): string
@@ -81,7 +278,7 @@ class CreateQuotation extends CreateOrder
 
     public function getTitle(): string
     {
-        return $this->quoteId ? 'Edit quotation' : 'Create quotation';
+        return $this->viewOnly ? 'Quotation' : ($this->quoteId ? 'Edit quotation' : 'Create quotation');
     }
 
     public function isQuote(): bool
@@ -102,7 +299,7 @@ class CreateQuotation extends CreateOrder
             'back_url' => QuoteResource::getUrl('index'),
             'back_label' => '', // the path above leads to Quotations (user, 4 Nov 2026)
             'crumb' => 'Operations / Quotation',
-            'title' => $number ? 'Edit quotation '.$number : 'Create quotation',
+            'title' => $number ? ($this->viewOnly ? 'Quotation '.$number : 'Edit quotation '.$number) : 'Create quotation',
             'sub' => 'Quote a customer or a lead. When the customer agrees, use Accept by customer on the quotation list.',
             'cancel_url' => QuoteResource::getUrl('index'),
             'submit' => $this->quoteId ? 'Save quotation' : 'Create quotation',
@@ -204,6 +401,8 @@ class CreateQuotation extends CreateOrder
 
     public function updatingForm(mixed $value, ?string $key = null): void
     {
+        abort_if($this->viewOnly, 403);
+
         if ($key === 'party') {
             parent::updatingForm(str_starts_with((string) $value, 'customer:') ? substr((string) $value, 9) : '', 'customer_id');
 
@@ -389,6 +588,8 @@ class CreateQuotation extends CreateOrder
 
     public function inOrder(int $index, string $method, mixed ...$arguments): void
     {
+        abort_if($this->viewOnly, 403);
+
         if (in_array($method, ['showRange', 'duplicatePair'], true) && isset($this->orders[$index])) {
             $this->switchToOrder($index);
             $this->{$method}(...array_map('intval', $arguments));
@@ -437,6 +638,8 @@ class CreateQuotation extends CreateOrder
 
     public function updatedPairs($value, string $key): void
     {
+        abort_if($this->viewOnly, 403);
+
         // the new product's fields name the row
         if (preg_match('/^(\d+)\.items\.(\d+)\.product\./', $key, $m)) {
             $item = &$this->pairs[(int) $m[1]]['items'][(int) $m[2]];
@@ -485,6 +688,13 @@ class CreateQuotation extends CreateOrder
             $item['product'] = $this->itemTemplate()['product'];
             $item['special'] = UomPriceRows::blankRow();
             $item['special_for'] = null;
+
+            // a type with one sub-category only (Chartered Lorry): it is chosen already (user, 25 Nov 2026)
+            $subs = in_array($value, [Uom::ITEM, Uom::LORRY], true) ? $this->subCategoryOptions((string) $value) : [];
+
+            if (count($subs) === 1) {
+                $item['sub_category'] = (string) $subs[0];
+            }
 
             return;
         }
@@ -569,6 +779,8 @@ class CreateQuotation extends CreateOrder
     /** Saves the quotation (Pending confirmation) and goes back to the quotation list. */
     public function save(): void
     {
+        abort_if($this->viewOnly, 403);
+
         $this->stashActive();
         $this->resetErrorBag();
         $this->errorOrder = null;

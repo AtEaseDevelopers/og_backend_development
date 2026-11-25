@@ -140,4 +140,36 @@ class CustomerMasterDataTest extends TestCase
         $customer->update(['tax_type' => null]);
         $this->assertFalse((bool) $customer->fresh()->charges_sst);
     }
+
+    /** The Special price tab exports a PDF as well as the Excel file (user, 26 Nov 2026). */
+    public function test_the_special_prices_export_as_a_pdf(): void
+    {
+        $this->seed();
+        $company = \App\Domains\MasterData\Models\Company::query()->firstOrFail();
+        $customer = \App\Domains\MasterData\Models\Customer::query()->where('company_id', $company->id)->firstOrFail();
+        $customer->update(['code' => 'T-SP1', 'company_name' => 'ACME INDUSTRIES']);
+        $uom = \App\Domains\MasterData\Models\Uom::query()->create(['branch_id' => $company->branch_id, 'is_active' => true, 'category' => 'measurement', 'sub_category' => 'Carton', 'code' => 'TC', 'name' => 'Test Carton']);
+        $to = \App\Domains\MasterData\Models\Location::query()->firstOrCreate(['name' => 'Klang'], ['code' => 'KLANG', 'is_active' => true]);
+        \App\Domains\MasterData\Models\UomRateTier::query()->create(['uom_id' => $uom->id, 'location_id' => $to->id, 'customer_code' => 'T-SP1', 'branch_id' => $company->branch_id, 'min_qty' => 1, 'price' => 15]);
+
+        $this->actingAs(\App\Models\User::query()->where('is_hq', true)->firstOrFail(), 'web');
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('admin'));
+        \Filament\Facades\Filament::setTenant($company);
+
+        \Livewire\Livewire::test(\App\Filament\Resources\CustomerResource\Pages\ViewCustomer::class, ['record' => $customer->getRouteKey()])
+            ->assertSee('Export special price (PDF)')
+            ->assertSee('Export special price (Excel)');
+
+        $response = \App\Support\SpecialPriceExport::downloadPdf($customer);
+        ob_start();
+        $response->sendContent();
+        $pdf = ob_get_clean();
+
+        $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
+        $this->assertStringContainsString('.pdf', (string) $response->headers->get('Content-Disposition'));
+        $text = (new \Smalot\PdfParser\Parser)->parseContent($pdf)->getText();
+        $this->assertStringContainsString('SPECIAL PRICE', $text);
+        $this->assertStringContainsString('ACME INDUSTRIES', $text);
+        $this->assertStringContainsString('Test Carton', $text);
+    }
 }

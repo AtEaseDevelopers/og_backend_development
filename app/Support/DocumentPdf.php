@@ -13,9 +13,10 @@ use Barryvdh\DomPDF\PDF as DomPdf;
 /** Billing documents as PDF, shared by Admin and the customer portal. */
 class DocumentPdf
 {
-    public static function invoice(Invoice $invoice): DomPdf
+    public static function invoice(Invoice $invoice, ?string $copyLabel = null): DomPdf
     {
         $document = app(InvoiceDocumentData::class)->fromInvoice($invoice);
+        $document['copyLabel'] = $copyLabel;
 
         return Pdf::loadView('pdf.invoice', [
             'document' => $document,

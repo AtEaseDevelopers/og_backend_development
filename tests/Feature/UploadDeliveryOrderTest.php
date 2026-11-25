@@ -1,0 +1,71 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Domains\Integration\Services\QuotationOcrParser;
+use App\Domains\MasterData\Models\Branch;
+use App\Domains\MasterData\Models\Company;
+use App\Domains\MasterData\Models\Customer;
+use App\Domains\Quotation\Models\OcrUpload;
+use App\Filament\Pages\CreateOrder;
+use App\Filament\Resources\OcrUploadResource\Pages\ListOcrUploads;
+use App\Models\User;
+use App\Support\Permissions;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+/** Upload Delivery Order (user, 26 Nov 2026): the customer's DO fills Create order. Dummy names only. */
+class UploadDeliveryOrderTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const DO_TEXT = "ACME INDUSTRIES SDN BHD\nNo. 1, Jalan Demo, 41000 Klang, Selangor\nDELIVERY ORDER\nDO No: DO-24017\nDate: 20/11/2026\nDeliver To: ZEBRA HARDWARE SDN BHD\nLot 5, Jalan Contoh\n47000 Sungai Buloh, Selangor\nAttn: Ali\nSteel Pipe 12 50.00\nCarton Box 3 10.00";
+
+    public function test_the_do_number_and_deliver_to_are_read(): void
+    {
+        $data = app(QuotationOcrParser::class)->parse(self::DO_TEXT, 'x.pdf');
+
+        $this->assertSame('ACME INDUSTRIES SDN BHD', $data['customer_name']);
+        $this->assertSame('DO-24017', $data['do_number']);
+        $this->assertSame('ZEBRA HARDWARE SDN BHD', $data['consignee_name']);
+        $this->assertSame("Lot 5, Jalan Contoh\n47000 Sungai Buloh, Selangor", $data['deliver_to_address']);
+        $this->assertSame(['Steel Pipe', 'Carton Box'], array_column($data['lines'], 'item_name'));
+    }
+
+    public function test_create_order_is_filled_from_the_delivery_order(): void
+    {
+        $this->seed();
+        Permissions::flush();
+
+        $kl = Branch::query()->where('code', 'KL')->firstOrFail();
+        $company = Company::query()->where('branch_id', $kl->id)->firstOrFail();
+        $customer = Customer::query()->where('company_id', $company->id)->firstOrFail();
+        $customer->update(['company_name' => 'ACME INDUSTRIES SDN BHD']);
+        $staff = User::query()->where('is_hq', true)->firstOrFail();
+
+        $upload = OcrUpload::query()->create([
+            'company_id' => $company->id, 'branch_id' => $kl->id, 'uploaded_by' => $staff->id, 'file_path' => 'ocr-uploads/x.pdf',
+            'original_filename' => 'acme-do.pdf', 'status' => 'pending_review',
+            'extracted_data' => app(QuotationOcrParser::class)->parse(self::DO_TEXT, 'ocr-uploads/x.pdf'),
+        ]);
+
+        $this->actingAs($staff, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setTenant($company);
+
+        // the upload page is the upload field only
+        Livewire::test(ListOcrUploads::class)->assertSee('Upload Delivery Order')->assertDontSee('Active Queue');
+
+        Livewire::withQueryParams(['from_do' => $upload->id])->test(CreateOrder::class)
+            ->assertSee('Filled from the Delivery Order acme-do.pdf')
+            ->assertSet('orders.0.form.customer_id', (string) $customer->id)
+            ->assertSet('orders.0.pairs.0.consignee_name', 'ZEBRA HARDWARE SDN BHD')
+            ->assertSet('orders.0.pairs.0.customer_do_number', 'DO-24017')
+            ->assertSet('orders.0.pairs.0.drop_off_location', "Lot 5, Jalan Contoh\n47000 Sungai Buloh, Selangor")
+            ->assertSet('orders.0.pairs.0.items.0.item_name', 'Steel Pipe')
+            ->assertSet('orders.0.pairs.0.items.0.quantity', 12)
+            ->assertSet('orders.0.pairs.0.items.1.item_name', 'Carton Box');
+    }
+}

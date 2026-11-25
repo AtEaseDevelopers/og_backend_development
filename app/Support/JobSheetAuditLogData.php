@@ -67,7 +67,7 @@ class JobSheetAuditLogData
                 'date' => $date,
                 'time' => $time,
                 'user' => $user,
-                'change_type' => 'Job Sheet Created',
+                'change_type' => 'Job Created',
                 'original_value' => '—',
                 'new_value' => $attributes['number'] ?? 'Created',
             ]];

@@ -2,12 +2,19 @@
 
 namespace App\Support;
 
-use App\Domains\Delivery\Models\MissingCsnLog;
-use App\Filament\Resources\MissingCsnLogResource;
-use Filament\Facades\Filament;
+use App\Domains\Consignment\Models\ConsignmentNote;
+use App\Enums\CsnStatus;
+use App\Filament\Resources\ConsignmentNoteResource;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
+/**
+ * Missing CSN Monitoring (client, 26 Nov 2026: 'which CSN has not come back from the driver; list those past 7 days').
+ * Read from the CSNs themselves - delivered, the signed original not returned yet - so a CSN is listed as soon as its
+ * return date has passed, without waiting for the nightly flagging (FlagMissingCsns) or a Refresh. Each CSN once:
+ * 'Missing' when delivered more than the return period ago, 'Pending return' while still within it. The table
+ * lists the Missing ones; Pending return is counted above it (and listed with the 'All unreturned' toggle).
+ */
 class MissingCsnMonitoringData
 {
     /**
@@ -21,34 +28,37 @@ class MissingCsnMonitoringData
             : now()->endOfDay();
 
         $graceDays = (int) config('og.missing_csn_days', 7);
+        // delivered on or before this moment = past the return period
+        $cutoff = $asOf->copy()->subDays($graceDays);
         $page = max(1, (int) ($filters['page'] ?? 1));
-        $perPage = 4;
+        $perPage = 15;
 
-        $rows = $this->query($filters, $asOf)
-            ->orderByRaw("CASE WHEN status = 'missing' THEN 0 ELSE 1 END")
-            ->orderByDesc('marked_missing_at')
-            ->orderByDesc('id')
-            ->get()
-            ->map(fn (MissingCsnLog $log): array => $this->formatRow($log, $asOf, $graceDays));
-
-        if (($filters['status'] ?? null) === 'missing') {
-            $rows = $rows->where('status', 'missing')->values();
-        }
+        $missing = fn () => $this->query($filters, $asOf)->whereHas('deliveryOrders', fn (Builder $do) => $do->whereNotNull('delivered_at')->where('delivered_at', '<=', $cutoff));
+        $pending = fn () => $this->query($filters, $asOf)->whereDoesntHave('deliveryOrders', fn (Builder $do) => $do->whereNotNull('delivered_at')->where('delivered_at', '<=', $cutoff));
 
         $stats = [
-            'unreturned' => $this->statsQuery($filters, $asOf)->count(),
-            'pending_return' => $this->statsQuery($filters, $asOf)->where('status', 'pending_return')->count(),
-            'missing' => $this->statsQuery($filters, $asOf)->where('status', 'missing')->count(),
+            'unreturned' => $this->query($filters, $asOf)->count(),
+            'pending_return' => $pending()->count(),
+            'missing' => $missing()->count(),
         ];
 
-        $total = $rows->count();
-        $paginated = $rows->slice(($page - 1) * $perPage, $perPage)->values();
+        // the table: the CSNs past the return period, unless 'All unreturned' is chosen
+        $listQuery = ($filters['status'] ?? null) === 'all' ? $this->query($filters, $asOf) : $missing();
+        $total = (clone $listQuery)->count();
+
+        $rows = $listQuery
+            ->with(['customer', 'deliveryOrders.driver', 'deliveryOrders.lorry', 'deliveryOrders.jobSheet', 'sourceBranch'])
+            ->get()
+            ->map(fn (ConsignmentNote $csn): array => $this->formatRow($csn, $asOf, $graceDays))
+            // the longest overdue first
+            ->sortByDesc(fn (array $row) => $row['days_since_due'] ?? -1)
+            ->values();
 
         return [
             'monitoring_date_label' => $asOf->format('d/m/Y'),
             'grace_days' => $graceDays,
             'stats' => $stats,
-            'rows' => $paginated->all(),
+            'rows' => $rows->slice(($page - 1) * $perPage, $perPage)->values()->all(),
             'total' => $total,
             'page' => $page,
             'per_page' => $perPage,
@@ -59,109 +69,74 @@ class MissingCsnMonitoringData
     }
 
     /**
-     * @param  array<string, mixed>  $filters
-     */
-    private function statsQuery(array $filters, Carbon $asOf): Builder
-    {
-        return $this->query($filters, $asOf);
-    }
-
-    /**
+     * The CSNs delivered by the monitoring date whose signed original has not come back.
+     *
      * @param  array<string, mixed>  $filters
      */
     private function query(array $filters, Carbon $asOf): Builder
     {
-        $query = MissingCsnLog::query()
-            ->whereIn('status', ['pending_return', 'missing'])
-            ->with([
-                'consignmentNote.customer',
-                'deliveryOrder.driver',
-                'deliveryOrder.lorry',
-                'deliveryOrder.jobSheet',
-                'sourceBranch',
-            ]);
+        $query = ConsignmentNote::query()
+            ->where('status', CsnStatus::Delivered->value)
+            ->where(fn (Builder $q) => $q->whereNull('return_status')->orWhere('return_status', '!=', 'returned'))
+            ->whereDoesntHave('returnedCsn')
+            ->whereHas('deliveryOrders', function (Builder $do) use ($filters, $asOf): void {
+                $do->whereNotNull('delivered_at')->where('delivered_at', '<=', $asOf);
 
-        if ($companyId = CurrentCompany::id()) {
-            $query->where(function (Builder $q) use ($companyId): void {
-                $q->where('company_id', $companyId)
-                    ->orWhereHas('deliveryOrder', fn (Builder $do) => $do->where('company_id', $companyId))
-                    ->orWhereHas('consignmentNote', fn (Builder $csn) => $csn->where('company_id', $companyId));
+                if (filled($filters['branch_id'] ?? null)) {
+                    $do->where('source_branch_id', $filters['branch_id']);
+                }
+
+                if (filled($filters['driver_id'] ?? null)) {
+                    $do->where('driver_id', $filters['driver_id']);
+                }
+
+                if (filled($filters['lorry_id'] ?? null)) {
+                    $do->where('lorry_id', $filters['lorry_id']);
+                }
+
+                if (filled($filters['job_sheet_id'] ?? null)) {
+                    $do->where('job_sheet_id', $filters['job_sheet_id']);
+                }
             });
-        }
-
-        $query->whereHas('deliveryOrder', function (Builder $do) use ($filters, $asOf): void {
-            $do->whereNotNull('delivered_at')
-                ->where('delivered_at', '<=', $asOf);
-
-            if (filled($filters['branch_id'] ?? null)) {
-                $do->where('source_branch_id', $filters['branch_id']);
-            }
-
-            if (filled($filters['driver_id'] ?? null)) {
-                $do->where('driver_id', $filters['driver_id']);
-            }
-
-            if (filled($filters['lorry_id'] ?? null)) {
-                $do->where('lorry_id', $filters['lorry_id']);
-            }
-
-            if (filled($filters['job_sheet_id'] ?? null)) {
-                $do->where('job_sheet_id', $filters['job_sheet_id']);
-            }
-        });
 
         if (filled($filters['customer_id'] ?? null)) {
-            $query->whereHas('consignmentNote', fn (Builder $csn) => $csn->where('customer_id', $filters['customer_id']));
+            $query->where('customer_id', $filters['customer_id']);
         }
 
         if (filled($filters['csn_search'] ?? null)) {
-            $needle = trim((string) $filters['csn_search']);
-
-            $query->whereHas('consignmentNote', fn (Builder $csn) => $csn->where('number', 'like', '%'.$needle.'%'));
+            $query->where('number', 'like', '%'.trim((string) $filters['csn_search']).'%');
         }
 
         return $query;
     }
 
     /** @return array<string, mixed> */
-    private function formatRow(MissingCsnLog $log, Carbon $asOf, int $graceDays): array
+    private function formatRow(ConsignmentNote $csn, Carbon $asOf, int $graceDays): array
     {
-        $do = $log->deliveryOrder;
-        $csn = $log->consignmentNote;
+        // the delivery that closed the CSN: the latest one delivered
+        $do = $csn->deliveryOrders->filter(fn ($d) => $d->delivered_at !== null)->sortByDesc('delivered_at')->first();
         $deliveredAt = $do?->delivered_at;
         $returnDueDate = $deliveredAt?->copy()->addDays($graceDays);
-
-        $daysSinceDue = null;
-        if ($log->status === 'missing' && $returnDueDate) {
-            $daysSinceDue = (int) $returnDueDate->copy()->startOfDay()->diffInDays($asOf->copy()->startOfDay());
-        }
-
-        $tenant = Filament::getTenant();
-        $viewUrl = null;
-
-        if ($tenant) {
-            $viewUrl = MissingCsnLogResource::getUrl('view', ['record' => $log], true, null, $tenant);
-        }
+        $missing = $returnDueDate !== null && $returnDueDate->copy()->endOfDay()->lt($asOf->copy()->startOfDay()->addDay()) && $deliveredAt->lte($asOf->copy()->subDays($graceDays));
+        $daysSinceDue = $missing ? (int) $returnDueDate->copy()->startOfDay()->diffInDays($asOf->copy()->startOfDay()) : null;
 
         return [
-            'id' => $log->id,
-            'csn_number' => $csn?->number,
+            'id' => $csn->id,
+            'csn_number' => $csn->number,
             'job_sheet_number' => $do?->jobSheet?->number,
-            'branch_name' => $log->sourceBranch?->name ?? $log->sourceBranch?->code,
+            'branch_name' => $csn->sourceBranch?->name ?? $csn->sourceBranch?->code,
             'driver_name' => $do?->driver?->name,
             'lorry_registration' => $do?->lorry?->registration_no,
-            'customer_name' => $csn?->customer_name ?? $csn?->customer?->company_name ?? $csn?->customer?->name,
+            'customer_name' => $csn->customer_name ?: $csn->customer?->company_name,
+            'delivered_at' => $deliveredAt?->format('d/m/Y'),
             'return_due_date' => $returnDueDate?->format('d/m/Y'),
             'days_since_due' => $daysSinceDue,
             'days_since_due_label' => $daysSinceDue !== null ? (string) $daysSinceDue : '—',
-            'status' => $log->status,
-            'status_label' => match ($log->status) {
-                'pending_return' => 'PENDING RETURN',
-                'missing' => 'MISSING',
-                default => strtoupper((string) $log->status),
-            },
-            'is_missing' => $log->status === 'missing',
-            'view_url' => $viewUrl,
+            'status' => $missing ? 'missing' : 'pending_return',
+            'status_label' => $missing ? 'MISSING' : 'PENDING RETURN',
+            'is_missing' => $missing,
+            // the CSN's own page (the CSN no. opens it)
+            'view_url' => ConsignmentNoteResource::getUrl('view', ['record' => $csn]),
         ];
     }
 }

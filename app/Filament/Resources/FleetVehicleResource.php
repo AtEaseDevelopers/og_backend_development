@@ -46,7 +46,8 @@ class FleetVehicleResource extends Resource
 
     public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
     {
-        return parent::getEloquentQuery()->with(['lorryCompany', 'defaultDriver']);
+        // a user given transfer codes sees the lorries of those codes only (user, 26 Nov 2026)
+        return \App\Support\TransferCodeAccess::lorries(parent::getEloquentQuery()->with(['lorryCompany', 'defaultDriver', 'transferCode']));
     }
 
     /** "1.5" for a capacity kept in kg (the driver form's Tonne fills it the same way). */
@@ -76,6 +77,14 @@ class FleetVehicleResource extends Resource
                 // the lorry first, then its driver; the driver's and the attendant's details are kept on the driver
                 Forms\Components\Select::make('default_driver_id')->label('Driver')->relationship('defaultDriver', 'name')->searchable()->preload()
                     ->helperText('The attendant and the phone numbers come from the driver (Master Data → Drivers).'),
+                // one transfer code a lorry (user, 26 Nov 2026), set by an admin
+                Forms\Components\Select::make('transfer_code_id')->label('Transfer code')
+                    ->options(fn () => \App\Domains\MasterData\Models\TransferCode::query()->where('is_active', true)->orderBy('code')->get()->mapWithKeys(fn ($c) => [$c->id => $c->code.' — '.$c->name])->all())
+                    ->placeholder('None')
+                    ->searchable()
+                    ->disabled(fn () => ! (auth()->user()?->hasAnyRole(['super_admin', 'branch_admin']) ?? false))
+                    ->dehydrated(fn () => auth()->user()?->hasAnyRole(['super_admin', 'branch_admin']) ?? false)
+                    ->helperText('Only admins set it. A user given this transfer code sees this lorry.'),
                 Forms\Components\Select::make('status')->options([
                     'available' => 'Available',
                     'in_use' => 'In Use',
@@ -91,6 +100,8 @@ class FleetVehicleResource extends Resource
         return $table->columns([
             Tables\Columns\TextColumn::make('registration_no')->label('Lorry no.')->searchable()->sortable()->weight('semibold'),
             Tables\Columns\TextColumn::make('type')->label('Type')->placeholder('—'),
+            Tables\Columns\TextColumn::make('transferCode.code')->label('Transfer code')->badge()->color('info')->placeholder('—')
+                ->tooltip(fn ($record) => $record->transferCode?->name),
             Tables\Columns\TextColumn::make('capacity')->label('Tonne')->formatStateUsing(fn ($state) => static::tonnes($state))->placeholder('—'),
             Tables\Columns\TextColumn::make('lorryCompany.name')->label('Lorry company')->searchable()->placeholder('—'),
             Tables\Columns\TextColumn::make('defaultDriver.name')->label('Driver')->searchable()->placeholder('—'),

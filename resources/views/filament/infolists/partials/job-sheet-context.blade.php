@@ -31,8 +31,8 @@
         @endforeach
     </div>
     <div class="jsv-stepper-notes">
-        <p>Job Sheet changes to <strong>In Transit</strong> after driver check-in and journey commencement.</p>
-        <p>Job Sheet changes to <strong>Completed</strong> when all delivery orders are delivered or closed.</p>
+        <p>Job changes to <strong>In Transit</strong> after driver check-in and journey commencement.</p>
+        <p>Job changes to <strong>Completed</strong> when all delivery orders are delivered or closed.</p>
     </div>
 </div>
 
@@ -57,10 +57,10 @@
 
 <div class="jsv-grid-2">
     <div class="jsv-card">
-        <div class="jsv-card-title">Job Sheet Information</div>
+        <div class="jsv-card-title">Job Information</div>
         <div class="jsv-grid-2 jsv-info-grid">
             <div class="jsv-field">
-                <div class="jsv-label">Job Sheet No</div>
+                <div class="jsv-label">Job No</div>
                 <div class="jsv-value jsv-value-strong">{{ $display($information['number'] ?? null) }}</div>
             </div>
             <div class="jsv-field">
@@ -118,23 +118,21 @@
             @endif
         </div>
 
+        {{-- the lorry is a label (client, 26 Nov 2026): a job already on a lorry is not moved to another one here --}}
         <div class="jsv-assignment-field">
-            <div class="jsv-assignment-label-row">
-                <div class="jsv-label">Assigned Lorry</div>
-                @if (! $readOnly && ($assignment['editable'] ?? false))
-                    <span class="jsv-editable-badge">Editable in Draft</span>
-                @endif
+            <div class="jsv-label">Assigned Lorry</div>
+            <div class="jsv-value jsv-value-box">{{ $display($assignment['lorry_number'] ?? null) }}</div>
+        </div>
+        {{-- the driver's and attendant's contacts, as kept on the job --}}
+        <div class="jsv-grid-2 jsv-info-grid" style="margin-top:.75rem">
+            <div class="jsv-field">
+                <div class="jsv-label">Driver phone</div>
+                <div class="jsv-value">{{ $display($assignment['driver_phone'] ?? null) }}</div>
             </div>
-            @if (! $readOnly && ($assignment['editable'] ?? false))
-                <select wire:model="lorryId" class="jsv-select">
-                    <option value="">Select lorry</option>
-                    @foreach ($lorryOptions as $value => $label)
-                        <option value="{{ $value }}">{{ $label }}</option>
-                    @endforeach
-                </select>
-            @else
-                <div class="jsv-value jsv-value-box">{{ $display($assignment['lorry_number'] ?? null) }}</div>
-            @endif
+            <div class="jsv-field">
+                <div class="jsv-label">Attendant</div>
+                <div class="jsv-value">{{ $display($assignment['attendant'] ?? null) }}@if (filled($assignment['attendant_phone'] ?? null)) <span style="opacity:.7">· {{ $assignment['attendant_phone'] }}</span>@endif</div>
+            </div>
         </div>
     </div>
 </div>

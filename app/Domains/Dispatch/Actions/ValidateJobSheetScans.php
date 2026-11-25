@@ -55,7 +55,7 @@ class ValidateJobSheetScans
                 'code' => $code,
                 'delivery_order_id' => $match['delivery_order_id'],
                 'label' => trim(($match['csn_number'] ?? '').' / '.$match['do_number'], ' /'),
-                'message' => 'Consignment belongs to this job sheet.',
+                'message' => 'Consignment belongs to this job.',
             ];
         }
 
@@ -82,7 +82,7 @@ class ValidateJobSheetScans
             'code' => $code,
             'delivery_order_id' => null,
             'label' => trim($csn->number.($do ? ' / '.$do->number : ''), ' /'),
-            'message' => 'This consignment is not assigned to this job sheet.',
+            'message' => 'This consignment is not assigned to this job.',
         ];
     }
 

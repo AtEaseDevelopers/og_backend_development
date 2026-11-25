@@ -40,7 +40,7 @@ class ListOcrUploads extends ListRecords
 
     public function getHeading(): string
     {
-        return 'OCR Quotation Processing';
+        return 'Upload Delivery Order';
     }
 
     public function getSubheading(): ?string
@@ -127,16 +127,15 @@ class ListOcrUploads extends ListRecords
                 $file,
                 auth()->user(),
                 CurrentCompany::branchId() ?? auth()->user()?->defaultBranch()?->id,
+                queue: false,
             );
 
+            // the customer's Delivery Order is read at once (user, 26 Nov 2026), then Create order opens filled with
+            // what was found - the customer, the consignee and address, the DO number and the goods - to check and save
+            $upload = app(\App\Domains\Quotation\Actions\RunOcrExtraction::class)->execute($upload);
             $this->uploadFile = null;
-            $this->awaitingExtractionId = (int) $upload->id;
 
-            Notification::make()
-                ->title('Document buffered')
-                ->body('The uploaded file is being extracted. This page will refresh automatically.')
-                ->success()
-                ->send();
+            $this->redirect(\App\Filament\Pages\CreateOrder::getUrl(['from_do' => $upload->id]), navigate: false);
         } catch (Throwable $exception) {
             Notification::make()->title($exception->getMessage())->danger()->send();
         }

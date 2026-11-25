@@ -100,7 +100,7 @@ class SubsheetResource extends Resource
         return $infolist->schema([
             Infolists\Components\Section::make()->schema([
                 Infolists\Components\TextEntry::make('number'),
-                Infolists\Components\TextEntry::make('jobSheet.number')->label('Job Sheet'),
+                Infolists\Components\TextEntry::make('jobSheet.number')->label('Job'),
                 Infolists\Components\TextEntry::make('deliveryOrder.number')->label('DO'),
                 Infolists\Components\TextEntry::make('consignmentNote.number')->label('CSN'),
                 Infolists\Components\TextEntry::make('transfer_code'),
@@ -124,7 +124,7 @@ class SubsheetResource extends Resource
             ->columns([
                 Tables\Columns\TextColumn::make('number')->searchable()->sortable(),
                 Tables\Columns\TextColumn::make('deliveryOrder.number')->label('DO'),
-                Tables\Columns\TextColumn::make('jobSheet.number')->label('Job Sheet'),
+                Tables\Columns\TextColumn::make('jobSheet.number')->label('Job'),
                 Tables\Columns\TextColumn::make('transfer_code'),
                 Tables\Columns\TextColumn::make('task_type')->label('Type')->badge()->formatStateUsing(fn ($state) => Subsheet::TYPES[(string) $state] ?? $state),
                 Tables\Columns\TextColumn::make('subDriver.name')->label('Sub driver'),

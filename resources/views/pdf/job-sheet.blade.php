@@ -42,7 +42,7 @@
                     <td class="printed">Date: {{ $printedAt }}</td>
                 </tr>
             </table>
-            <div class="title">JOB SHEET</div>
+            <div class="title">JOB</div>
             <table class="meta">
                 <tr>
                     <td><span class="k">Job No. :</span>{{ $sheet['number'] }}{{ $group['code'] }}</td>
@@ -60,6 +60,14 @@
                     <td><span class="k">Driver Tel. :</span>{{ $sheet['driver_tel'] }}</td>
                     <td style="text-align:right"><span class="k">Branch :</span>{{ $sheet['branch'] }}</td>
                 </tr>
+                {{-- the attendant (client, 26 Nov 2026), as kept on the job --}}
+                @if (filled($sheet['attendant'] ?? null) || filled($sheet['attendant_tel'] ?? null))
+                    <tr>
+                        <td colspan="2"><span class="k">Attendant :</span>{{ $sheet['attendant'] ?? '' }}</td>
+                        <td><span class="k">Attendant Tel. :</span>{{ $sheet['attendant_tel'] ?? '' }}</td>
+                        <td></td>
+                    </tr>
+                @endif
             </table>
 
             <table class="rows">
@@ -87,7 +95,7 @@
                             <td class="num">{{ $row['advance'] !== null ? number_format($row['advance'], 2) : '' }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="6">No CSN on this job sheet.</td></tr>
+                        <tr><td colspan="6">No CSN on this job.</td></tr>
                     @endforelse
                     <tr class="totals">
                         <td colspan="4" style="text-align:right">Total :</td>

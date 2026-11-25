@@ -165,7 +165,7 @@ class OrderDetailData
             },
             'csn' => $stage['color'] === 'action'
                 ? $this->b('warning', 'CSN pending', 'Released, but the CSN was not created · create it to continue to dispatch.', 'Create CSN →', 'action', 'generateBilling')
-                : $this->b('success', 'CSN created', 'Released · continue in CSN management.', 'View CSN →', 'url', $order ? ConsignmentNoteResource::getUrl('index', ['tableFilters' => ['quotation_id' => ['value' => $order->id]]]) : null),
+                : $this->b('success', 'CSN created', 'Released · continue in CSN management.', 'View CSN →', 'url', $order ? $this->csnUrl($order) : null),
             'rejected' => $order
                 ? $this->b('danger', 'Customer rejected the quotation', 'Reason: '.($order->rejection_reason ?: 'not given').' · Edit the details and send a new version (back to Preparing quotation), or close the order.', 'Edit & send new version →', 'action', 'revise')
                 : $this->b('danger', $stage['label'], $stage['hint'], null, 'action', ''),
@@ -1252,6 +1252,19 @@ class OrderDetailData
      * "Edit order" page (the Create order layout in edit mode) while the order still has a record that
      * can be edited; an enquiry that is not priced yet can always be edited unless it was rejected or cancelled.
      */
+    /**
+     * "View CSN" (client, 26 Nov 2026): the CSN's own page when the record has one CSN, else CSN management showing
+     * the record's CSNs.
+     */
+    private function csnUrl(Quotation $order): string
+    {
+        $csns = $order->consignmentNotes()->where('status', '!=', \App\Enums\CsnStatus::Cancelled->value)->pluck('id');
+
+        return $csns->count() === 1
+            ? ConsignmentNoteResource::getUrl('view', ['record' => $csns->first()])
+            : ConsignmentNoteResource::getUrl('index', ['tableFilters' => ['quotation_id' => ['value' => $order->id]]]);
+    }
+
     private function editOrderUrl(?Quotation $order, ?PortalEnquiry $enquiry, bool $lockedByOther): ?string
     {
         // an old version is view only (edit the latest version instead)

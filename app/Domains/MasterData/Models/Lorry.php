@@ -14,7 +14,14 @@ class Lorry extends Model
     protected $fillable = [
         'company_id', 'branch_id', 'registration_no', 'type', 'capacity',
         'default_driver_id', 'status', 'is_active', 'lorry_company_id',
+        // one transfer code a lorry (user, 26 Nov 2026): its code's staff see it
+        'transfer_code_id',
     ];
+
+    public function transferCode(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(TransferCode::class);
+    }
 
     protected function casts(): array
     {

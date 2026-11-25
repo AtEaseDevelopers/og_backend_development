@@ -86,7 +86,7 @@
                 <td class="lh-small">@if(filled($letterhead['sst_no'] ?? null))SST No. : {{ $letterhead['sst_no'] }}@endif</td>
             </tr></table>
         </div>
-    </td><td class="lh-qr">@if ($qr)<img src="{{ $qr }}" alt="Barcode {{ $meta['number'] ?? '' }}"><div class="lh-qr-text">{{ $meta['number'] ?? '' }}</div>@endif</td></tr></table>
+    </td><td class="lh-qr">@if (filled($copyLabel ?? null))<div class="lh-copy">{{ $copyLabel }}</div>@endif@if ($qr)<img src="{{ $qr }}" alt="Barcode {{ $meta['number'] ?? '' }}"><div class="lh-qr-text">{{ $meta['number'] ?? '' }}</div>@endif</td></tr></table>
     <div class="lh-rule"></div>
     {{-- the title at the left, the payment (PAID / COD / CREDIT / TERM) at the right (client, 7 Nov 2026) --}}
     <table class="lh-meta"><tr>
@@ -105,7 +105,7 @@
                 <table class="csn-doc-meta-table">
                     <tr><td class="csn-doc-meta-label">Date</td><td>{{ $meta['issued_at'] ?? '—' }}</td></tr>
                     <tr><td class="csn-doc-meta-label">Invoice No</td><td>{{ $meta['invoice_number'] ?? '—' }}</td></tr>
-                    <tr><td class="csn-doc-meta-label">Job Sheet</td><td>{{ $meta['job_sheet_number'] ?? '—' }}</td></tr>
+                    <tr><td class="csn-doc-meta-label">Job</td><td>{{ $meta['job_sheet_number'] ?? '—' }}</td></tr>
                     <tr><td class="csn-doc-meta-label">Lorry No</td><td>{{ $meta['lorry_number'] ?? '—' }}</td></tr>
                 </table>
             </td>

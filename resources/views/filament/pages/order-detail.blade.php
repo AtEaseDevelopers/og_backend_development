@@ -83,6 +83,17 @@
             </div>
         @endif
 
+        {{-- an amended Cash order now costs more (client, 26 Nov 2026): bill the balance --}}
+        @if ($balanceDue = $this->balanceDue())
+            <div class="ow-banner ow-banner-warning">
+                <div>
+                    <div class="ow-banner-title">Balance to bill: RM {{ number_format($balanceDue['balance'], 2) }}</div>
+                    <div class="ow-banner-text">The order was amended to RM {{ number_format($balanceDue['total'], 2) }}; RM {{ number_format($balanceDue['billed'], 2) }} was billed on Cash Bill {{ $balanceDue['first']->number }}.</div>
+                </div>
+                <button type="button" wire:click="mountAction('issueBalanceBill')" class="ow-btn ow-btn-primary" style="margin-left:auto">Issue Cash Bill for the balance</button>
+            </div>
+        @endif
+
         {{-- Action banner --}}
         @if ($banner)
             <div class="ow-banner ow-banner-{{ $banner['tone'] }}">

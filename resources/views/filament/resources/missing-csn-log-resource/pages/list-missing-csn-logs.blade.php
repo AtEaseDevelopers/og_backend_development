@@ -153,9 +153,9 @@
                     />
                 </div>
                 <div class="mc-filter-field">
-                    <label class="mc-filter-label" for="filterJobSheetId">Job Sheet</label>
+                    <label class="mc-filter-label" for="filterJobSheetId">Job</label>
                     <select id="filterJobSheetId" wire:model.defer="filterJobSheetId" class="mc-filter-input">
-                        <option value="">All Job Sheets</option>
+                        <option value="">All Jobs</option>
                         @foreach ($this->jobSheetFilterOptions() as $value => $label)
                             <option value="{{ $value }}">{{ $label }}</option>
                         @endforeach
@@ -183,7 +183,7 @@
                 <thead>
                     <tr>
                         <th>CSN Number</th>
-                        <th>Job Sheet</th>
+                        <th>Job</th>
                         <th>Company</th>
                         <th>Driver</th>
                         <th>Lorry</th>

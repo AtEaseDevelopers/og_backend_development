@@ -31,9 +31,14 @@ class QuotationOcrParser
 
         $first = $parsedLines[0];
 
+        // a customer's Delivery Order (user, 26 Nov 2026): its number, and the party it is delivered to
+        $deliverTo = $this->extractDeliverTo($lines->all());
+
         return [
             'customer_name' => $customerName,
-            'consignee_name' => $customerName,
+            'consignee_name' => $deliverTo['name'] ?? $customerName,
+            'do_number' => $this->extractDoNumber($lines->all()),
+            'deliver_to_address' => $deliverTo['address'] ?? null,
             'delivery_address' => $deliveryAddress,
             'delivery_postcode' => $this->extractPostcode($deliveryAddress),
             'delivery_state' => $this->extractState($deliveryAddress),
@@ -68,6 +73,57 @@ class QuotationOcrParser
         }
 
         return '';
+    }
+
+    /** "DO No: DO-12345", "D/O No. 123", "Delivery Order No : A1234" (same line or the next). @param  list<string>  $lines */
+    private function extractDoNumber(array $lines): ?string
+    {
+        foreach ($lines as $i => $line) {
+            if (preg_match('/\b(?:D\/?O|Delivery\s+Order)\s*(?:No\.?|Number|#)\s*[:.]?\s*([A-Z0-9][A-Z0-9\/\-]{2,})/i', $line, $m)) {
+                return strtoupper(trim($m[1]));
+            }
+
+            if (preg_match('/\b(?:D\/?O|Delivery\s+Order)\s*(?:No\.?|Number|#)\s*[:.]?\s*$/i', $line) && preg_match('/^([A-Z0-9][A-Z0-9\/\-]{2,})/i', (string) ($lines[$i + 1] ?? ''), $m)) {
+                return strtoupper(trim($m[1]));
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The party under "Deliver to", "Ship to" or "Delivery address": its name (the first line) and address (the lines
+     * after it, up to the postcode / state line).
+     *
+     * @param  list<string>  $lines
+     * @return array{name?: string, address?: string}
+     */
+    private function extractDeliverTo(array $lines): array
+    {
+        foreach ($lines as $i => $line) {
+            if (! preg_match('/^(?:deliver(?:y)?\s*(?:to|address)|ship\s*to|consignee)\s*[:.]?\s*(.*)$/i', $line, $m)) {
+                continue;
+            }
+
+            $block = array_values(array_filter(array_merge([trim($m[1])], array_slice($lines, $i + 1, 6)), 'strlen'));
+            $address = [];
+
+            foreach (array_slice($block, 1) as $next) {
+                if (preg_match('/^(attn|attention|tel|phone|fax|email|date|terms|d\/?o|p\.?o)\b/i', $next)) {
+                    break;
+                }
+
+                $address[] = $next;
+
+                if (preg_match('/\b\d{5}\b/', $next) || preg_match('/(selangor|johor|penang|pulau pinang|kuala lumpur|melaka|negeri|sarawak|sabah|perak|pahang|kedah|kelantan|terengganu|perlis|wilayah)/i', $next)) {
+                    break;
+                }
+            }
+
+            return array_filter(['name' => $block[0] ?? null, 'address' => implode("\n", $address) ?: null]);
+        }
+
+        return [];
     }
 
     /** @param  list<string>  $lines */

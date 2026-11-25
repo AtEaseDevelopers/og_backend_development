@@ -18,7 +18,9 @@ use setasign\Fpdi\PdfParser\StreamReader;
 /**
  * The documents the counter prints for an order, in ONE PDF (client, 23 Nov 2026: one print, no second tab and no
  * "2 copies" to set): by the payment term of each consignor & consignee record -
- * Cash = Cash Bill + CSN · COD = Proforma Invoice + CSN · Credit / Term = CSN twice. Every CSN of the record is in
+ * Cash = Cash Bill + CSN · COD = Proforma Invoice + CSN · Credit / Term = CSN twice. Each copy is named above its
+ * barcode (client, 26 Nov 2026): the Cash Bill and the Proforma 'CUSTOMER COPY', the CSN beside them 'OFFICE USE'; the
+ * Credit / Term CSN 'CUSTOMER USE' and 'OFFICE USE'. Every CSN of the record is in
  * the set. Each document is rendered as its own PDF (same pages and "Page x of y" as on its own) and the pages are
  * put together.
  */
@@ -46,7 +48,7 @@ class OrderPrintSet
      * The documents of the set, in print order; a CSN printed twice is listed twice.
      *
      * @param  iterable<Quotation>  $records
-     * @return list<array{label: string, document: Invoice|ProformaInvoice|ConsignmentNote}>
+     * @return list<array{label: string, document: Invoice|ProformaInvoice|ConsignmentNote, copy: ?string}>
      */
     public static function documents(iterable $records): array
     {
@@ -59,21 +61,41 @@ class OrderPrintSet
 
             if ($type === OrderType::Cash) {
                 foreach ($record->invoices->sortBy('id') as $invoice) {
-                    $set[] = ['label' => $invoice->documentLabel().' '.$invoice->number, 'document' => $invoice];
+                    $set[] = ['label' => $invoice->documentLabel().' '.$invoice->number, 'document' => $invoice, 'copy' => 'CUSTOMER COPY'];
                 }
             } elseif ($type === OrderType::Cod && $record->proformaInvoice) {
-                $set[] = ['label' => 'Proforma Invoice '.$record->proformaInvoice->number, 'document' => $record->proformaInvoice];
+                $set[] = ['label' => 'Proforma Invoice '.$record->proformaInvoice->number, 'document' => $record->proformaInvoice, 'copy' => 'CUSTOMER COPY'];
             }
 
-            // Credit / Term: no bill at the counter, the CSN twice
+            // Cash / COD: the CSN is the office's (the customer has the bill); Credit / Term: no bill at the counter,
+            // the CSN twice - the customer's and the office's
+            $copies = in_array($type, [OrderType::Cash, OrderType::Cod], true) ? ['OFFICE USE'] : ['CUSTOMER USE', 'OFFICE USE'];
+
             foreach ($csns as $csn) {
-                foreach (range(1, in_array($type, [OrderType::Cash, OrderType::Cod], true) ? 1 : 2) as $copy) {
-                    $set[] = ['label' => 'CSN '.$csn->number, 'document' => $csn];
+                foreach ($copies as $copy) {
+                    $set[] = ['label' => 'CSN '.$csn->number, 'document' => $csn, 'copy' => $copy];
                 }
             }
         }
 
         return $set;
+    }
+
+    /**
+     * The address of several CSNs in one PDF, each once (client, 26 Nov 2026 - Bulk order processing: the CSNs it
+     * created, printed together); null when there is none or the merger is not installed.
+     *
+     * @param  iterable<int>  $csnIds
+     */
+    public static function csnsUrl(iterable $csnIds): ?string
+    {
+        $ids = collect($csnIds)->map(fn ($id) => (int) $id)->filter()->unique()->sort()->values();
+
+        if (! static::available() || $ids->isEmpty()) {
+            return null;
+        }
+
+        return route('filament.admin.order-print-set', ['tenant' => Filament::getTenant(), 'csns' => $ids->implode(',')]);
     }
 
     /** "Cash Bill ×1 · CSN ×2" for the banner of the order page. */
@@ -121,9 +143,8 @@ class OrderPrintSet
 
         foreach ($documents as $entry) {
             $document = $entry['document'];
-            $key = $document::class.'#'.$document->getKey();
-            // a CSN printed twice is rendered once
-            $rendered[$key] ??= static::render($document);
+            $key = $document::class.'#'.$document->getKey().'#'.($entry['copy'] ?? '');
+            $rendered[$key] ??= static::render($document, $entry['copy'] ?? null);
 
             $pages = $merged->setSourceFile(StreamReader::createByString($rendered[$key]));
 
@@ -138,12 +159,12 @@ class OrderPrintSet
         return $merged->Output('S');
     }
 
-    private static function render(Invoice|ProformaInvoice|ConsignmentNote $document): string
+    private static function render(Invoice|ProformaInvoice|ConsignmentNote $document, ?string $copy = null): string
     {
         $pdf = match (true) {
-            $document instanceof ConsignmentNote => ConsignmentNotePdfController::build($document),
-            $document instanceof ProformaInvoice => ProformaInvoicePdfController::build($document),
-            default => PdfPageNumbers::stamp(DocumentPdf::invoice($document)),
+            $document instanceof ConsignmentNote => ConsignmentNotePdfController::build($document, 'stack', $copy),
+            $document instanceof ProformaInvoice => ProformaInvoicePdfController::build($document, $copy),
+            default => PdfPageNumbers::stamp(DocumentPdf::invoice($document, $copy)),
         };
 
         return $pdf->output();

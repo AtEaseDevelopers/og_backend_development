@@ -17,6 +17,8 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(LoginResponseContract::class, LoginResponse::class);
         $this->app->bind(RedirectToTenantController::class, RedirectToSelectBranchController::class);
+        // every table's row actions behind one three-dots button (user, 26 Nov 2026) - see GroupedActionsTable
+        $this->app->bind(\Filament\Tables\Table::class, \App\Filament\Tables\GroupedActionsTable::class);
     }
 
     /**

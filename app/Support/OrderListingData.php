@@ -332,7 +332,10 @@ class OrderListingData
 
         $url = OrderDetail::urlFor('order', $q->id);
         $nextUrl = match ($stage['key']) {
-            'csn' => ConsignmentNoteResource::getUrl('index', ['tableFilters' => ['quotation_id' => ['value' => $q->id]]]),
+            // one CSN: its own page (client, 26 Nov 2026); several: CSN management with the record's CSNs
+            'csn' => ($ids = $q->consignmentNotes->where('status', '!=', \App\Enums\CsnStatus::Cancelled)->pluck('id'))->count() === 1
+                ? ConsignmentNoteResource::getUrl('view', ['record' => $ids->first()])
+                : ConsignmentNoteResource::getUrl('index', ['tableFilters' => ['quotation_id' => ['value' => $q->id]]]),
             'payment' => $url.'?tab=payment',
             'quotation' => $url.'?tab=pricing',
             default => $url,

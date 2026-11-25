@@ -34,7 +34,7 @@ class ProformaInvoicePdfController
     }
 
     /** The Proforma Invoice as a PDF with its page numbers (also a page of the order's print set). */
-    public static function build(ProformaInvoice $record): \Barryvdh\DomPDF\PDF
+    public static function build(ProformaInvoice $record, ?string $copyLabel = null): \Barryvdh\DomPDF\PDF
     {
         $record->loadMissing(['quotation.lines', 'quotation.destinations', 'quotation.portalEnquiry', 'quotation.salesperson', 'quotation.fromLocation', 'quotation.toLocation', 'customer', 'company', 'consignmentNote']);
 
@@ -59,6 +59,7 @@ class ProformaInvoicePdfController
             'branch' => $branch,
             'lines' => $lines,
             'outstanding' => max(0, (float) $record->total_amount - (float) $record->paid_amount),
+            'copyLabel' => $copyLabel,
         ])->setPaper('a4');
 
         return \App\Support\PdfPageNumbers::stamp($pdf); // Page X of Y bottom right (client, 5 Nov 2026)

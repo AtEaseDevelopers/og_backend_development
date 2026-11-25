@@ -22,6 +22,8 @@ class AssignDeliveryOrderToLorry
         Lorry $lorry,
         ?string $operatingDate = null,
         ?int $driverId = null,
+        // the trip chosen on the form when the lorry has more than one open trip (user, 26 Nov 2026)
+        ?\App\Domains\Dispatch\Models\JobSheet $trip = null,
     ): DeliveryOrder {
         $do->loadMissing(['jobSheet', 'consignmentNote', 'sourceBranch']);
 
@@ -48,12 +50,14 @@ class AssignDeliveryOrderToLorry
             ? Carbon::parse($operatingDate)->toDateString()
             : ($do->jobSheet?->operating_date?->toDateString() ?? now()->toDateString());
 
-        return DB::transaction(function () use ($do, $lorry, $date, $driverId, $csn) {
+        return DB::transaction(function () use ($do, $lorry, $date, $driverId, $csn, $trip) {
             $lorry->load('defaultDriver', 'branch');
             $resolvedDriverId = $driverId ?: $lorry->default_driver_id;
             $isShared = $do->source_branch_id !== $lorry->branch_id;
 
-            $jobSheet = $this->resolveJobSheet->forLorry($lorry, $date, $resolvedDriverId, $do->company_id, $isShared);
+            $jobSheet = $trip && (int) $trip->lorry_id === (int) $lorry->id
+                ? $trip
+                : $this->resolveJobSheet->forLorry($lorry, $date, $resolvedDriverId, $do->company_id, $isShared);
 
             $previousJobSheetId = $do->job_sheet_id;
 

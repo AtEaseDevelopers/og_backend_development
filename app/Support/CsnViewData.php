@@ -51,7 +51,71 @@ class CsnViewData
             // (the Rates and Document preview cards were removed from the page, 13 Oct 2026)
             'subsheets' => $this->subsheets($csn),
             'task' => $this->consignmentTask($csn),
+            // the leaner page (client, 26 Nov 2026): a summary, the goods, and who carries it
+            'summary' => $this->summary($csn),
+            'goods' => $csn->lines->map(fn ($line) => [
+                'item' => $line->item_name,
+                'qty' => rtrim(rtrim(number_format((float) $line->quantity, 2, '.', ''), '0'), '.'),
+                'uom' => \App\Support\QuantityLabel::unit($line->uom),
+                'unit' => (float) $line->unit_price,
+                'total' => (float) $line->line_total,
+            ])->values()->all(),
+            'delivery' => $this->delivery($csn),
         ];
+    }
+
+    /** The few things a CSN is looked up for: status, dates, DO number, route, customer, order, remark. @return array<string, mixed> */
+    private function summary(ConsignmentNote $csn): array
+    {
+        $order = $csn->quotation;
+
+        return [
+            // the tags beside the CSN no., each in its own colour (as the lists show them)
+            'tags' => array_values(array_filter([
+                $csn->status ? ['label' => $csn->status->getLabel(), 'color' => $csn->status->getColor() ?? 'gray', 'title' => 'CSN status'] : null,
+                $csn->order_type ? ['label' => $csn->order_type->getLabel(), 'color' => $csn->order_type->getColor() ?? 'gray', 'title' => 'Payment term'] : null,
+                $csn->payment_status ? ['label' => $csn->payment_status->getLabel(), 'color' => $csn->payment_status->getColor() ?? 'gray', 'title' => 'Payment'] : null,
+            ])),
+            'issued_at' => $csn->issued_at?->format('d/m/Y'),
+            'pickup_date' => ($csn->service_type?->value ?? $csn->service_type) === \App\Enums\ServiceType::Store->value ? null : $csn->pickup_date?->format('d/m/Y'), // a Customer Drop Off is not picked up
+            'do_number' => $csn->customer_do_number ?: $order?->customer_do_number,
+            'route' => trim(($csn->fromLocation?->name ?? $order?->fromLocation?->name ?? '—').' → '.($csn->toLocation?->name ?? $order?->toLocation?->name ?? $csn->delivery_city ?? '—')),
+            'customer' => $csn->customer ? trim(($csn->customer->code ? $csn->customer->code.' — ' : '').$csn->customer->company_name) : $csn->customer_name,
+            'customer_phone' => $order?->customer_pic_phone ?: ($csn->customer_phone ?: $csn->customer?->phone),
+            'order' => $order ? ($order->orderNumber() ?: $order->number) : null,
+            'order_url' => $order ? \App\Filament\Pages\OrderDetail::urlFor('order', $order->id) : null,
+            'remarks' => $csn->remarks ?: (UpdateOrderRecords::instructionsFromNotes($order?->notes) ?: null),
+        ];
+    }
+
+    /**
+     * Who carries the CSN (client, 26 Nov 2026: lorry no., driver and attendant with their phones): its own delivery
+     * first, then each subsheet leg.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function delivery(ConsignmentNote $csn): array
+    {
+        return $csn->deliveryOrders
+            ->sortBy(fn ($do) => [$do->subsheet_id || $do->parent_do_id ? 1 : 0, $do->id])
+            ->map(function ($do) use ($csn): array {
+                $driver = $do->driver;
+                $subsheet = $do->subsheet_id ? $csn->subsheets->firstWhere('id', $do->subsheet_id) : null;
+
+                return [
+                    'leg' => $subsheet ? 'Subsheet '.($subsheet->number ?? '').($subsheet->transfer_code ? ' · '.$subsheet->transfer_code : '') : 'Main delivery',
+                    'lorry' => trim(($do->lorry?->registration_no ?? '').($do->lorry?->type ? ' · '.$do->lorry->type : '')) ?: null,
+                    'driver' => $driver?->name,
+                    'driver_phone' => $driver?->phone,
+                    'attendant' => $driver?->attendant_name,
+                    'attendant_phone' => $driver?->attendant_phone,
+                    // the job with its trip, e.g. "KL0063 · Trip 2 · 26/11/2026" (user, 26 Nov 2026)
+                    'job_sheet' => $do->jobSheet ? trim($do->jobSheet->number.' · '.$do->jobSheet->tripLabel().($do->jobSheet->operating_date ? ' · '.$do->jobSheet->operating_date->format('d/m/Y') : '')) : null,
+                    'status' => $do->status instanceof \BackedEnum ? (method_exists($do->status, 'getLabel') ? $do->status->getLabel() : $do->status->value) : ucfirst((string) $do->status),
+                ];
+            })
+            ->values()
+            ->all();
     }
 
     /**
@@ -273,7 +337,7 @@ class CsnViewData
             ],
             $mainDo?->jobSheet
                 ? [
-                    'label' => 'Original Job Sheet',
+                    'label' => 'Original Job',
                     'value' => $mainDo->jobSheet->number,
                     'url' => $this->traceabilityUrl(JobSheetResource::class, $mainDo->jobSheet, $csn),
                 ]
@@ -301,8 +365,8 @@ class CsnViewData
 
         $hasSubsheets = $csn->subsheets->isNotEmpty();
         $traceabilityDescription = $hasSubsheets
-            ? 'This consignment remains linked to the original CSN, job sheet, subsheets and delivery orders.'
-            : 'This consignment remains linked to the original CSN, job sheet and delivery orders.';
+            ? 'This consignment remains linked to the original CSN, job, subsheets and delivery orders.'
+            : 'This consignment remains linked to the original CSN, job and delivery orders.';
 
         return [
             'number' => $csn->number,

@@ -4,7 +4,18 @@
     order, other records under the same order number, and the invoice / billing buttons.
 --}}
 <div class="ow-card ow-card-pad ow-anchor" id="og-section-documents">
-    <div class="ow-card-title">Linked records <span class="ow-note">{{ count($ov['linked']) }}</span></div>
+    {{-- the counter's print set again, at any time (client, 26 Nov 2026: a print that failed, or a system down) - the
+         same one PDF as Confirm, pay & print, with its CUSTOMER COPY / OFFICE USE labels --}}
+    @php
+        $reprint = $order ? \App\Support\OrderPrintSet::url($reprintRecords = \App\Support\OrderPrintSet::recordsOf($order)) : null;
+        $reprintWhat = $reprint ? \App\Support\OrderPrintSet::summary(\App\Support\OrderPrintSet::documents($reprintRecords)) : null;
+    @endphp
+    <div class="ow-card-title" style="display:flex;align-items:center;justify-content:space-between;gap:.5rem">
+        <span>Linked records <span class="ow-note">{{ count($ov['linked']) }}</span></span>
+        @if ($reprint)
+            <a href="{{ $reprint }}" target="_blank" rel="noopener" class="ow-btn ow-btn-sm" title="Print again: {{ $reprintWhat }} in one PDF, as Confirm, pay &amp; print">Print documents</a>
+        @endif
+    </div>
     {{-- up to 10 rows visible, the rest scroll inside the card --}}
     <div class="ow-linked-list" x-data x-init="$nextTick(() => { const rows = $el.children; if (rows.length > 10) { $el.style.maxHeight = rows[10].offsetTop + 'px'; $el.classList.add('is-scrolling'); } })">
     @foreach ($ov['linked'] as $link)

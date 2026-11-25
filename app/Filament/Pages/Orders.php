@@ -124,11 +124,24 @@ class Orders extends Page
     #[Url(as: 'dropoff', except: '')]
     public string $dropOffType = '';
 
-    #[Url(as: 'from', except: '')]
+    /** The created date: today on a fresh visit (client, 26 Nov 2026), see queryString() and mount(). */
     public string $createdFrom = '';
 
-    #[Url(as: 'until', except: '')]
     public string $createdTo = '';
+
+    /**
+     * The created date goes into the URL like the #[Url] filters, but today (the default) is left out, so a page
+     * opened on a later day shows that day; a date cleared (all dates) stays in the URL as an empty value.
+     */
+    protected function queryString(): array
+    {
+        $today = today()->toDateString();
+
+        return [
+            'createdFrom' => ['as' => 'from', 'except' => $today],
+            'createdTo' => ['as' => 'until', 'except' => $today],
+        ];
+    }
 
     /** Excel-style column filters: field => the values left ticked (absent = every value). */
     #[Url(as: 'cf', except: [])]
@@ -192,7 +205,8 @@ class Orders extends Page
                 Forms\Components\Select::make('lorry_id')
                     ->label('Lorry')
                     ->placeholder('Select lorry')
-                    ->options(fn () => ConsignmentNoteResource::lorryOptions())
+                    ->options(fn () => \App\Support\CharteredLorryFit::options(collect()))
+                        ->allowHtml() // each lorry with its size (client, 26 Nov 2026)
                     ->helperText('Optional · without a lorry the CSNs are only created')
                     ->live()
                     ->searchable(),
@@ -201,10 +215,18 @@ class Orders extends Page
                     ->placeholder('None · the CSN goes on the lorry')
                     ->options(fn () => $this->transferCodeOptions())
                     ->searchable(),
+                // the orders of one day (user, 26 Nov 2026); blank = every day
+                Forms\Components\DatePicker::make('order_date')
+                    ->label('Order date')
+                    ->native(false)
+                    ->displayFormat('d M Y')
+                    ->placeholder('Any date')
+                    ->closeOnDateSelection()
+                    ->live(),
                 Forms\Components\CheckboxList::make('order_ids')
                     ->label(fn (Forms\Get $get) => 'Orders at Pending item ('.count((array) $get('order_ids')).' ticked)')
-                    ->options(fn () => $this->pendingItemOrders()->mapWithKeys(fn (Quotation $o) => [$o->id => $o->orderNumber()])->all())
-                    ->descriptions(fn () => $this->pendingItemOrders()->mapWithKeys(fn (Quotation $o) => [$o->id => collect([
+                    ->options(fn (Forms\Get $get) => $this->pendingItemOrders($get('order_date'))->mapWithKeys(fn (Quotation $o) => [$o->id => $o->orderNumber()])->all())
+                    ->descriptions(fn (Forms\Get $get) => $this->pendingItemOrders($get('order_date'))->mapWithKeys(fn (Quotation $o) => [$o->id => collect([
                         $o->customer?->company_name,
                         $o->consignee_name,
                         $o->created_at?->format('d/m/Y'),
@@ -235,7 +257,7 @@ class Orders extends Page
                     return;
                 }
 
-                [$csns, $subsheets, $done, $failed] = [collect(), collect(), [], []];
+                [$csns, $subsheets, $done, $failed, $printIds] = [collect(), collect(), [], [], []];
                 $code = trim((string) ($data['transfer_code'] ?? ''));
 
                 foreach ($orders as $order) {
@@ -257,6 +279,7 @@ class Orders extends Page
 
                             $csn->subsheets->isNotEmpty() ? $subsheets = $subsheets->merge($csn->subsheets) : $csns->push($csn);
                             $done[] = $csn->number;
+                            $printIds[] = $csn->id;
                         }
                     } catch (Throwable $e) {
                         $failed[] = $order->orderNumber().' ('.$e->getMessage().')';
@@ -267,18 +290,34 @@ class Orders extends Page
                     ConsignmentNoteResource::assignSelection($csns, $subsheets->values(), ['lorry_id' => $data['lorry_id']]);
                 }
 
+                // the CSNs created, in one PDF in a new tab to print at once (client, 26 Nov 2026); the notice keeps a
+                // button for it in case the browser blocked the tab
+                $printUrl = \App\Support\OrderPrintSet::csnsUrl($printIds);
+
                 $notice = Notification::make()
                     ->title(count($done).' order(s) processed'.($done ? ': CSN '.implode(', ', $done) : ''))
-                    ->body($failed ? 'Not processed: '.implode('; ', $failed) : null);
+                    ->body($failed ? 'Not processed: '.implode('; ', $failed) : null)
+                    ->persistent()
+                    ->actions($printUrl ? [
+                        \Filament\Notifications\Actions\Action::make('print')
+                            ->label('Print '.count($printIds).' CSN'.(count($printIds) > 1 ? 's' : ''))
+                            ->button()
+                            ->url($printUrl, shouldOpenInNewTab: true),
+                    ] : []);
                 ($failed ? $notice->warning() : $notice->success())->send();
+
+                if ($printUrl) {
+                    $this->js('window.open('.json_encode($printUrl).', "_blank")');
+                }
             });
     }
 
-    /** The orders at Pending item of this company, newest first. */
-    public function pendingItemOrders(): Collection
+    /** The orders at Pending item of this company, newest first; of one order date when given. */
+    public function pendingItemOrders(?string $date = null): Collection
     {
         return Quotation::query()
             ->when(CurrentCompany::id(), fn ($q, $id) => $q->where('company_id', $id))
+            ->when(filled($date), fn ($q) => $q->whereDate('created_at', \Illuminate\Support\Carbon::parse((string) $date)->toDateString()))
             ->where('status', QuotationStatus::Confirmed)
             ->where('service_type', ServiceType::Store)
             ->whereNull('item_received_at')
@@ -311,6 +350,13 @@ class Orders extends Page
 
         $this->dir = $this->dir === 'desc' ? 'desc' : 'asc';
         $this->colFilters = $this->cleanColumnFilters($this->colFilters);
+
+        // a fresh visit lists today's orders (client, 26 Nov 2026); a link with its own filters (a stage, a search, a
+        // date or 'all dates') is left as it is
+        if (request()->query() === [] || array_keys(request()->query()) === ['page']) {
+            $this->createdFrom = $this->createdTo = today()->toDateString();
+        }
+
         $this->centreStrip($this->createdFrom ?: $this->createdTo);
 
         // Only the "Filters +" panel fields; the date ranges sit next to the search and are always shown
@@ -718,6 +764,8 @@ class Orders extends Page
         $this->dir = 'asc';
         $this->colFilters = [];
         $this->page = 1;
+        // back to the default view: today's orders
+        $this->createdFrom = $this->createdTo = today()->toDateString();
         $this->centreStrip();
     }
 

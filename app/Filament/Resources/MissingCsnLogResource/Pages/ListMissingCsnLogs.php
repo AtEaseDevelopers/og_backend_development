@@ -89,6 +89,7 @@ class ListMissingCsnLogs extends ListRecords
 
     public function refreshMonitoring(): void
     {
+        // the CSNs are listed from themselves; this still records them as missing (their log, for the follow-up)
         $logs = app(FlagMissingCsns::class)->execute();
 
         Notification::make()
@@ -199,10 +200,14 @@ class ListMissingCsnLogs extends ListRecords
                 ->color('gray')
                 ->icon('heroicon-o-arrow-path')
                 ->action(fn () => $this->refreshMonitoring()),
+            // the table lists the Missing CSNs (past the return period); this shows the ones still within it too
             Actions\Action::make('viewMissingCsns')
-                ->label('View Missing CSNs')
+                ->label(fn () => $this->filterStatus === 'all' ? 'Show missing only' : 'Show all unreturned')
                 ->icon('heroicon-o-eye')
-                ->action(fn () => $this->viewMissingOnly()),
+                ->action(function (): void {
+                    $this->filterStatus = $this->filterStatus === 'all' ? null : 'all';
+                    $this->monitoringPage = 1;
+                }),
         ];
     }
 }

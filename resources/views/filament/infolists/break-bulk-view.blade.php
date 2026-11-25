@@ -41,7 +41,7 @@
             <span class="bbv-meta-badge">DO: {{ $header['do_number'] }}</span>
         @endif
         @if ($header['job_sheet_number'] ?? null)
-            <span class="bbv-meta-badge">Job Sheet: {{ $header['job_sheet_number'] }}</span>
+            <span class="bbv-meta-badge">Job: {{ $header['job_sheet_number'] }}</span>
         @endif
         <span @class([
             'bbv-status-badge',
@@ -58,7 +58,7 @@
                 <span class="bbv-ref-value">{{ $display($reference['do_number'] ?? null) }}</span>
             </div>
             <div class="bbv-ref-item">
-                <span class="bbv-ref-label">Job Sheet</span>
+                <span class="bbv-ref-label">Job</span>
                 <span class="bbv-ref-value">{{ $display($reference['job_sheet_number'] ?? null) }}</span>
             </div>
             <div class="bbv-ref-item">

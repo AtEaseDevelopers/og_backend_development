@@ -62,7 +62,6 @@ class QuoteResource extends Resource
         return $table
             ->columns([
                 Tables\Columns\TextColumn::make('number')->label('Quotation no.')->weight('semibold')->sortable(),
-                Tables\Columns\TextColumn::make('type')->label('Type')->badge()->color('gray')->formatStateUsing(fn (?string $state) => $state === Quote::TYPE_PRICE_LIST ? 'Price list' : 'Customer')->sortable(),
                 Tables\Columns\TextColumn::make('party')
                     ->label('Customer / lead')
                     ->state(fn (Quote $record) => $record->customer
@@ -70,19 +69,9 @@ class QuoteResource extends Resource
                         : $record->partyName())
                     ->description(fn (Quote $record) => $record->customer || $record->isPriceList() ? null : 'Lead')
                     ->wrap(),
-                Tables\Columns\TextColumn::make('form.customer_pic_name')->label('PIC')->placeholder('—'),
-                // the contact person and who created it (client, 6 Nov 2026)
-                Tables\Columns\TextColumn::make('contact_person')
-                    ->label('Contact person')
-                    ->state(fn (Quote $record) => filled($record->form['contact_person_id'] ?? null) ? \App\Models\User::query()->whereKey($record->form['contact_person_id'])->value('name') : $record->creator?->name)
-                    ->placeholder('—'),
+                // who created it (client, 6 Nov 2026); Type, PIC, Contact person, Products and Total are off the list (user, 26 Nov 2026)
                 Tables\Columns\TextColumn::make('creator.name')->label('Created by')->placeholder('—')->toggleable(),
                 Tables\Columns\TextColumn::make('quote_date')->label('Quotation date')->date('d/m/Y')->sortable(),
-                Tables\Columns\TextColumn::make('records')
-                    ->label('Products')
-                    ->state(fn (Quote $record) => count((array) $record->pairs))
-                    ->alignCenter(),
-                Tables\Columns\TextColumn::make('total_amount')->label('Total')->money('MYR')->alignEnd()->sortable(),
                 Tables\Columns\TextColumn::make('status')
                     ->badge()
                     ->formatStateUsing(fn (Quote $record) => $record->statusLabel())
@@ -91,11 +80,12 @@ class QuoteResource extends Resource
                         ? 'Accepted by '.$record->accepted_by.($record->accepted_at ? ' · '.$record->accepted_at->format('d/m/Y') : '')
                         : null),
             ])
-            ->defaultSort('number', 'desc')
-            // an accepted quotation opens its customer (Special price tab holds its prices)
-            ->recordUrl(fn (Quote $record) => $record->isPending()
-                ? CreateQuotation::getUrl(['quote' => $record->id])
-                : ($record->customer ? CustomerResource::getUrl('view', ['record' => $record->customer]) : null))
+            // the latest quotation first (user, 26 Nov 2026): sorting by number put L3 / GENERAL above the newer customer
+            // numbers (QKL/3000-...), as the number is text
+            ->defaultSort(fn (\Illuminate\Database\Eloquent\Builder $query) => $query->orderByDesc('quotes.created_at')->orderByDesc('quotes.id'))
+            // every row opens its quotation (user, 26 Nov 2026): a pending one to edit, an accepted one to read - it
+            // opened the customer's page before; the customer's special prices are 'Special price' in the row's menu
+            ->recordUrl(fn (Quote $record) => CreateQuotation::getUrl(['quote' => $record->id]))
             ->actions([
                 // the customer agreed: who accepted it; its prices become the customer's special prices (no order:
                 // the order is created afterwards and takes these prices)
@@ -141,11 +131,17 @@ class QuoteResource extends Resource
                     ->icon('heroicon-o-pencil-square')
                     ->url(fn (Quote $record) => CreateQuotation::getUrl(['quote' => $record->id]))
                     ->visible(fn (Quote $record) => $record->isPending()),
+                Tables\Actions\Action::make('view')
+                    ->label('View')
+                    ->icon('heroicon-o-eye')
+                    ->color('gray')
+                    ->url(fn (Quote $record) => CreateQuotation::getUrl(['quote' => $record->id]))
+                    ->visible(fn (Quote $record) => ! $record->isPending()),
                 Tables\Actions\Action::make('prices')
                     ->label('Special price')
                     ->icon('heroicon-o-tag')
                     ->color('gray')
-                    ->url(fn (Quote $record) => $record->customer ? CustomerResource::getUrl('view', ['record' => $record->customer]) : null)
+                    ->url(fn (Quote $record) => $record->customer ? CustomerResource::specialPriceUrl($record->customer) : null)
                     ->visible(fn (Quote $record) => ! $record->isPending() && $record->customer !== null),
                 Tables\Actions\DeleteAction::make()->visible(fn (Quote $record) => $record->isPending()),
             ])

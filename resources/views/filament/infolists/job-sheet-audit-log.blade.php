@@ -42,7 +42,7 @@
 
     <div class="jsv-card">
         <div class="jsv-audit-card-header">
-            <div class="jsv-card-title jsv-audit-card-title">Job Sheet Change Audit</div>
+            <div class="jsv-card-title jsv-audit-card-title">Job Change Audit</div>
             <div class="jsv-audit-search-wrap">
                 <svg class="jsv-audit-search-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
@@ -92,7 +92,7 @@
                                 @if (filled($audit_search ?? null))
                                     No audit entries match your search.
                                 @else
-                                    No audit entries recorded for this job sheet yet.
+                                    No audit entries recorded for this job yet.
                                 @endif
                             </td>
                         </tr>
@@ -104,7 +104,7 @@
 
     <div class="jsv-footer jsv-audit-footer">
         <div class="jsv-footer-left jsv-audit-footer-meta">
-            <span><strong>Job Sheet:</strong> {{ $display($header['number'] ?? null) }}</span>
+            <span><strong>Job:</strong> {{ $display($header['number'] ?? null) }}</span>
             <span><strong>Status:</strong> {{ $display($header['status_label'] ?? null) }}</span>
             <span><strong>Lorry/Driver:</strong> {{ $display($assignment['lorry_number'] ?? null) }} / {{ $display($assignment['current_driver'] ?? null) }}</span>
         </div>

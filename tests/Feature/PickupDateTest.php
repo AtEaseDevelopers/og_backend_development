@@ -49,7 +49,8 @@ class PickupDateTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         Filament::setTenant($company);
         $form = Livewire::test(\App\Filament\Pages\CreateOrder::class);
-        $form->assertSeeHtml('-pickup-date"')->set('orders.0.pairs.0.service_type', 'store')->assertDontSeeHtml('-pickup-date"');
+        // a new order starts as a Customer Drop Off (client, 26 Nov 2026): no Pickup date until Pickup is chosen
+        $form->set('orders.0.pairs.0.service_type', 'pickup')->assertSeeHtml('-pickup-date"')->set('orders.0.pairs.0.service_type', 'store')->assertDontSeeHtml('-pickup-date"');
 
         // a pickup date keyed in on Create order, and its CSN carries it
         $in5 = today()->addDays(5)->toDateString();
@@ -82,5 +83,29 @@ class PickupDateTest extends TestCase
         $page->set('details.pickup_date', today()->toDateString())->call('saveDetails')->assertHasNoErrors();
         $this->assertSame(today()->toDateString(), $record->fresh()->pickup_date->toDateString());
         $this->assertSame(today()->toDateString(), $csn->fresh()->pickup_date->toDateString());
+    }
+
+    /** Order management opens on today's orders (client, 26 Nov 2026); a cleared date shows every order. */
+    public function test_order_management_opens_on_todays_orders(): void
+    {
+        $this->seed();
+        Permissions::flush();
+
+        $company = Company::query()->whereHas('branch', fn ($q) => $q->where('code', 'KL'))->firstOrFail();
+        $this->actingAs(User::query()->where('is_hq', true)->firstOrFail(), 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setTenant($company);
+
+        $today = today()->toDateString();
+        Livewire::test(\App\Filament\Pages\Orders::class)
+            ->assertSet('createdFrom', $today)
+            ->assertSet('createdTo', $today)
+            ->call('clearCreatedDate')
+            ->assertSet('createdFrom', '')
+            ->call('resetFilters')
+            ->assertSet('createdFrom', $today);
+
+        // a link with its own filters keeps them: no date added
+        Livewire::withQueryParams(['stage' => 'pending_payment'])->test(\App\Filament\Pages\Orders::class)->assertSet('createdFrom', '');
     }
 }

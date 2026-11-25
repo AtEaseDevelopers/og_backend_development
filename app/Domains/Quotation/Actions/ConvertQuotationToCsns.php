@@ -165,6 +165,16 @@ class ConvertQuotationToCsns
                     ]);
                 }
 
+                // a Pickup order (client, 26 Nov 2026): the pickup task is made with the CSN - a Pickup subsheet with no
+                // lorry yet; it is found under Unassigned + Pick Up in CSN management and put on a lorry from there
+                // (a lorry chosen on the order collects and delivers it itself: no separate pickup task)
+                if (($csn->service_type?->value ?? $csn->service_type) === \App\Enums\ServiceType::Pickup->value && ! $quotation->lorry_id && ! $csn->subsheets()->where('task_type', 'incoming_psi')->exists()) {
+                    $this->subsheets->forCsn($csn, [
+                        'task_type' => 'incoming_psi',
+                        'notes' => 'Pickup at the consignor · created with the CSN',
+                    ]);
+                }
+
                 $notes->push($csn);
             }
 
@@ -211,6 +221,7 @@ class ConvertQuotationToCsns
         foreach ($notes as $csn) {
             try {
                 app(\App\Domains\Dispatch\Actions\AssignCsnToLorry::class)->execute($csn->fresh(), $lorry, $date, null, $actor);
+
                 $done[] = $csn->number;
             } catch (\Throwable $e) {
                 $failed[] = $csn->number.' ('.$e->getMessage().')';

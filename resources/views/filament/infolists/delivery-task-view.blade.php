@@ -19,7 +19,7 @@
             <span class="dtv-meta-badge">DO: {{ $header['do_number'] }}</span>
         @endif
         @if ($header['job_sheet_number'] ?? null)
-            <span class="dtv-meta-badge">Job Sheet: {{ $header['job_sheet_number'] }}</span>
+            <span class="dtv-meta-badge">Job: {{ $header['job_sheet_number'] }}</span>
         @endif
         <span @class([
             'dtv-status-badge',

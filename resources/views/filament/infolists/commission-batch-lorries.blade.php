@@ -61,7 +61,7 @@
                         <th>Lorry company</th>
                         <th>Company</th>
                         <th>Drivers (earned)</th>
-                        <th class="cbl-num">Job sheets</th>
+                        <th class="cbl-num">Jobs</th>
                         <th class="cbl-num">CSNs</th>
                         <th class="cbl-num">Sales amount</th>
                         <th class="cbl-num">Commission</th>

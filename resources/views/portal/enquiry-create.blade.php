@@ -314,12 +314,12 @@
                 <select data-name="destination_index" class="dest-select" onchange="delete this.dataset.want"></select>
             </div>
         </div>
-        {{-- size and weight: every item except a chartered lorry; a Measurement takes a min – max range --}}
+        {{-- size and weight: every item except a chartered lorry; one exact L, W, H each, no range (user, 26 Nov 2026) --}}
         <div class="item-measure" style="display:none;margin-top:.35rem">
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0 .75rem">
-                <div><label>L (cm)<span class="range-max"> min – max</span> *</label><div style="display:flex;gap:.35rem;align-items:center"><input type="number" step="0.01" min="0" data-name="length" oninput="syncItemName(this.closest('.item-row'))"><span class="range-max">–</span><input class="range-max" type="number" step="0.01" min="0" data-name="length_max" oninput="syncItemName(this.closest('.item-row'))"></div></div>
-                <div><label>W (cm)<span class="range-max"> min – max</span> *</label><div style="display:flex;gap:.35rem;align-items:center"><input type="number" step="0.01" min="0" data-name="width" oninput="syncItemName(this.closest('.item-row'))"><span class="range-max">–</span><input class="range-max" type="number" step="0.01" min="0" data-name="width_max" oninput="syncItemName(this.closest('.item-row'))"></div></div>
-                <div><label>H (cm)<span class="range-max"> min – max</span> *</label><div style="display:flex;gap:.35rem;align-items:center"><input type="number" step="0.01" min="0" data-name="height" oninput="syncItemName(this.closest('.item-row'))"><span class="range-max">–</span><input class="range-max" type="number" step="0.01" min="0" data-name="height_max" oninput="syncItemName(this.closest('.item-row'))"></div></div>
+                <div><label>L (cm) *</label><input type="number" step="0.01" min="0" data-name="length" oninput="syncItemName(this.closest('.item-row'))"></div>
+                <div><label>W (cm) *</label><input type="number" step="0.01" min="0" data-name="width" oninput="syncItemName(this.closest('.item-row'))"></div>
+                <div><label>H (cm) *</label><input type="number" step="0.01" min="0" data-name="height" oninput="syncItemName(this.closest('.item-row'))"></div>
                 <div><label>Weight (kg) *</label><input type="number" step="0.001" min="0" data-name="weight"></div>
             </div>
         </div>
@@ -496,10 +496,6 @@
         row.querySelector('.item-sub').style.display = kind === 'other' ? 'none' : '';
         row.querySelector('.item-product').style.display = kind === 'measurement' || ! listed ? 'none' : '';
         row.querySelector('.item-measure').style.display = sized ? '' : 'none';
-        row.querySelectorAll('.item-measure .range-max').forEach(el => { el.style.display = kind === 'measurement' ? '' : 'none'; });
-        if (kind !== 'measurement') {
-            row.querySelectorAll('.item-measure input.range-max').forEach(el => { el.value = ''; });
-        }
         ['length', 'width', 'height', 'weight'].forEach(name => { field(row, name).required = sized; });
         field(row, 'sub_category').required = listed;
         // described goods: the description is the item

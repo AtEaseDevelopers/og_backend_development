@@ -124,7 +124,7 @@ class TransferJobSheets
     public function assign(JobSheet $sheet, Lorry $lorry, ?int $driverId = null): int
     {
         if (! $sheet->isTransfer()) {
-            throw new InvalidArgumentException($sheet->number.' is not a transfer job sheet.');
+            throw new InvalidArgumentException($sheet->number.' is not a transfer job.');
         }
 
         if ($sheet->status === JobSheetStatus::Completed) {

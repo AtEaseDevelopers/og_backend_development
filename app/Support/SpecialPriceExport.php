@@ -36,6 +36,25 @@ class SpecialPriceExport
         return 'Special Price - '.Str::slug($customer->code ?: 'customer').' - '.Str::limit(preg_replace('/[^\w\s&.-]/u', '', (string) $customer->company_name), 60, '').' - '.now()->format('Y-m-d').'.xlsx';
     }
 
+    /**
+     * The same special prices as a PDF (user, 26 Nov 2026): the rows of the customer page's Special price tab, by
+     * product type, under the company's and the customer's names - to print or send.
+     */
+    public static function downloadPdf(Customer $customer): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $branch = $customer->branch_id ? Branch::query()->find($customer->branch_id) : CurrentCompany::branch();
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.special-price', [
+            'customer' => $customer,
+            'company' => $customer->company ?? CurrentCompany::get(),
+            'branch' => $branch,
+            'rows' => \App\Filament\Resources\CustomerResource::specialPrices($customer),
+        ])->setPaper('a4', 'landscape');
+        $output = PdfPageNumbers::stamp($pdf)->output();
+        $name = preg_replace('/\.xlsx$/', '.pdf', static::filename($customer));
+
+        return response()->streamDownload(fn () => print($output), $name, ['Content-Type' => 'application/pdf']);
+    }
+
     public static function download(Customer $customer): BinaryFileResponse
     {
         $path = tempnam(sys_get_temp_dir(), 'og-sp-').'.xlsx';
