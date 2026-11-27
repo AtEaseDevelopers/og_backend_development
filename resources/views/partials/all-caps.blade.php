@@ -8,6 +8,11 @@
     /* left as typed */
     body input[type="email"], body input[type="password"], body input[type="url"],
     body [data-no-caps], body [data-no-caps] * { text-transform: none !important; }
+    /* sign-in boxes are shown exactly as typed (user, 28 Nov 2026: a small-letter Staff ID and a revealed password
+       looked capital): the Staff ID / username, and a password also while it is revealed (then it is a text box) */
+    body input[id*="login" i], body input[name*="login" i], body input[autocomplete="username"],
+    body input[id*="password" i], body input[name*="password" i], body input[autocomplete*="password"],
+    body .fi-simple-layout input { text-transform: none !important; }
 </style>
 <script>
     (() => {
@@ -17,7 +22,8 @@
         const SKIP = /email|e-mail|password|passwd|url|link|website|maps|token|login|username|search_query/i;
 
         const eligible = (el) => {
-            if (! el || el.readOnly || el.disabled || el.closest('[data-no-caps]')) return false;
+            // nothing on a sign-in / password page is changed
+            if (! el || el.readOnly || el.disabled || el.closest('[data-no-caps], .fi-simple-layout')) return false;
             if (el.tagName === 'TEXTAREA') return ! SKIP.test([el.name, el.id, el.getAttribute('wire:model'), el.getAttribute('wire:model.live'), el.getAttribute('wire:model.blur'), el.getAttribute('autocomplete')].join(' '));
             if (el.tagName !== 'INPUT') return false;
             if (! ['text', 'search', 'tel', ''].includes((el.getAttribute('type') || '').toLowerCase())) return false;

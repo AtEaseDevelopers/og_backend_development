@@ -94,6 +94,9 @@ class ResolveCommissionShares
             'notes' => match (true) {
                 $split['pickup'] => sprintf('Pickup · fixed RM %s of the RM %s commission', number_format($split['amount'], 2), number_format($split['base'], 2)),
                 (bool) $do->is_duplicate => 'Duplicate reassignment — dual commission eligible',
+                $split['chartered'] !== [] => implode(' + ', $split['chartered'])
+                    .($split['other'] > 0 ? sprintf(' + %s%% of RM %s', $this->number($split['rate']), number_format($split['other'], 2)) : '')
+                    .sprintf(' = RM %s%s · shared by %d driver(s)', number_format($split['base'], 2), $split['pickup_total'] > 0 ? ' less pickup RM '.number_format($split['pickup_total'], 2) : '', $split['drivers']),
                 default => sprintf(
                     '%s · %s%% of RM %s = RM %s%s · shared by %d driver(s)',
                     $split['rule'] ?? 'Default rate',
@@ -150,7 +153,14 @@ class ResolveCommissionShares
         $rule = $this->matchRule($do, $drivers);
         $rate = (float) ($rule?->rate_percent ?? config('og.default_commission_rate', 80));
         $freight = (float) ($csn?->total_amount ?? 0);
-        $base = round($freight * ($rate / 100), 2);
+        // a chartered lorry with a rate for its size and company (client, 28 Nov 2026 - JB: 40 FT, 30 FT) is paid
+        // (price - deduction) x its rate; the rest of the CSN (other products, other sizes) keeps the normal rate
+        $chartered = \App\Domains\MasterData\Models\CharteredCommissionRate::forCsn($csn);
+        $lines = $chartered['covered'] > 0 ? (float) $csn->lines->sum('line_total') : 0.0;
+        $other = $chartered['covered'] > 0
+            ? ($lines > 0 ? max(0, $freight * (1 - min(1, $chartered['covered'] / $lines))) : 0.0)
+            : $freight;
+        $base = round($chartered['commission'] + $other * ($rate / 100), 2);
 
         $left = $base;
         $pickupAmounts = [];
@@ -178,6 +188,9 @@ class ResolveCommissionShares
             'pickup' => $isPickup,
             'pickup_total' => $pickupTotal,
             'remaining' => $remaining,
+            // the chartered lorry formula lines, when the CSN has any
+            'chartered' => $chartered['notes'],
+            'other' => round($other, 2),
         ];
     }
 
