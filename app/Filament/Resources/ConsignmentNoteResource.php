@@ -134,18 +134,23 @@ class ConsignmentNoteResource extends Resource
                     ->color(fn (ConsignmentNote $record) => $record->isMovedIn() ? 'info' : 'warning')
                     ->tooltip(fn (ConsignmentNote $record) => $record->movedNote())
                     ->placeholder('—')
-                    ->toggleable(),
+                    // hidden to start (client, 27 Nov 2026: the list fits the screen); the Company transfer filter stays
+                    ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('period_month')
                     ->label('Counted in')
                     ->badge()
                     ->color('warning')
                     ->placeholder('—')
                     ->tooltip('The month this CSN counts in for commission and term billing (moved)')
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('issued_at')
                     ->label('CSN date')
                     ->date('d M Y')
                     ->placeholder('—')
+                    // the pickup date under it (client, 27 Nov 2026: one column for both); none for a Customer Drop Off
+                    ->description(fn (ConsignmentNote $record) => ($record->service_type?->value ?? $record->service_type) !== \App\Enums\ServiceType::Store->value && $record->pickup_date
+                        ? 'Pickup '.$record->pickup_date->format('d M Y')
+                        : null)
                     ->sortable()
                     ->toggleable(),
                 // the day the goods are picked up (client, 18 Nov 2026); changed on the order page
@@ -157,10 +162,21 @@ class ConsignmentNoteResource extends Resource
                     ->date('d M Y')
                     ->placeholder('—')
                     ->sortable()
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('customer_name')
                     ->sortable()
+                    ->wrap()
                     ->description(fn (ConsignmentNote $record) => $record->salesperson?->name)
+                    ->toggleable(),
+                // what is carried (client, 27 Nov 2026: "1 pallet" was missing from the list): quantity, unit and item
+                // of the first line, "+2 more" for the rest (all of them on hover)
+                Tables\Columns\TextColumn::make('items_summary')
+                    ->label('Items')
+                    ->state(fn (ConsignmentNote $record) => static::itemsSummary($record)[0])
+                    ->description(fn (ConsignmentNote $record) => static::itemsSummary($record)[1])
+                    ->tooltip(fn (ConsignmentNote $record) => static::itemsSummary($record)[2])
+                    ->wrap()
+                    ->placeholder('—')
                     ->toggleable(),
                 Tables\Columns\TextColumn::make('quotation.number')
                     ->label('Order')
@@ -174,6 +190,10 @@ class ConsignmentNoteResource extends Resource
                     ->label('Order type')
                     ->badge()
                     ->placeholder('—')
+                    // the payment status under it (client, 27 Nov 2026: fewer columns); its own column is hidden to start
+                    ->description(fn (ConsignmentNote $record) => $record->payment_status instanceof \BackedEnum
+                        ? (method_exists($record->payment_status, 'getLabel') ? $record->payment_status->getLabel() : ucfirst($record->payment_status->value))
+                        : (filled($record->payment_status) ? ucfirst((string) $record->payment_status) : null))
                     ->sortable()
                     ->toggleable(),
                 // no Transfer code column (client, 11 Nov 2026: no transfer code shown on the CSN list); the Transfer code
@@ -188,7 +208,8 @@ class ConsignmentNoteResource extends Resource
                     ->badge()
                     ->formatStateUsing(fn ($state) => $state instanceof CsnBillingType ? $state->label() : $state)
                     ->sortable()
-                    ->toggleable(),
+                    // says the same as Order type (client, 27 Nov 2026: no duplicate columns)
+                    ->toggleable(isToggledHiddenByDefault: true),
                 // status, then the branch and the service under it (user, 3 Nov 2026: one column, three lines)
                 Tables\Columns\TextColumn::make('status')
                     ->badge()
@@ -228,12 +249,13 @@ class ConsignmentNoteResource extends Resource
                         ? trim(($record->returnedCsn->returned_at?->format('d/m H:i') ?? '').($record->returnedCsn->receivedBy ? ' · '.$record->returnedCsn->receivedBy->name : ''), ' ·')
                         : null)
                     ->sortable()
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('payment_status')
                     ->badge()
                     ->sortable()
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('total_amount')
+                    ->label('Total')
                     ->money('MYR')
                     ->sortable()
                     ->toggleable(),
@@ -245,7 +267,7 @@ class ConsignmentNoteResource extends Resource
                     ->color(fn ($state) => ($state ?? 0) > 0 ? 'primary' : 'gray')
                     ->tooltip('View delivery orders')
                     ->sortable()
-                    ->toggleable()
+                    ->toggleable(isToggledHiddenByDefault: true)
                     ->action(
                         Tables\Actions\Action::make('manageDeliveryOrders')
                             ->modalHeading(fn (ConsignmentNote $record) => 'Delivery orders — '.$record->number)
@@ -711,13 +733,33 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
         return $palette[crc32(strtoupper($prefix)) % count($palette)];
     }
 
-    /** Under the CSN number: customer DO / SA prefix, the transfer code(s) and Subsheet / Break bulk tags. */
+    /**
+     * The Items column: ["1 Pallet · Air compressor", "+2 more" or null, every line for the tooltip].
+     *
+     * @return array{0: ?string, 1: ?string, 2: ?string}
+     */
+    public static function itemsSummary(ConsignmentNote $record): array
+    {
+        $lines = $record->lines->map(function ($line): string {
+            $qty = rtrim(rtrim(number_format((float) $line->quantity, 2, '.', ''), '0'), '.');
+
+            return trim($qty.' '.\App\Support\QuantityLabel::unit($line->uom)).' · '.$line->item_name;
+        });
+
+        return [
+            $lines->first(),
+            $lines->count() > 1 ? '+'.($lines->count() - 1).' more' : null,
+            $lines->count() > 1 ? $lines->implode("\n") : null,
+        ];
+    }
+
+    /** Under the CSN number: customer DO, the lorry and trip, the transfer code(s) and Subsheet / Break bulk tags. */
     public static function numberColumnNotes(ConsignmentNote $record): ?HtmlString
     {
         $mainLorry = $record->relationLoaded('deliveryOrder') ? $record->deliveryOrder?->lorry?->registration_no : null;
         $parts = array_filter([
             $record->customer_do_number ? 'DO '.e($record->customer_do_number) : null,
-            $record->sa_prefix ? e($record->sa_prefix) : null,
+            // (the branch code is under the Status, not repeated here: client, 27 Nov 2026)
             // the CSN's own lorry (its main delivery order) and which of its trips, e.g. "JVW 5123 · T2" (user, 26 Nov 2026)
             $mainLorry ? static::lorryPlate($mainLorry.(($trip = $record->deliveryOrder?->jobSheet?->trip_no) ? ' · T'.$trip : '')) : null,
         ]);
@@ -1529,8 +1571,9 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
         $skipped = [];
 
         foreach (Lorry::query()->whereIn('id', $lorryIds->all())->get() as $lorry) {
-            // the CSN's own lorry carries it already; a lorry with a subsheet of this CSN has one
-            if ((int) $lorry->id === (int) $record->deliveryOrder?->lorry_id) {
+            // the CSN's own lorry carries it already (a Pickup may be on it too: user, 28 Nov 2026); a lorry with a
+            // subsheet of this CSN has one
+            if ((int) $lorry->id === (int) $record->deliveryOrder?->lorry_id && ($payload['task_type'] ?? null) !== 'incoming_psi') {
                 $skipped[] = $lorry->registration_no.' already carries this CSN (its main lorry)';
 
                 continue;

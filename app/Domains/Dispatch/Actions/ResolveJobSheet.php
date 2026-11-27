@@ -63,8 +63,13 @@ class ResolveJobSheet
 
         $tripNo = (int) (clone $base)->max('trip_no') + 1;
 
+        // a job created by hand may already carry the next number (free text, 26 Nov 2026): skip the numbers in use
+        do {
+            $number = $this->numbering->next($lorry->branch, DocumentType::JobSheet);
+        } while (JobSheet::query()->withoutGlobalScopes()->where('number', $number)->exists());
+
         return JobSheet::query()->create([
-            'number' => $this->numbering->next($lorry->branch, DocumentType::JobSheet),
+            'number' => $number,
             'company_id' => $lorry->company_id ?? $companyId,
             'operating_branch_id' => $lorry->branch_id,
             'lorry_id' => $lorry->id,

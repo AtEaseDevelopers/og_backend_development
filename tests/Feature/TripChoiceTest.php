@@ -65,6 +65,15 @@ class TripChoiceTest extends TestCase
 
         // the CSN page and the list show the trip
         $this->assertStringContainsString($trip2->tripLabel().' ', (string) app(\App\Support\CsnViewData::class)->for($csn->fresh())['delivery'][0]['job_sheet']);
+        // a Pickup order: its pickup task may go on the lorry that already carries the CSN (user, 28 Nov 2026)
+        $records = app(CreateAdminOrder::class)->execute(['customer_id' => $customer->id, 'salesperson_id' => $sales->id, 'pairs' => [['service_type' => 'pickup'] + $pair]], $admin, $kl, $company)['orders'];
+        app(ExpressCounterOrder::class)->execute($records, $admin);
+        $pickup = ConsignmentNote::query()->withoutGlobalScopes()->where('quotation_id', $records->first()->id)->firstOrFail();
+        $this->assertSame(1, $pickup->subsheets()->where('task_type', 'incoming_psi')->count());
+        ConsignmentNoteResource::runAssignAndSubsheets($pickup, ['lorry_id' => $lorry->id], notify: false);
+        ConsignmentNoteResource::assignSelection(collect(), $pickup->subsheets()->get(), ['lorry_id' => $lorry->id, 'task_type' => 'incoming_psi']);
+        $this->assertSame($lorry->id, (int) $pickup->subsheets()->first()->sub_lorry_id);
+
         $this->assertStringContainsString('T'.$trip2->trip_no, (string) ConsignmentNoteResource::numberColumnNotes($csn->fresh()->load('deliveryOrder.lorry', 'deliveryOrder.jobSheet')));
     }
 }

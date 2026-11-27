@@ -8,6 +8,20 @@
         }
     }
 
+    /* Job list: tighter cells so it fits the screen without left-right scrolling (client, 27 Nov 2026) */
+    .fi-resource-job-sheets.fi-resource-list-records-page .fi-ta-table td .fi-ta-text,
+    .fi-resource-job-sheets.fi-resource-list-records-page .fi-ta-table th.fi-ta-header-cell { padding-left: .5rem; padding-right: .5rem; }
+
+    /* smaller laptop screens (1366px wide): the CSN and Job lists wrap their text and use a smaller font */
+    @media (max-width: 1500px) {
+        :is(.fi-resource-job-sheets, .fi-resource-consignment-notes).fi-resource-list-records-page .fi-ta-table :is(td, th) { font-size: .75rem; }
+        :is(.fi-resource-job-sheets, .fi-resource-consignment-notes).fi-resource-list-records-page .fi-ta-table td .fi-ta-text,
+        :is(.fi-resource-job-sheets, .fi-resource-consignment-notes).fi-resource-list-records-page .fi-ta-table th.fi-ta-header-cell { padding-left: .3rem; padding-right: .3rem; }
+        :is(.fi-resource-job-sheets, .fi-resource-consignment-notes).fi-resource-list-records-page .fi-ta-table td .fi-ta-text :is(.fi-ta-text-item, .fi-ta-text-item-label, p, span, .fi-badge) { white-space: normal; font-size: .75rem; }
+        :is(.fi-resource-job-sheets, .fi-resource-consignment-notes).fi-resource-list-records-page .fi-ta-header-cell-label { white-space: normal; }
+        .fi-resource-consignment-notes td.fi-table-cell-items-summary { min-width: 8rem; }
+    }
+
     body.fi-panel-admin .fi-main-sidebar > div:first-child {
         flex-shrink: 0;
         overflow: hidden !important;

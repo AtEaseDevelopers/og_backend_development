@@ -40,9 +40,9 @@ class PickupDateTest extends TestCase
         $pair = ['order_type' => 'term', 'consignor_name' => 'A', 'consignee_name' => 'B', 'consignee_address' => 'Somewhere', 'service_type' => 'pickup', 'items' => [['item_name' => 'Box', 'uom' => 'Carton', 'quantity' => 1, 'unit_price' => 10]]];
         $order = fn (array $pair) => app(CreateAdminOrder::class)->execute(['customer_id' => $customer->id, 'salesperson_id' => $sales->id, 'pairs' => [$pair]], $staff, $kl, $company)['orders'];
 
-        // no pickup date keyed in: the day after the order date
+        // no pickup date keyed in: the order date (client, 27 Nov 2026; was the day after)
         $plain = $order($pair)->first()->fresh();
-        $this->assertSame(today()->addDay()->toDateString(), $plain->pickup_date->toDateString());
+        $this->assertSame(today()->toDateString(), $plain->pickup_date->toDateString());
 
         // a Customer Drop Off has no pickup: the form has no Pickup date field and saves the order's day
         $this->actingAs($staff, 'web');

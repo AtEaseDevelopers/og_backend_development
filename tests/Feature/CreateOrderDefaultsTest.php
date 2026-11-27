@@ -82,6 +82,9 @@ class CreateOrderDefaultsTest extends TestCase
         $this->assertNull(OrderFormOptions::areaIdFromAddress('NO 1, JALAN DEMO', $code));
 
         $page = Livewire::test(CreateOrder::class)
+            // a new order always starts on Customer Drop Off (client, 27 Nov 2026): switched to Pickup here
+            ->assertSet('orders.0.pairs.0.service_type', 'store')
+            ->set('orders.0.pairs.0.service_type', 'pickup')
             ->set('orders.0.pairs.0.pickup_location', 'LOT 1, JALAN DEMO, 41000 KLANG, SELANGOR')
             ->assertSet('orders.0.pairs.0.from_location_id', $klang)
             // an address that names no area leaves the From as it is

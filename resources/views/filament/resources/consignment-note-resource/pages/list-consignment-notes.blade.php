@@ -32,6 +32,12 @@
         /* as wide as the CSN no. and its subsheet lines need, no more (user, 26 Nov 2026: it left a wide gap) */
         .fi-resource-consignment-notes td.fi-table-cell-number, .fi-resource-consignment-notes th.fi-table-header-cell-number { width: 1%; min-width: 0; white-space: nowrap; }
         .fi-resource-consignment-notes td.fi-table-cell-number .ow-sub-line { white-space: nowrap; }
+        /* the list fits the screen, no left-right scrolling (client, 27 Nov 2026): tighter cells, the Items column
+           wide enough for "1 PALLET · ITEM", the notes under the number may wrap */
+        .fi-resource-consignment-notes.fi-resource-list-records-page .fi-ta-table td .fi-ta-text,
+        .fi-resource-consignment-notes.fi-resource-list-records-page .fi-ta-table th.fi-ta-header-cell { padding-left: .5rem; padding-right: .5rem; }
+        .fi-resource-consignment-notes td.fi-table-cell-items-summary { min-width: 11rem; max-width: 16rem; }
+        .fi-resource-consignment-notes td.fi-table-cell-number .fi-ta-text-item + p, .fi-resource-consignment-notes td.fi-table-cell-number p { white-space: normal; max-width: 15rem; }
 
         /* lorry plate with a lorry icon (the CSN's lorry, each subsheet's) */
         .ow-lorry-plate { display: inline-flex; align-items: center; gap: .2rem; font-weight: 600; white-space: nowrap; }

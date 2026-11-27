@@ -66,13 +66,13 @@ class Quotation extends Model
 
     protected static function booted(): void
     {
-        // the pickup date (client, 18 Nov 2026): the date the customer gave on the portal, else the day after the
-        // order date; staff can change it on the order page, and the record's CSNs follow it
+        // the pickup date (client, 18 Nov 2026): the date the customer gave on the portal, else the order date
+        // (client, 27 Nov 2026; was the day after); staff can change it on the order page, and the record's CSNs follow it
         static::creating(function (self $order): void {
             if (blank($order->pickup_date)) {
                 $enquiry = $order->portal_enquiry_id ? PortalEnquiry::query()->withoutGlobalScopes()->find($order->portal_enquiry_id) : null;
                 $order->pickup_date = $enquiry?->pickupDate()?->toDateString()
-                    ?? ($enquiry?->created_at ?? now())->copy()->addDay()->toDateString();
+                    ?? ($enquiry?->created_at ?? now())->toDateString();
             }
         });
 

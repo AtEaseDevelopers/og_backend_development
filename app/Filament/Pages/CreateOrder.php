@@ -1466,8 +1466,9 @@ class CreateOrder extends Page
             'multi_dropoff' => false,
             'dropoff_stops' => [],
             'expected_delivery_date' => '',
-            // the day the goods are picked up (client, 18 Nov 2026): tomorrow to start, not before today
-            'pickup_date' => today()->addDay()->toDateString(),
+            // the day the goods are picked up (client, 18 Nov 2026): today to start (client, 27 Nov 2026; was tomorrow),
+            // not before today
+            'pickup_date' => today()->toDateString(),
             // Create quotation: the extra charges of the product, on top of its pick-up minimum (user, 25 Nov 2026)
             'extra_charge' => '',
             // the lorry, when it is known already (client, 23 Nov 2026); blank = assigned later in CSN management
@@ -1480,15 +1481,20 @@ class CreateOrder extends Page
 
         // a new order starts as a Customer Drop Off on the default store, the consignee as Deliver (client, 26 Nov
         // 2026); a quotation has no consignor side. The consignor's own pickup is kept for a switch back to Pickup.
-        if (! $this->isQuote() && ($storeId = $this->defaultStoreId())) {
+        // Always Customer Drop Off (client, 27 Nov 2026: it still opened on Pick Up where the branch has several
+        // stores and the user none of their own): then the store is left to choose.
+        if (! $this->isQuote()) {
             $pair['pickup_from_location_id'] = (string) ($pair['from_location_id'] ?? '');
             $pair['pickup_restore'] = ['preset' => (string) ($pair['pickup_preset'] ?? ''), 'location' => (string) ($pair['pickup_location'] ?? '')];
             $pair['service_type'] = ServiceType::Store->value;
-            $pair['store_id'] = (string) $storeId;
-            $store = OrderFormOptions::storeDefaults($pair['store_id']);
 
-            if (($store['from_location_id'] ?? '') !== '') {
-                $pair['from_location_id'] = $store['from_location_id'];
+            if ($storeId = $this->defaultStoreId()) {
+                $pair['store_id'] = (string) $storeId;
+                $store = OrderFormOptions::storeDefaults($pair['store_id']);
+
+                if (($store['from_location_id'] ?? '') !== '') {
+                    $pair['from_location_id'] = $store['from_location_id'];
+                }
             }
         }
 
