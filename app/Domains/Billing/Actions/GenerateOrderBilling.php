@@ -473,7 +473,7 @@ class GenerateOrderBilling
         $lines = $quotation->lines
             ->filter(fn ($line) => (float) $line->line_total > 0)
             ->map(fn ($line) => [
-                'description' => trim($line->item_name.' x '.rtrim(rtrim(number_format((float) $line->quantity, 3, '.', ''), '0'), '.').' '.($line->uom ?? '')),
+                'description' => trim(\App\Support\ItemLabel::of($line).' x '.rtrim(rtrim(number_format((float) $line->quantity, 3, '.', ''), '0'), '.').' '.($line->uom ?? '')),
                 'amount' => (float) $line->line_total,
             ])
             ->values()

@@ -627,7 +627,7 @@ class OrderListingData
         }
 
         $first = $items->first();
-        return trim(QuantityLabel::format($first['quantity'] ?? 1, $first['uom'] ?? null).' '.str((string) ($first['item_name'] ?? ''))->limit(22))
+        return trim(QuantityLabel::format($first['quantity'] ?? 1, $first['uom'] ?? null).' '.str(ItemLabel::name($first['item_name'] ?? '', $first['uom'] ?? null, $first['dimensions'] ?? null))->limit(22))
             .($items->count() > 1 ? ' · +'.($items->count() - 1).' more' : '');
     }
 
@@ -640,7 +640,7 @@ class OrderListingData
         }
 
         $first = $distinct->first();
-        return trim(QuantityLabel::format($first->quantity, $first->uom).' '.str($first->item_name)->limit(22))
+        return trim(QuantityLabel::format($first->quantity, $first->uom).' '.str(ItemLabel::name($first->item_name, $first->uom, $first->dimensions))->limit(22))
             .($distinct->count() > 1 ? ' · +'.($distinct->count() - 1).' more' : '');
     }
 }

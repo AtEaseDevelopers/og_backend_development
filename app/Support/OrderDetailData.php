@@ -572,7 +572,7 @@ class OrderDetailData
             $priced = $line->unit_price !== null;
 
             return [
-                'item' => $line->item_name,
+                'item' => \App\Support\ItemLabel::of($line),
                 'sub' => $priced ? null : 'No price yet',
                 'qty_range' => rtrim(rtrim(number_format((float) $line->quantity, 3, '.', ''), '0'), '.').' unit(s)',
                 'range' => $tier ? 'Range: '.($tier->max_qty ? number_format((float) $tier->min_qty, 0).'–'.number_format((float) $tier->max_qty, 0) : number_format((float) $tier->min_qty, 0).'+') : null,
@@ -634,7 +634,7 @@ class OrderDetailData
                 'status' => $order->status->getLabel(),
                 'customer' => $order->customer?->company_name ?? '—',
                 'route' => ($order->fromLocation?->name ?? app(OrderListingData::class)->cityFromAddress($order->pickup_location) ?? $order->branch?->name ?? 'Pickup').' → '.implode(', ', $columns),
-                'items' => $itemLines->unique('item_name')->map(fn ($l) => $l->item_name.' × '.rtrim(rtrim(number_format((float) $l->quantity, 3, '.', ''), '0'), '.'))
+                'items' => $itemLines->unique('item_name')->map(fn ($l) => \App\Support\ItemLabel::of($l).' × '.rtrim(rtrim(number_format((float) $l->quantity, 3, '.', ''), '0'), '.'))
                     ->concat($missing->map(fn (array $item) => trim((string) ($item['item_name'] ?? '')).' × '.max(1, (int) round((float) ($item['quantity'] ?? 1)))))
                     ->implode('; ') ?: '—',
                 'order_type' => $order->orderType()?->getLabel() ?? '—',

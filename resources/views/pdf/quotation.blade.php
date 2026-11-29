@@ -263,7 +263,7 @@
             @forelse ($lines as $i => $line)
                 <tr>
                     <td class="c">{{ $i + 1 }}</td>
-                    <td>{{ $line->item_name }}@if ($line->dimensions || $line->weight)<div class="muted">{{ trim(implode(' · ', array_filter([$line->dimensions, $line->weight ? $line->weight.' kg' : null]))) }}</div>@endif@if ($line->handling_notes)<div class="muted">{{ $line->handling_notes }}</div>@endif</td>
+                    <td>{{ \App\Support\ItemLabel::of($line) }}@if ($line->handling_notes)<div class="muted">{{ $line->handling_notes }}</div>@endif</td>
                     <td class="num">{{ $qty($line->quantity) }}</td>
                     <td class="c">{{ $unitOf($line->uom) }}</td>
                     @if ($showAmounts)

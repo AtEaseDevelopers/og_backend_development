@@ -1088,6 +1088,8 @@ class UpdateOrderRecords
                 'catalog_key' => $catalogKey,
                 'quantity' => $quantity,
                 'weight' => $weight,
+                // the size entered on the page, else the one the line has
+                'dimensions' => filled($item['dimensions'] ?? null) ? (string) $item['dimensions'] : $existing?->dimensions,
                 'prices' => [$column => $price !== null ? round($price, 2) : null],
             ];
             $newItems[] = ['item_name' => $name, 'quantity' => $quantity];
@@ -1366,6 +1368,7 @@ class UpdateOrderRecords
                     'uom' => $this->clean($item['uom'] ?? null),
                     'quantity' => max(1, (int) round((float) ($item['quantity'] ?? 1))),
                     'weight' => is_numeric($item['weight'] ?? null) ? (float) $item['weight'] : null,
+                    'dimensions' => $this->clean($item['dimensions'] ?? null),
                     'catalog_key' => $this->clean($item['catalog_key'] ?? null),
                     'line_type' => $this->clean($item['line_type'] ?? null),
                     'unit_price' => is_numeric($item['unit_price'] ?? null) ? (float) $item['unit_price'] : null,

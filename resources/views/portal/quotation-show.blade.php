@@ -74,9 +74,9 @@
         <tbody>
         @foreach ($quotation->lines as $line)
             <tr>
-                <td>{{ $line->item_name }}</td>
+                <td>{{ \App\Support\ItemLabel::of($line) }}</td>
                 <td>{{ rtrim(rtrim(number_format($line->quantity, 3, '.', ''), '0'), '.') }}</td>
-                <td>{{ $line->uom }}</td>
+                <td>{{ \App\Support\QuantityLabel::unit($line->uom) ?? 'Unit' }}</td>
                 {{-- a product without a price yet (never sent: sending needs every product priced) shows no amount --}}
                 <td>{{ $line->unit_price !== null ? 'RM '.number_format((float) $line->unit_price, 2) : '—' }}</td>
                 <td style="text-align:right">{{ $line->unit_price !== null ? 'RM '.number_format((float) $line->line_total, 2) : '—' }}</td>

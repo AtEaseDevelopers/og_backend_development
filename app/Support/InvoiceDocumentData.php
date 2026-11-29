@@ -195,7 +195,7 @@ class InvoiceDocumentData
             ->reject(fn ($line) => in_array(trim((string) $line->item_name), \App\Domains\Quotation\Actions\CreateOrderFromEnquiry::CHARGE_LINES, true))
             ->map(fn ($line) => QuantityLabel::unit($line->uom) !== null
                 ? QuantityLabel::format($line->quantity, $line->uom)
-                : trim(QuantityLabel::format($line->quantity, null).' × '.$line->item_name))
+                : trim(QuantityLabel::format($line->quantity, null).' × '.ItemLabel::name($line->item_name, $line->uom ?? null, $line->dimensions ?? null, $line->weight ?? null)))
             ->values()->all();
     }
 

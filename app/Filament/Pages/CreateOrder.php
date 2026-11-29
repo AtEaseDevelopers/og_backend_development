@@ -3212,6 +3212,8 @@ class CreateOrder extends Page
                 'quantity' => $item['quantity'] ?? 1,
                 // the piece's weight in kg (a product priced per kg is priced from it)
                 'weight' => is_numeric($item['weight'] ?? null) ? (float) $item['weight'] : null,
+                // the L, W, H entered (client, 29 Nov 2026): what the order and its documents show, not the size band
+                'dimensions' => \App\Support\ItemLabel::size($item),
                 // the unit price box: the special / default price, or the price changed / keyed in by hand
                 'unit_price' => $this->showPrices() ? $this->effectivePrice($item) : null,
             ], $pair['items'] ?? []),

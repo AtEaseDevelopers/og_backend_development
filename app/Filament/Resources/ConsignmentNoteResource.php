@@ -743,7 +743,7 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
         $lines = $record->lines->map(function ($line): string {
             $qty = rtrim(rtrim(number_format((float) $line->quantity, 2, '.', ''), '0'), '.');
 
-            return trim($qty.' '.\App\Support\QuantityLabel::unit($line->uom)).' · '.$line->item_name;
+            return trim($qty.' '.\App\Support\QuantityLabel::unit($line->uom)).' · '.\App\Support\ItemLabel::of($line);
         });
 
         return [

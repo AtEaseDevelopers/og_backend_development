@@ -84,13 +84,13 @@ class DriverTaskPayload
             'is_cod' => $isCod,
             'cod_amount' => $isCod && $csn ? app(CompleteDelivery::class)->codDue($csn) : null,
             'items' => $lines->map(fn ($l) => [
-                'item_name' => $l->item_name,
+                'item_name' => \App\Support\ItemLabel::of($l),
                 'quantity' => (float) $l->quantity,
                 'uom' => $l->uom,
                 'handling_notes' => $l->handling_notes,
             ])->values(),
             'total_quantity' => (float) $lines->sum('quantity'),
-            'item_summary' => $lines->map(fn ($l) => rtrim(rtrim(number_format((float) $l->quantity, 2, '.', ''), '0'), '.').' '.($l->uom ?: 'unit').' '.$l->item_name)->implode(', '),
+            'item_summary' => $lines->map(fn ($l) => rtrim(rtrim(number_format((float) $l->quantity, 2, '.', ''), '0'), '.').' '.($l->uom ?: 'unit').' '.\App\Support\ItemLabel::of($l))->implode(', '),
             'scan_codes' => array_values(array_filter([$do->number, $csn?->number, $csn?->qr_token, $csn?->customer_do_number])),
             'transfer_code' => $transferCode ? [
                 'code' => $transferCode->code,

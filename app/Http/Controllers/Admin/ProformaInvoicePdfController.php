@@ -43,9 +43,9 @@ class ProformaInvoicePdfController
         $destinations = $quotation?->destinations->keyBy('id') ?? collect();
 
         $lines = ($quotation?->lines ?? collect())->map(fn ($line) => [
-            'item' => $line->item_name,
-            // the measurement the customer keyed and the handling note, as the order form (client, 6 Nov 2026); no destination
-            'measure' => trim(implode(' · ', array_filter([$line->dimensions, $line->weight ? $line->weight.' kg' : null]))) ?: null,
+            // the size and weight entered are part of the name (client, 29 Nov 2026), not the size band's range
+            'item' => \App\Support\ItemLabel::of($line),
+            'measure' => null,
             'handling' => $line->handling_notes ?: null,
             'qty' => rtrim(rtrim(number_format((float) $line->quantity, 3, '.', ','), '0'), '.'),
             'uom' => QuantityLabel::unit($line->uom) ?? 'Unit',

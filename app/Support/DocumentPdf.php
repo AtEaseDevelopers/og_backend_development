@@ -33,7 +33,7 @@ class DocumentPdf
         $destinations = $quotation?->destinations->keyBy('id') ?? collect();
 
         $lines = ($quotation?->lines ?? collect())->map(fn ($line) => [
-            'item' => $line->item_name,
+            'item' => \App\Support\ItemLabel::of($line),
             'route' => $destinations->get($line->quotation_destination_id)?->consignee_name,
             'qty' => QuantityLabel::format($line->quantity, $line->uom),
             'unit' => number_format((float) $line->unit_price, 2),

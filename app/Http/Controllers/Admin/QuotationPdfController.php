@@ -83,12 +83,9 @@ class QuotationPdfController
 
             if (! isset($rows[$rowKey])) {
                 $rows[$rowKey] = [
-                    'label' => $line->item_name,
-                    'sub' => collect([
-                        $line->dimensions,
-                        $line->weight ? 'Weight: '.$line->weight : null,
-                        $line->handling_notes,
-                    ])->filter()->implode(' · '),
+                    // the size and weight entered are part of the name (client, 29 Nov 2026), not the size band's range
+                    'label' => \App\Support\ItemLabel::of($line),
+                    'sub' => (string) $line->handling_notes,
                     'prices' => array_fill(0, max(1, $destinations->count()), null),
                     'amounts' => array_fill(0, max(1, $destinations->count()), null),
                     'qty' => (float) $line->quantity,
@@ -107,8 +104,8 @@ class QuotationPdfController
         if ($destinations->isEmpty() && $rows === []) {
             foreach ($quotation->lines as $line) {
                 $rows[] = [
-                    'label' => $line->item_name,
-                    'sub' => collect([$line->dimensions, $line->handling_notes])->filter()->implode(' · '),
+                    'label' => \App\Support\ItemLabel::of($line),
+                    'sub' => (string) $line->handling_notes,
                     'prices' => [$line->unit_price],
                     'amounts' => [$line->unit_price !== null ? $line->line_total : null],
                     'qty' => (float) $line->quantity,

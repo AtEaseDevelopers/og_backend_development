@@ -165,7 +165,7 @@ class CsnDocumentData
                 return [
                     'quantity' => $qty > 0 ? $this->formatQuantity($qty) : '—',
                     'uom' => \App\Support\QuantityLabel::unit($line['uom'] ?? null) ?? 'Unit',
-                    'description' => '- '.($line['item_name'] ?? '—'),
+                    'description' => '- '.($line['label'] ?? $line['item_name'] ?? '—'),
                     'amount_myr' => $this->nullableAmount($line['line_total'] ?? null),
                     'sst_myr' => null,
                     'total_myr' => $this->nullableAmount($line['line_total'] ?? null),

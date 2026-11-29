@@ -294,6 +294,8 @@ class CreateOrderFromEnquiry
                         'uom' => $band?->code ?? strtoupper(trim((string) ($item['uom'] ?? ''))),
                         'quantity' => max(1, (int) round((float) ($item['quantity'] ?? 1))),
                         'weight' => is_numeric($item['weight'] ?? null) ? (float) $item['weight'] : null,
+                        // the L, W, H entered: by the admin (Create order), or by the customer on the portal
+                        'dimensions' => filled($item['dimensions'] ?? null) && ! is_numeric($item['length'] ?? null) ? (string) $item['dimensions'] : \App\Support\ItemLabel::size($item),
                         'catalog_key' => $band ? 'uom:'.$band->id : null,
                         // the customer's own description of the goods, kept for the driver note
                         'description' => filled($item['description'] ?? null) ? trim((string) $item['description']) : ($band ? trim((string) ($item['item_name'] ?? '')) : null),
@@ -435,6 +437,7 @@ class CreateOrderFromEnquiry
                 'catalog_key' => $catalogKey,
                 'quantity' => $quantity,
                 'weight' => $weight,
+                'dimensions' => $item['dimensions'] ?? null,
                 'prices' => [$column => $price],
             ];
         })->values()->all();

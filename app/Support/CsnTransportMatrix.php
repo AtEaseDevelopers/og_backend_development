@@ -20,6 +20,8 @@ class CsnTransportMatrix
         $rows = $csn->lines->map(fn ($line) => [
             'catalog_key' => null,
             'item_name' => $line->item_name,
+            // as the documents show it: with the size entered, not the size band (client, 29 Nov 2026)
+            'label' => \App\Support\ItemLabel::of($line),
             'quantity' => (float) $line->quantity,
             'uom' => $line->uom,
             'prices' => [
@@ -97,6 +99,7 @@ class CsnTransportMatrix
 
                 return [
                     'item_name' => $row['item_name'],
+                    'label' => $row['label'] ?? $row['item_name'],
                     'uom' => $row['uom'] ?? null,
                     'quantity' => $qty,
                     'unit_price' => $unitPrice,

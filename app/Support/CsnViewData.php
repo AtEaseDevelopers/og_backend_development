@@ -54,7 +54,7 @@ class CsnViewData
             // the leaner page (client, 26 Nov 2026): a summary, the goods, and who carries it
             'summary' => $this->summary($csn),
             'goods' => $csn->lines->map(fn ($line) => [
-                'item' => $line->item_name,
+                'item' => \App\Support\ItemLabel::of($line),
                 'qty' => rtrim(rtrim(number_format((float) $line->quantity, 2, '.', ''), '0'), '.'),
                 'uom' => \App\Support\QuantityLabel::unit($line->uom),
                 'unit' => (float) $line->unit_price,

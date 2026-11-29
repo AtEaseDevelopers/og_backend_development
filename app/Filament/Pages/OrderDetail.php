@@ -1719,7 +1719,7 @@ class OrderDetail extends Page
         $byDestination = $order->destinations->keyBy('id');
 
         $structured = $order->lines->map(fn ($line) => [
-            'item' => $line->item_name,
+            'item' => \App\Support\ItemLabel::of($line),
             'qty' => rtrim(rtrim(number_format((float) $line->quantity, 3, '.', ''), '0'), '.'),
             'unit' => round((float) $line->unit_price, 2),
             'amount' => round((float) $line->line_total, 2),

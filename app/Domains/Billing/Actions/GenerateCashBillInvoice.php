@@ -55,7 +55,7 @@ class GenerateCashBillInvoice
             foreach ($csn->lines as $line) {
                 $invoice->lines()->create([
                     'consignment_note_id' => $csn->id,
-                    'description' => $line->item_name.' x '.$line->quantity,
+                    'description' => \App\Support\ItemLabel::of($line).' x '.$line->quantity,
                     'amount' => $line->line_total,
                 ]);
             }

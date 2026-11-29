@@ -33,7 +33,7 @@
             <thead><tr><th>Item</th><th>Qty</th><th>UOM</th></tr></thead>
             <tbody>
             @foreach ($csn->lines as $line)
-                <tr><td>{{ $line->item_name }}</td><td>{{ rtrim(rtrim(number_format((float) $line->quantity, 3, '.', ''), '0'), '.') }}</td><td>{{ $line->uom }}</td></tr>
+                <tr><td>{{ \App\Support\ItemLabel::of($line) }}</td><td>{{ rtrim(rtrim(number_format((float) $line->quantity, 3, '.', ''), '0'), '.') }}</td><td>{{ \App\Support\QuantityLabel::unit($line->uom) ?? 'Unit' }}</td></tr>
             @endforeach
             </tbody>
         </table>

@@ -135,6 +135,8 @@ class QuotationMatrix
      */
     public function sync(Quotation $quotation, array $columns, array $rows): void
     {
+        // the size entered for a product (L, W, H) is kept when its lines are written again
+        $sizes = $quotation->lines()->whereNotNull('dimensions')->pluck('dimensions', 'item_name');
         $quotation->destinations()->delete();
         $quotation->lines()->delete();
 
@@ -199,6 +201,8 @@ class QuotationMatrix
                     'quantity' => $quantity,
                     // the piece's weight in kg (a product priced per kg is priced from it)
                     'weight' => is_numeric($row['weight'] ?? null) ? (float) $row['weight'] : null,
+                    // the L, W, H the customer or the admin entered (client, 29 Nov 2026): shown on the documents
+                    'dimensions' => array_key_exists('dimensions', $row) ? (filled($row['dimensions']) ? (string) $row['dimensions'] : null) : ($sizes[$itemName] ?? null),
                     'unit_price' => $unitPrice,
                     'line_total' => $lineTotal,
                 ]);
