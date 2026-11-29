@@ -22,7 +22,7 @@
             {{-- Bulk order processing (user, 28 Oct 2026): Pending item orders verified, CSNs created and put on a lorry in one go --}}
             <button type="button" class="ow-btn" wire:click="mountAction('bulkProcess')">Bulk order processing</button>
             {{-- OCR quotation processing (no menu item since 10 Oct 2026) --}}
-            <a href="{{ \App\Filament\Resources\OcrUploadResource::getUrl('index') }}" class="ow-btn">Upload Delivery Order</a>
+            <a href="{{ \App\Filament\Resources\OcrUploadResource::getUrl('index') }}" class="ow-btn">OCR quotation processing</a>
             {{-- the counter's cash bill payment page (user, 20 Oct 2026) --}}
             @if (\App\Filament\Pages\CashBillCalculator::canAccess())
                 <a href="{{ \App\Filament\Pages\CashBillCalculator::getUrl() }}" class="ow-btn">Cash Bill Payment (Counter Use)</a>

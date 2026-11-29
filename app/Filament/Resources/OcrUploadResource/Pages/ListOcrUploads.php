@@ -40,7 +40,7 @@ class ListOcrUploads extends ListRecords
 
     public function getHeading(): string
     {
-        return 'Upload Delivery Order';
+        return 'OCR Quotation Processing';
     }
 
     public function getSubheading(): ?string
