@@ -19,12 +19,18 @@ class ConsignmentNotePdfController
         $record = ConsignmentNote::query()->findOrFail($consignmentNote);
 
         $currentTenant = Filament::getTenant() ?? CurrentCompany::get();
-        if ($currentTenant && (int) $record->company_id !== (int) $currentTenant->getKey()) {
+        // a CSN transferred to this company (Company transfer) is in its list and on its view page: its PDF opens too
+        $movedHere = $currentTenant && $record->moved_to_company_id !== null
+            && (int) $record->moved_to_company_id === (int) $currentTenant->getKey();
+
+        if ($currentTenant && ! $movedHere && (int) $record->company_id !== (int) $currentTenant->getKey()) {
             abort(404);
         }
 
-        if (method_exists($user, 'canAccessTenant') && $record->company) {
-            abort_unless($user->canAccessTenant($record->company), 403);
+        $company = $movedHere ? $currentTenant : $record->company;
+
+        if (method_exists($user, 'canAccessTenant') && $company) {
+            abort_unless($user->canAccessTenant($company), 403);
         }
 
         $filename = ($record->number ?: 'consignment-note').'.pdf';
