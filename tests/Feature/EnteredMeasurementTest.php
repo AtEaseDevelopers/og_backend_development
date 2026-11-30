@@ -117,6 +117,10 @@ class EnteredMeasurementTest extends TestCase
             'service_type' => 'pickup',
             'payment_method' => 'bank_transfer',
             'pickup_address' => 'No. 1, Jalan Test',
+            // city, postcode and state in their own boxes (user, 1 Dec 2026)
+            'pickup_city' => 'Shah Alam', 'pickup_postcode' => '40000', 'pickup_state' => 'Selangor',
+            // the company at the pickup address (user, 1 Dec 2026): the order's consignor
+            'pickup_company' => 'ACME INDUSTRIES',
             'pickup_date' => today()->addDays(2)->toDateString(),
             'destinations' => [['consignee_name' => 'Contoh', 'address' => 'No. 8, Jalan Contoh', 'drop_off_type' => 'other']],
             'items' => [['kind' => 'measurement', 'sub_category' => 'Carton', 'item_name' => 'Carton', 'quantity' => 2, 'length' => 35, 'width' => 25.5, 'height' => 20, 'weight' => 8]],
@@ -125,10 +129,55 @@ class EnteredMeasurementTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $enquiry = PortalEnquiry::query()->latest('id')->firstOrFail();
-        $item = app(CreateOrderFromEnquiry::class)->pairsFromPayload($enquiry)[0]['items'][0];
+        // the pickup address is kept as one line (what the order and its CSN use), its boxes beside it
+        $this->assertSame('No. 1, Jalan Test, 40000, Shah Alam, Selangor', $enquiry->pickup_address);
+        $this->assertSame(['street' => 'No. 1, Jalan Test', 'city' => 'Shah Alam', 'postcode' => '40000', 'state' => 'Selangor'], $enquiry->payload['pickup_parts']);
+        $pair = app(CreateOrderFromEnquiry::class)->pairsFromPayload($enquiry)[0];
+        $this->assertSame('ACME INDUSTRIES', $pair['consignor_name']);
+        $item = $pair['items'][0];
 
         // what the customer typed, as the order's line will show it
         $this->assertSame('L 35 × W 25.5 × H 20 cm', $item['dimensions']);
         $this->assertSame('Carton · L 35 × W 25.5 × H 20 cm · 8 kg', ItemLabel::name($item['item_name'], $item['uom'], $item['dimensions'], $item['weight']));
+    }
+    /** The billing address in boxes on the portal's Company profile (user, 1 Dec 2026): one line is still what prints. */
+    public function test_the_company_profile_keeps_the_billing_address_in_boxes(): void
+    {
+        $user = User::query()->where('email', 'portal@demo.local')->firstOrFail();
+        $customer = Customer::query()->findOrFail($user->approvedCustomerIds()->first());
+        $this->actingAs($user, 'portal');
+        $this->get('/portal/select-company')->assertRedirect('/portal');
+
+        // street, postcode city, state; a part the street line names already is not written twice
+        $this->assertSame('12 Jalan Demo, 50450 Kuala Lumpur, Selangor', Customer::addressLine('12 Jalan Demo', '50450', 'Kuala Lumpur', 'Selangor'));
+        $this->assertSame('12 Jalan Demo, 50450 Kuala Lumpur', Customer::addressLine('12 Jalan Demo, 50450 Kuala Lumpur', '50450', 'Kuala Lumpur', null));
+        // a comma typed at the end of a box is not doubled
+        $this->assertSame('12 Jalan Demo, 50450 KL, Kuala Lumpur', Customer::addressLine('12 Jalan Demo,', '50450', 'KL', 'Kuala Lumpur'));
+
+        $this->get(route('portal.profile'))->assertOk()->assertSee('name="city"', false)->assertSee('name="postcode"', false)->assertSee('name="state"', false);
+
+        $this->post(route('portal.profile.company'), [
+            'company_name' => $customer->company_name, 'brn' => $customer->brn, 'tin' => $customer->tin,
+            'phone' => $customer->phone, 'email' => $customer->email,
+            'address' => 'No. 5, Jalan Baru', 'city' => 'Shah Alam', 'postcode' => '40000', 'state' => 'Selangor',
+        ])->assertSessionHasNoErrors();
+
+        $customer->refresh();
+        $this->assertSame('No. 5, Jalan Baru, 40000 Shah Alam, Selangor', $customer->address);
+        $this->assertSame(['street' => 'No. 5, Jalan Baru', 'city' => 'Shah Alam', 'postcode' => '40000', 'state' => 'Selangor'], $customer->billingAddressParts());
+
+        // only the postcode changed: the boxes stay
+        $this->post(route('portal.profile.company'), [
+            'company_name' => $customer->company_name, 'brn' => $customer->brn, 'tin' => $customer->tin,
+            'phone' => $customer->phone, 'email' => $customer->email,
+            'address' => 'No. 5, Jalan Baru', 'city' => 'Shah Alam', 'postcode' => '40100', 'state' => 'Selangor',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('No. 5, Jalan Baru, 40100 Shah Alam, Selangor', $customer->fresh()->address);
+        $this->assertSame('No. 5, Jalan Baru', $customer->fresh()->address_street);
+
+        // the address changed as one line in Master Data: the boxes no longer describe it, the portal shows the line
+        $customer->fresh()->update(['address' => '88 Jalan Lain, 43000 Kajang']);
+        $this->assertSame('88 Jalan Lain, 43000 Kajang', $customer->fresh()->billingAddressParts()['street']);
+        $this->assertSame('', $customer->fresh()->billingAddressParts()['city']);
     }
 }

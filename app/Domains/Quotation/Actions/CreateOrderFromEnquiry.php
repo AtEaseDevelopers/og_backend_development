@@ -280,14 +280,7 @@ class CreateOrderFromEnquiry
                 // photos uploaded for this consignor & consignee block
                 'attachments' => array_values(array_filter($destination['attachments'] ?? [], 'is_array')),
                 'items' => $own->map(function (array $item) use ($enquiry): array {
-                    // a portal item (user, 2 Nov 2026): the product picked on the portal (uom_id), else the band its type
-                    // (kind + sub-category) and sizes fit — L, W, H entered as min – max ranges use the min
-                    $kind = (string) ($item['kind'] ?? $item['category_kind'] ?? \App\Domains\MasterData\Models\Uom::MEASUREMENT);
-                    $band = is_numeric($item['uom_id'] ?? null)
-                        ? \App\Domains\MasterData\Models\Uom::query()->withoutGlobalScopes()->whereKey((int) $item['uom_id'])->first()
-                        : (filled($item['sub_category'] ?? null) && in_array($kind, [\App\Domains\MasterData\Models\Uom::MEASUREMENT, \App\Domains\MasterData\Models\Uom::ITEM], true)
-                            ? \App\Support\MeasurementBand::forGoods($enquiry->branch_id ? (int) $enquiry->branch_id : null, $kind, (string) $item['sub_category'], $item['base_item'] ?? null, $item)
-                            : null);
+                    $band = static::productOf($enquiry, $item);
 
                     return [
                         'item_name' => $band?->name ?? trim((string) ($item['item_name'] ?? '')),
@@ -308,6 +301,25 @@ class CreateOrderFromEnquiry
     }
 
     /**
+     * The product an order form item stands for (user, 2 Nov 2026): the one picked on the portal (uom_id), else the
+     * size band its type (kind + sub-category) and sizes fit - L, W, H entered as min - max ranges use the min. Null
+     * for goods described only. The order's line is named by this product, not by what the form called the item
+     * ("Bundle" on the form, "Extra Long Bundle · L+W+H ≤ 630 cm …" on the order).
+     *
+     * @param  array<string, mixed>  $item
+     */
+    public static function productOf(PortalEnquiry $enquiry, array $item): ?\App\Domains\MasterData\Models\Uom
+    {
+        $kind = (string) ($item['kind'] ?? $item['category_kind'] ?? \App\Domains\MasterData\Models\Uom::MEASUREMENT);
+
+        return is_numeric($item['uom_id'] ?? null)
+            ? \App\Domains\MasterData\Models\Uom::query()->withoutGlobalScopes()->whereKey((int) $item['uom_id'])->first()
+            : (filled($item['sub_category'] ?? null) && in_array($kind, [\App\Domains\MasterData\Models\Uom::MEASUREMENT, \App\Domains\MasterData\Models\Uom::ITEM], true)
+                ? \App\Support\MeasurementBand::forGoods($enquiry->branch_id ? (int) $enquiry->branch_id : null, $kind, (string) $item['sub_category'], $item['base_item'] ?? null, $item)
+                : null);
+    }
+
+    /**
      * The pick-up stops of a portal order with several pickup addresses and one drop-off: every address after the first.
      *
      * @param  array<string, mixed>  $payload
@@ -323,7 +335,8 @@ class CreateOrderFromEnquiry
 
         return $pickups->slice(1)->map(fn (array $pickup) => [
             'type' => \App\Support\OrderStops::PICKUP,
-            'name' => $name,
+            // the company at that pickup address when the customer named one (portal, 1 Dec 2026), else the consignor
+            'name' => filled($pickup['company'] ?? null) ? trim((string) $pickup['company']) : $name,
             'location' => trim((string) $pickup['address']),
         ])->values()->all();
     }

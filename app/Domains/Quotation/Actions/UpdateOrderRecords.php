@@ -405,10 +405,22 @@ class UpdateOrderRecords
         );
 
         return collect(static::payloadItemsFor($enquiry, $index))
-            ->filter(function (array $item) use ($names, $untouched): bool {
+            ->filter(function (array $item) use ($names, $untouched, $enquiry): bool {
                 $name = trim((string) ($item['item_name'] ?? ''));
 
-                return $name !== '' && ! in_array($name, $names, true) && ($untouched || ! empty($item['unpriced']));
+                if ($name === '' || in_array($name, $names, true)) {
+                    return false;
+                }
+
+                // the item is on the order under its product's name (user, 1 Dec 2026: a portal order's "Bundle" stood on
+                // the order as its size band "Extra Long Bundle · …" and was listed a second time as "Bundle")
+                $product = CreateOrderFromEnquiry::productOf($enquiry, $item)?->name;
+
+                if ($product !== null && in_array(trim((string) $product), $names, true)) {
+                    return false;
+                }
+
+                return $untouched || ! empty($item['unpriced']);
             })
             ->values()
             ->all();

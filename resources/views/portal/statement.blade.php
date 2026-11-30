@@ -41,8 +41,8 @@
                     <td>{{ $inv['number'] }}</td>
                     <td>{{ $inv['date'] ? \Illuminate\Support\Carbon::parse($inv['date'])->format('d/m/Y') : '—' }}</td>
                     <td>{{ $inv['due_date'] ? \Illuminate\Support\Carbon::parse($inv['due_date'])->format('d/m/Y') : '—' }}</td>
-                    <td>{{ $inv['days_overdue'] ?: '—' }}</td>
-                    <td style="text-align:right">RM {{ number_format($inv['balance'], 2) }}</td>
+                    <td>{!! $inv['days_overdue'] ? \App\Support\PortalBadge::tag($inv['days_overdue'].' days overdue', 'red') : \App\Support\PortalBadge::tag('Not due yet', 'green') !!}</td>
+                    <td style="text-align:right;font-weight:700">RM {{ number_format($inv['balance'], 2) }}</td>
                     <td style="text-align:right"><a href="{{ route('portal.documents.invoice', $inv['id']) }}">PDF</a></td>
                 </tr>
             @endforeach
@@ -62,11 +62,11 @@
             @forelse ($statement['rows'] as $row)
                 <tr>
                     <td>{{ \Illuminate\Support\Carbon::parse($row['date'])->format('d/m/Y') }}</td>
-                    <td>{{ $row['type'] }}</td>
+                    <td>{!! \App\Support\PortalBadge::tag($row['type'], $row['type'] === 'Payment' ? 'green' : 'blue') !!}</td>
                     <td>{{ $row['reference'] }}</td>
                     <td>{{ $row['due_date'] ? \Illuminate\Support\Carbon::parse($row['due_date'])->format('d/m/Y') : '' }}</td>
                     <td style="text-align:right">{{ $row['debit'] ? number_format($row['debit'], 2) : '' }}</td>
-                    <td style="text-align:right">{{ $row['credit'] ? number_format($row['credit'], 2) : '' }}</td>
+                    <td style="text-align:right;color:#15803d">{{ $row['credit'] ? number_format($row['credit'], 2) : '' }}</td>
                     <td style="text-align:right">{{ number_format($row['balance'], 2) }}</td>
                 </tr>
             @empty

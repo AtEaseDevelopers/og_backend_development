@@ -19,6 +19,14 @@
            name on top, the menu on its own line under it, on every page */
         header { display: flex; flex-direction: column; align-items: flex-start; gap: .6rem; margin-bottom: 1.5rem; }
         .brand { display: flex; align-items: center; gap: .75rem; }
+        /* the name and, at its right, + New order (user, 1 Dec 2026) */
+        .brand-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; }
+        /* Switch account and Logout at the end of the menu line */
+        nav .nav-end { display: flex; align-items: center; gap: .35rem 1rem; margin-left: auto; }
+        /* a remove button: a red button with a rubbish bin (user, 1 Dec 2026) */
+        .btn.bin, button.bin { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; background: #dc2626; color: #fff; border: 1px solid #dc2626; padding: .3rem .55rem; font-size: .8rem; line-height: 1; }
+        .btn.bin:hover, button.bin:hover { background: #b91c1c; border-color: #b91c1c; }
+        .btn.bin svg, button.bin svg { width: 1rem; height: 1rem; flex: none; }
         .brand img { height: 2.75rem; width: auto; object-fit: contain; }
         .brand-text { font-size: 1.15rem; font-weight: 700; letter-spacing: .02em; line-height: 1.1; }
         .brand-text span { color: var(--accent); }
@@ -90,13 +98,20 @@
 @endphp
 <div class="wrap" style="padding-bottom:5rem">
     <header>
-        <div class="brand">
-            <img src="{{ asset('images/logo-og-circle.png') }}" alt="O&G Transport">
-            <div class="brand-text">O<span>&</span>G Transport Portal
-                @if ($portalCustomer)
-                    <div class="brand-account">{{ $portalCustomer->company_name }} · {{ $portalCustomer->brn }} · {{ $portalBranch?->code }}</div>
-                @endif
+        <div class="brand-row">
+            <div class="brand">
+                <img src="{{ asset('images/logo-og-circle.png') }}" alt="O&G Transport">
+                <div class="brand-text">O<span>&</span>G Transport Portal
+                    @if ($portalCustomer)
+                        <div class="brand-account">{{ $portalCustomer->company_name }} · {{ $portalCustomer->brn }} · {{ $portalBranch?->code }}</div>
+                    @endif
+                </div>
             </div>
+            @auth
+                @if ($portalCustomer)
+                    <a class="btn" href="{{ route('portal.enquiry.create') }}">+ New order</a>
+                @endif
+            @endauth
         </div>
         <nav>
             @auth
@@ -109,15 +124,16 @@
                         <a class="{{ $is('portal.statement*') }}" href="{{ route('portal.statement') }}">Statement</a>
                         <a class="{{ $is('portal.profile*') }}" href="{{ route('portal.profile') }}">Profile</a>
                     @endif
-                    <a class="btn small" href="{{ route('portal.enquiry.create') }}">+ New order</a>
                 @endif
-                @if (config('og.portal_full_menu'))
-                    <a href="{{ route('portal.select-company', ['switch' => 1]) }}">Switch account</a>
-                @endif
-                <form action="{{ route('portal.logout') }}" method="POST" style="display:inline">
-                    @csrf
-                    <button type="submit" class="secondary small">Logout</button>
-                </form>
+                <span class="nav-end">
+                    @if (config('og.portal_full_menu'))
+                        <a href="{{ route('portal.select-company', ['switch' => 1]) }}">Switch account</a>
+                    @endif
+                    <form action="{{ route('portal.logout') }}" method="POST" style="display:inline">
+                        @csrf
+                        <button type="submit" class="secondary small">Logout</button>
+                    </form>
+                </span>
             @else
                 <a href="{{ route('portal.login') }}">Login</a>
                 <a href="{{ route('portal.register') }}">Register</a>

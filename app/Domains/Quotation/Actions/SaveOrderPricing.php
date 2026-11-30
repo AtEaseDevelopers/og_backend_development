@@ -46,6 +46,8 @@ class SaveOrderPricing
                 'catalog_key' => $row['catalog_key'] ?? null,
                 'quantity' => max(1, (int) round((float) ($row['quantity'] ?? 1))),
                 'weight' => is_numeric($row['weight'] ?? null) ? (float) $row['weight'] : null,
+                // the size entered for the row, when the page sends it (the line keeps its own otherwise)
+                ...(array_key_exists('dimensions', $row) && filled($row['dimensions']) ? ['dimensions' => (string) $row['dimensions']] : []),
                 'prices' => collect($columns)->mapWithKeys(fn (string $column) => [
                     $column => filled($row['prices'][$column] ?? null) ? round((float) $row['prices'][$column], 2) : null,
                 ])->all(),

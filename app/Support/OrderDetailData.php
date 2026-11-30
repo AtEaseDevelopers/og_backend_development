@@ -676,6 +676,9 @@ class OrderDetailData
                     'uom' => $line->uom,
                     'quantity' => (float) $line->quantity,
                     'weight' => $line->weight !== null ? (float) $line->weight : null,
+                    // the L, W, H the customer or the admin entered (user, 1 Dec 2026): the row is shown by them, and
+                    // they stay with the row when its product (size band) is changed
+                    'dimensions' => $line->dimensions,
                     'prices' => array_fill_keys($columns, null),
                     'list' => [],
                 ];
@@ -706,6 +709,7 @@ class OrderDetailData
                     'uom' => $item['uom'],
                     'quantity' => (float) $item['quantity'],
                     'weight' => is_numeric($item['weight'] ?? null) ? (float) $item['weight'] : null,
+                    'dimensions' => \App\Support\ItemLabel::size($payloadItem),
                     'prices' => array_fill_keys($columns, null),
                     'list' => [],
                 ];

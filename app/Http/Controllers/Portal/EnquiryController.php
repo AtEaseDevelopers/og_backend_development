@@ -72,6 +72,10 @@ class EnquiryController extends Controller
             'customerDefaults' => [
                 'name' => (string) ($customer?->company_name ?? ''),
                 'address' => (string) ($customer?->address ?? ''),
+                // its boxes, when the Company profile has them (street, city, postcode, state); else the whole line
+                // in the street box and the customer's postcode
+                'address_parts' => $customer?->billingAddressParts() ?? ['street' => '', 'city' => '', 'postcode' => '', 'state' => ''],
+                'postcode' => (string) ($customer?->postcode ?? ''),
                 'pic_name' => (string) ($defaultPic?->name ?? $customer?->attention ?? ''),
                 'pic_phone' => (string) ($defaultPic?->phone ?? $customer?->phone ?? $customer?->mobile ?? ''),
             ],
@@ -125,6 +129,16 @@ class EnquiryController extends Controller
             'orders.*.customer_do_number' => ['nullable', 'string', 'max:100'],
             // Pickup: the address O&G collects from; Store: the O&G store the customer sends the goods to
             'orders.*.pickup_address' => ['nullable', 'string'],
+            // its city, postcode and state in their own boxes, as the drop-off address (user, 1 Dec 2026)
+            // the company the goods are collected from (user, 1 Dec 2026): the order's consignor; blank = the customer
+            'orders.*.pickup_company' => ['nullable', 'string', 'max:255'],
+            'orders.*.extra_pickups.*.company' => ['nullable', 'string', 'max:255'],
+            'orders.*.pickup_city' => ['nullable', 'string', 'max:100'],
+            'orders.*.pickup_postcode' => ['nullable', 'string', 'max:20'],
+            'orders.*.pickup_state' => ['nullable', 'string', 'max:100'],
+            'orders.*.extra_pickups.*.city' => ['nullable', 'string', 'max:100'],
+            'orders.*.extra_pickups.*.postcode' => ['nullable', 'string', 'max:20'],
+            'orders.*.extra_pickups.*.state' => ['nullable', 'string', 'max:100'],
             'orders.*.store_id' => ['nullable', 'integer'],
             'orders.*.pickup_maps_url' => ['nullable', 'url', 'max:500'],
             // the customer picks today or a later day (user, 19 Nov 2026)
@@ -244,6 +258,18 @@ class EnquiryController extends Controller
         // admin order's Multiple address / Multiple consignees); not both — checkOrders() refused that already
         $isStore = ($block['service_type'] ?? '') === \App\Enums\ServiceType::Store->value;
         $extraPickups = $isStore ? [] : array_values(array_filter($block['extra_pickups'] ?? [], fn ($pickup) => is_array($pickup) && filled($pickup['address'] ?? null)));
+
+        // a pickup address is kept as one line - street, postcode, city, state (as a saved pickup location reads) -
+        // which is what the order, its CSN and the From area are made from; the boxes typed stay in the order form
+        // (street / city / postcode / state) beside it
+        $oneLine = fn (?string $street, array $parts) => collect([$street, $parts['postcode'] ?? null, $parts['city'] ?? null, $parts['state'] ?? null])
+            ->map(fn ($part) => trim((string) $part, " \t\n\r,"))->filter()->implode(', ');
+
+        if (! $isStore) {
+            $block['pickup_street'] = trim((string) ($block['pickup_address'] ?? ''));
+            $block['pickup_address'] = $oneLine($block['pickup_address'] ?? null, ['postcode' => $block['pickup_postcode'] ?? null, 'city' => $block['pickup_city'] ?? null, 'state' => $block['pickup_state'] ?? null]);
+            $extraPickups = array_map(fn (array $pickup) => ['street' => trim((string) $pickup['address']), 'address' => $oneLine($pickup['address'], $pickup)] + $pickup, $extraPickups);
+        }
         $destCount = count($block['destinations'] ?? []);
         $routeMode = $extraPickups !== [] ? 'multi_pickup' : ($destCount > 1 ? 'multi_dropoff' : 'single');
         $block['extra_pickups'] = $extraPickups;
@@ -258,7 +284,10 @@ class EnquiryController extends Controller
             $block['pickup_maps_url'] = null;
         }
 
-        $block['destinations'] = array_map(function (array $destination) use ($serviceStore): array {
+        // the company at the pickup address (user, 1 Dec 2026) is the order's consignor; blank = the customer, as before
+        $pickupCompany = $isStore ? '' : trim((string) ($block['pickup_company'] ?? ''));
+
+        $block['destinations'] = array_map(function (array $destination) use ($serviceStore, $pickupCompany): array {
             // Own collection: the consignee collects the goods at an O&G store
             $collectStore = ($destination['mode'] ?? '') === 'collect' ? Store::query()->find($destination['collect_store_id'] ?? null) : null;
 
@@ -274,6 +303,10 @@ class EnquiryController extends Controller
             }
 
             unset($destination['collect_store_id']);
+
+            if ($pickupCompany !== '') {
+                $destination['consignor_name'] = $pickupCompany;
+            }
 
             if ($serviceStore) {
                 $destination['service_type'] = \App\Enums\ServiceType::Store->value;
@@ -300,6 +333,12 @@ class EnquiryController extends Controller
             // goods described only (no product chosen): the description is the item, staff choose the product and price
             $item['kind'] = ($item['kind'] ?? '') === 'other' ? null : ($item['kind'] ?? null);
             $item['description'] = filled($item['description'] ?? null) ? trim((string) $item['description']) : null;
+
+            // a product picked from the list is known by its own name (the dropdown shows a chartered lorry with its
+            // weight in brackets: that is a label, not the product's name)
+            if (is_numeric($item['uom_id'] ?? null) && ($picked = Uom::withoutGlobalScopes()->whereKey((int) $item['uom_id'])->value('name'))) {
+                $item['item_name'] = $picked;
+            }
 
             if (blank($item['item_name'] ?? null)) {
                 $item['item_name'] = Str::limit((string) $item['description'], 190, '');
@@ -344,6 +383,12 @@ class EnquiryController extends Controller
             'status' => 'pending',
             'payload' => [
                 'pickup_date' => $block['pickup_date'] ?? null,
+                'pickup_company' => $isStore ? null : (trim((string) ($block['pickup_company'] ?? '')) ?: null),
+                // the pickup address as typed, box by box (the one-line address is pickup_address)
+                'pickup_parts' => $isStore ? null : (array_filter([
+                    'street' => $block['pickup_street'] ?? null, 'city' => $block['pickup_city'] ?? null,
+                    'postcode' => $block['pickup_postcode'] ?? null, 'state' => $block['pickup_state'] ?? null,
+                ], 'filled') ?: null),
                 'service_store' => $serviceStore ? ['id' => $serviceStore['store_id'], 'name' => Store::query()->find($serviceStore['store_id'])?->label()] : null,
                 'declaration' => [
                     'text' => PortalEnquiry::DECLARATION,

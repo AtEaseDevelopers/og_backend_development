@@ -31,10 +31,10 @@
                 <td>{{ $csn->created_at->format('d/m/Y') }}</td>
                 <td>@if ($csn->quotation)<a href="{{ route('portal.quotations.show', $csn->quotation_id) }}">{{ $csn->quotation->number }}</a>@else — @endif</td>
                 <td>{{ $csn->consignee_name ?: '—' }}<br><span class="muted">{{ $csn->delivery_city }}</span></td>
-                <td>{{ $csn->status?->getLabel() }}</td>
+                <td>{!! \App\Support\PortalBadge::csn($csn->status) !!}</td>
                 <td>
                     @forelse ($csn->deliveryOrders as $do)
-                        <div style="white-space:nowrap">{{ $do->number }} · <span class="muted">{{ $do->status?->getLabel() }}</span></div>
+                        <div style="white-space:nowrap;margin:.1rem 0">{{ $do->number }} {!! \App\Support\PortalBadge::delivery($do->status) !!}</div>
                     @empty
                         <span class="muted">Not assigned yet</span>
                     @endforelse

@@ -6,7 +6,7 @@
 <div class="page-head">
     <div>
         <h1 style="margin-bottom:.25rem">{{ $csn->number }}</h1>
-        <p class="muted" style="margin:0">{{ $csn->status?->getLabel() }}
+        <p class="muted" style="margin:0">{!! \App\Support\PortalBadge::csn($csn->status) !!}
             @if ($csn->quotation) · Order <a href="{{ route('portal.quotations.show', $csn->quotation_id) }}">{{ $csn->quotation->number }}</a>@endif
             @if ($csn->customer_do_number) · Your DO {{ $csn->customer_do_number }}@endif
         </p>
@@ -22,7 +22,7 @@
         <div><span class="muted">From</span><br>{{ $csn->consignor_name ?: ($csn->sourceBranch?->name ?? '—') }}<br><span class="muted">{{ $csn->consignor_address }}</span></div>
         <div><span class="muted">Consignee</span><br>{{ $csn->consignee_name ?: '—' }}@if ($csn->consignee_phone)<br><span class="muted">{{ $csn->consignee_phone }}</span>@endif</div>
         <div><span class="muted">Deliver to</span><br>{{ collect([$csn->delivery_address, $csn->delivery_postcode, $csn->delivery_city, $csn->delivery_state])->filter()->implode(', ') ?: '—' }}</div>
-        <div><span class="muted">Payment term</span><br>{{ $csn->order_type?->getLabel() ?? '—' }}</div>
+        <div><span class="muted">Payment term</span><br>{!! \App\Support\PortalBadge::orderType($csn->order_type) !!}</div>
         @if ($csn->invoice)
             <div><span class="muted">Invoice</span><br><a href="{{ route('portal.documents.invoice', $csn->invoice) }}">{{ $csn->invoice->number }}</a></div>
         @endif

@@ -5,7 +5,6 @@
 @section('content')
 <div class="page-head">
     <h1>Orders &amp; quotations</h1>
-    <a class="btn" href="{{ route('portal.enquiry.create') }}">+ New order</a>
 </div>
 
 <form class="card filters" method="GET">
@@ -29,19 +28,20 @@
         <thead><tr><th>Number</th><th>Date</th><th>Your DO</th><th>Type</th><th>Stage</th><th>Payment</th><th>CSN</th><th style="text-align:right">Total</th><th></th></tr></thead>
         <tbody>
         @forelse ($quotations as $quotation)
-            <tr>
-                <td>{{ $quotation->number }} <span class="muted">v{{ $quotation->version }}</span></td>
+            {{-- tags and colours as on the dashboard (user, 1 Dec 2026) --}}
+            <tr @if (\App\Support\PortalBadge::isOld($quotation->status)) style="opacity:.55" @endif>
+                <td><strong>{{ $quotation->number }}</strong> <span class="muted">v{{ $quotation->version }}</span></td>
                 <td>{{ $quotation->created_at->format('d/m/Y') }}</td>
                 <td>{{ $quotation->customer_do_number ?: '—' }}</td>
-                <td>{{ $quotation->orderType()?->getLabel() ?? '—' }}</td>
-                <td>{{ $quotation->status->label() }}</td>
+                <td>{!! \App\Support\PortalBadge::orderType($quotation->orderType()) !!}</td>
+                <td>{!! \App\Support\PortalBadge::stage($quotation->status) !!}</td>
                 <td>{!! \App\Support\PortalBadge::html(\App\Support\PortalPaymentStatus::for($quotation)) !!}</td>
                 <td>
                     @foreach ($quotation->consignmentNotes as $csn)
                         <a href="{{ route('portal.csns.show', $csn) }}">{{ $csn->number }}</a><br>
                     @endforeach
                 </td>
-                <td style="text-align:right">RM {{ number_format($quotation->total_amount, 2) }}</td>
+                <td style="text-align:right;white-space:nowrap"><strong>RM {{ number_format($quotation->total_amount, 2) }}</strong></td>
                 <td><a href="{{ route('portal.quotations.show', $quotation) }}">View</a></td>
             </tr>
         @empty

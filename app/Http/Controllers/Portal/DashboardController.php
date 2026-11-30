@@ -46,6 +46,9 @@ class DashboardController extends Controller
         return view('portal.dashboard', [
             'customer' => $customer,
             'quotations' => $quotations,
+            // orders just submitted, not priced yet: no order record of their own, listed in Recent orders too
+            // (user, 1 Dec 2026: a new order showed only in the list at the bottom of the page)
+            'submitted' => PortalEnquiry::query()->where('customer_id', $customer->id)->whereDoesntHave('quotations')->latest()->limit(10)->get(),
             'csns' => $csns,
             'enquiries' => PortalEnquiry::query()->where('customer_id', $customer->id)->latest()->limit(10)->get(),
             'counts' => [

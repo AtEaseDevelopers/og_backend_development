@@ -43,10 +43,19 @@ class ProfileController extends Controller
             'brn' => ['required', 'string', 'max:100'],
             'tin' => ['nullable', 'string', 'max:100'],
             'sst_registration_no' => ['nullable', 'string', 'max:100'],
+            // the billing address in boxes (user, 1 Dec 2026): street, city, postcode, state
             'address' => ['nullable', 'string', 'max:1000'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'postcode' => ['nullable', 'string', 'max:20'],
+            'state' => ['nullable', 'string', 'max:100'],
             'phone' => ['nullable', 'string', 'max:50'],
             'email' => ['nullable', 'email', 'max:255'],
         ]);
+
+        // the street box is kept as typed; customers.address is the whole address in one line, as every document prints
+        $street = trim((string) ($data['address'] ?? ''));
+        $data['address_street'] = $street !== '' ? $street : null;
+        $data['address'] = \App\Domains\MasterData\Models\Customer::addressLine($street, $data['postcode'] ?? null, $data['city'] ?? null, $data['state'] ?? null) ?: null;
 
         return $this->saveCustomerFields($request, 'company', $data);
     }

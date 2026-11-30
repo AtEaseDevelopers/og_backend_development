@@ -65,7 +65,7 @@
                     <td>{{ $invoice->number }}</td>
                     <td>{{ $invoice->invoice_date?->format('d/m/Y') }}</td>
                     <td style="font-family:monospace;font-size:.85rem;word-break:break-all">{{ $einvoice->uuid ?: '—' }}</td>
-                    <td>{{ ucfirst((string) $einvoice->status) }}</td>
+                    <td>{!! \App\Support\PortalBadge::einvoice($einvoice->status) !!}</td>
                     <td style="text-align:right;white-space:nowrap">
                         @if ($einvoice->uuid)<a href="{{ route('portal.documents.einvoice', $invoice) }}">Download e-invoice</a>@endif
                         @if ($einvoice->buyer_token)<br><a href="{{ route('einvoice.buyer.show', $einvoice->buyer_token) }}" target="_blank" rel="noopener">Update buyer info</a>@endif
@@ -85,9 +85,10 @@
                     <td>{{ $invoice->invoice_date?->format('d/m/Y') }}</td>
                     <td>{{ $invoice->due_date?->format('d/m/Y') ?? '—' }}</td>
                     <td>@if ($invoice->quotation)<a href="{{ route('portal.quotations.show', $invoice->quotation_id) }}">{{ $invoice->quotation->number }}</a>@else — @endif</td>
-                    <td>{{ ucfirst(str_replace('_', ' ', (string) $invoice->status)) }}</td>
+                    <td>{!! \App\Support\PortalBadge::invoice($invoice->status) !!}</td>
                     <td style="text-align:right">RM {{ number_format((float) $invoice->total_amount, 2) }}</td>
-                    <td style="text-align:right">RM {{ number_format($balance, 2) }}</td>
+                    {{-- what is still owed stands out; nothing owed is green --}}
+                    <td style="text-align:right;font-weight:700;color:{{ $balance > 0 ? '#b91c1c' : '#15803d' }}">RM {{ number_format($balance, 2) }}</td>
                     <td style="text-align:right;white-space:nowrap">
                         <a href="{{ route('portal.documents.invoice', $invoice) }}">Download PDF</a>
                         @if ($invoice->einvoiceSubmission?->uuid)<br><a href="{{ route('portal.documents.einvoice', $invoice) }}">E-invoice</a>@endif

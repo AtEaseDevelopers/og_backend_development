@@ -20,7 +20,7 @@ class Customer extends Model
         'company_id', 'branch_id', 'code', 'control_account', 'debtor_type', 'is_group_company',
         'company_name', 'brn', 'tin', 'sst_registration_no', 'msic_code', 'business_type',
         'email', 'phone', 'fax', 'website', 'attention', 'business_nature', 'salesperson_id',
-        'address', 'area', 'currency', 'statement_type', 'aging_on',
+        'address', 'address_street', 'city', 'state', 'area', 'currency', 'statement_type', 'aging_on',
         'einvoice_buyer_name', 'einvoice_tin', 'einvoice_id_type',
         'einvoice_id_value', 'einvoice_address',
         'is_credit', 'credit_limit', 'credit_term_days', 'credit_control', 'credit_overdue_limit',
@@ -47,6 +47,15 @@ class Customer extends Model
         // Debtor type (Cash / Credit / COD, the client's Customer Master Data V2): kept as the customer's order type;
         // Credit is a credit customer, Cash and COD are not — the two always agree when the type is set
         static::saving(function (Customer $customer): void {
+            // the billing address was changed as one line (Master Data, an import): the boxes of the portal's Company
+            // profile no longer describe it, so they are emptied and the portal shows the line again
+            if ($customer->exists && $customer->isDirty('address') && filled($customer->address_street)
+                && trim((string) $customer->address) !== static::addressLine($customer->address_street, $customer->postcode, $customer->city, $customer->state)) {
+                $customer->address_street = null;
+                $customer->city = null;
+                $customer->state = null;
+            }
+
             if ($customer->isDirty('default_order_type') && in_array($customer->default_order_type, ['cash', 'term', 'cod'], true)) {
                 $customer->is_credit = $customer->default_order_type === 'term';
             }
@@ -122,6 +131,32 @@ class Customer extends Model
      * Customer type (Cash, COD or Credit): the default order type when set,
      * otherwise Credit for credit-term customers and Cash for everyone else.
      */
+    /**
+     * The billing address as one line from its boxes (user, 1 Dec 2026): "street, postcode city, state". A part the
+     * street line names already is not written twice (an address typed whole in the street box stays as it is).
+     */
+    public static function addressLine(?string $street, ?string $postcode, ?string $city, ?string $state): string
+    {
+        // a box typed with a comma at its end ("12 Jalan Demo,") is not followed by a second one
+        $clean = fn (?string $part) => trim((string) $part, " \t\n\r,");
+        $line = $clean($street);
+        $has = fn (?string $part) => $clean($part) !== '' && $line !== '' && mb_stripos($line, $clean($part)) !== false;
+        $town = trim(implode(' ', array_filter([
+            ! $has($postcode) ? $clean($postcode) : null,
+            ! $has($city) ? $clean($city) : null,
+        ])));
+
+        return implode(', ', array_filter([$line, $town, ! $has($state) ? $clean($state) : null], fn ($part) => $part !== '' && $part !== null));
+    }
+
+    /** The boxes of the billing address: as saved, else the whole line in the street box with the customer's postcode. */
+    public function billingAddressParts(): array
+    {
+        return filled($this->address_street)
+            ? ['street' => (string) $this->address_street, 'city' => (string) $this->city, 'postcode' => (string) $this->postcode, 'state' => (string) $this->state]
+            : ['street' => (string) $this->address, 'city' => (string) $this->city, 'postcode' => (string) $this->postcode, 'state' => (string) $this->state];
+    }
+
     public function customerType(): OrderType
     {
         return OrderType::tryFrom((string) $this->default_order_type)

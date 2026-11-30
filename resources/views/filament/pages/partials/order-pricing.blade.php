@@ -66,7 +66,10 @@
     @php
         $columns = $this->pricing['columns'] ?? [];
         $totals = $this->pricingTotals();
-        $lookupOptions = $this->catalogOptions('uom');
+        // every product an order can carry: the measurement / item products and the chartered lorries (user, 1 Dec 2026:
+        // a portal order's "10 FT Lorry" stood on the order but the dropdown showed "Select product" - the lorries were
+        // not among its options)
+        $lookupOptions = $this->catalogOptions('uom') + $this->catalogOptions('lorry');
         $hasOverride = false;
         foreach ($this->pricing['rows'] ?? [] as $row) {
             foreach ($row['prices'] ?? [] as $c => $price) {
@@ -114,8 +117,23 @@
                             <tr wire:key="ow-price-row-{{ $i }}">
                                 <td style="min-width:18rem">
                                     @if (($row['line_type'] ?? 'uom') === 'uom')
+                                        {{-- the row is named by what was entered - "Bundle · L 10 × W 10 × H 10 cm · 50 kg" (user,
+                                             1 Dec 2026: not by the size band's range); the band under it is the product that
+                                             prices it, and can be changed --}}
+                                        @php
+                                            $entered = filled($row['item_name'] ?? null) ? \App\Support\ItemLabel::name($row['item_name'], $row['uom'] ?? null, $row['dimensions'] ?? null, $row['weight'] ?? null) : '';
+                                            $byBand = $entered !== '' && $entered !== trim((string) $row['item_name']);
+                                        @endphp
+                                        @if ($byBand)
+                                            <div style="font-weight:600;margin-bottom:.2rem">{{ $entered }}</div>
+                                            <div class="ow-price-hint" style="margin:0 0 .15rem">Priced as</div>
+                                        @endif
                                         <select wire:model.live="pricing.rows.{{ $i }}.catalog_key" class="ow-select">
                                             <option value="">— Select product —</option>
+                                            {{-- the row's own product is always listed (one no longer offered: inactive, or of another branch) --}}
+                                            @if (filled($row['catalog_key'] ?? null) && ! isset($lookupOptions[$row['catalog_key']]) && filled($row['item_name'] ?? null))
+                                                <option value="{{ $row['catalog_key'] }}">{{ $row['item_name'] }}</option>
+                                            @endif
                                             @foreach ($lookupOptions as $key => $label)
                                                 <option value="{{ $key }}">{{ $label }}</option>
                                             @endforeach
@@ -181,12 +199,7 @@
                 </div>
             @endif
 
-            @if ($unpricedRows->isNotEmpty())
-                <div class="ow-callout ow-callout-warning" style="margin-top:.75rem">
-                    <strong>No price yet:</strong> {{ $unpricedRows->implode(', ') }}<br>
-                    Kept on the order and left out of the total. Enter a price before sending the quotation.
-                </div>
-            @endif
+            {{-- no "No price yet: …" box under the table (user, 1 Dec 2026): each row without a price says so itself --}}
 
             @if (($totals['sst'] ?? 0) > 0)
                 <div class="ow-total-row" style="font-weight:400"><span>SST {{ rtrim(rtrim(number_format(\App\Support\QuotationMatrix::sstRate(), 2, '.', ''), '0'), '.') }}%</span><span>RM {{ number_format($totals['sst'], 2) }}</span></div>

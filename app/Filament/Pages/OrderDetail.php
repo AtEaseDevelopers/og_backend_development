@@ -773,6 +773,8 @@ class OrderDetail extends Page
             'catalog_key' => $row['catalog_key'],
             'quantity' => $row['quantity'],
             'weight' => $row['weight'] ?? null,
+            // the size entered goes with the row, also when its product (size band) was changed on the page
+            'dimensions' => $row['dimensions'] ?? null,
             'prices' => collect($columns)->mapWithKeys(fn (string $c, int $i) => [$c => $row['prices'][$i] ?? null])->all(),
         ], $this->pricing['rows'] ?? []);
 

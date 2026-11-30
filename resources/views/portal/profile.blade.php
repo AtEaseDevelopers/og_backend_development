@@ -35,8 +35,15 @@
             <div><label>Contact number</label><input name="phone" value="{{ old('phone', $customer->phone) }}"></div>
             <div><label>Company email</label><input type="email" name="email" value="{{ old('email', $customer->email) }}"></div>
         </div>
+        {{-- the billing address in boxes (user, 1 Dec 2026), as the pickup and drop-off addresses of an order --}}
+        @php $billing = $customer->billingAddressParts(); @endphp
         <label>Billing address</label>
-        <textarea name="address" rows="2">{{ old('address', $customer->address) }}</textarea>
+        <textarea name="address" rows="2" placeholder="Unit, building, street">{{ old('address', $billing['street']) }}</textarea>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 1rem">
+            <div><label>City</label><input name="city" maxlength="100" value="{{ old('city', $billing['city']) }}"></div>
+            <div><label>Postcode</label><input name="postcode" maxlength="20" value="{{ old('postcode', $billing['postcode']) }}"></div>
+            <div><label>State</label><input name="state" maxlength="100" value="{{ old('state', $billing['state']) }}"></div>
+        </div>
         <div class="actions"><button type="submit">Save company details</button></div>
     </form>
 </div>

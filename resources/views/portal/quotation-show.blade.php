@@ -28,8 +28,9 @@
     <div>
         <h1 style="margin-bottom:.25rem">{{ $quotation->number }} <span class="muted" style="font-size:1rem">· version {{ $quotation->version }}</span></h1>
         <p class="muted" style="margin:0">
-            {{ $status->label() }} · RM {{ number_format($quotation->total_amount, 2) }} · {!! \App\Support\PortalBadge::html($paymentStatus) !!}
-            @if ($quotation->orderType()) · {{ $quotation->orderType()->getLabel() }} @endif
+            {{-- the stage, payment and payment term as tags (user, 1 Dec 2026), the total in bold --}}
+            {!! \App\Support\PortalBadge::stage($status) !!} <strong style="color:#1c1917">RM {{ number_format($quotation->total_amount, 2) }}</strong> · {!! \App\Support\PortalBadge::html($paymentStatus) !!}
+            @if ($quotation->orderType()) {!! \App\Support\PortalBadge::orderType($quotation->orderType()) !!} @endif
             @if ($quotation->customer_do_number) · DO {{ $quotation->customer_do_number }} @endif
             @if ($quotation->salesperson) · Salesperson: {{ $quotation->salesperson->name }} @endif
         </p>
@@ -257,7 +258,7 @@
                     <td>RM {{ number_format($submission->amount, 2) }}</td>
                     <td>{{ $submission->method()?->getLabel() }}</td>
                     <td>{{ $submission->reference ?: '—' }}</td>
-                    <td>{{ $submission->status->getLabel() }}</td>
+                    <td>{!! \App\Support\PortalBadge::tag($submission->status->getLabel(), match ($submission->status->value) { 'approved' => 'green', 'verified' => 'blue', 'submitted' => 'amber', 'rejected', 'cancelled' => 'red', default => 'stone' }) !!}</td>
                     <td class="muted">{{ $submission->status->value === 'rejected' ? 'Rejected: '.$submission->rejection_reason : ($submission->remarks ?? '') }}</td>
                 </tr>
             @endforeach
@@ -274,7 +275,7 @@
                 @if ($invoice->status !== 'draft') · <a href="{{ route('portal.documents.invoice', $invoice) }}">Download</a>@endif</p>
         @endforeach
         @foreach ($quotation->consignmentNotes as $csn)
-            <p style="margin:.25rem 0">CSN <strong>{{ $csn->number }}</strong> · {{ $csn->status?->getLabel() }}
+            <p style="margin:.25rem 0">CSN <strong>{{ $csn->number }}</strong> {!! \App\Support\PortalBadge::csn($csn->status) !!}
                 @if ($csn->deliveryOrder?->lorry) · Lorry {{ $csn->deliveryOrder->lorry->registration_no }} @endif
                 · <a href="{{ route('portal.csns.show', $csn) }}">Track delivery</a>
             </p>
@@ -292,7 +293,7 @@
                 <tr>
                     <td>v{{ $version->version }}</td>
                     <td>{{ $version->number }}</td>
-                    <td>{{ $version->status->label() }}</td>
+                    <td>{!! \App\Support\PortalBadge::stage($version->status) !!}</td>
                     <td>RM {{ number_format($version->total_amount, 2) }}</td>
                     <td>@if ($version->id !== $quotation->id)<a href="{{ route('portal.quotations.show', $version) }}">View</a>@else<span class="muted">current</span>@endif</td>
                 </tr>
