@@ -11,6 +11,14 @@ use App\Enums\QuotationStatus;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Does a Credit / Term order need the Branch Manager's credit approval? (user, 30 Nov 2026) Only when it takes the
+ * customer over the credit limit: what the customer owes already (the unpaid balance of its invoices, plus its Credit
+ * / Term consignment notes not billed yet - those are invoiced at the month's end) plus this order is more than the
+ * limit. Before, an order was also held when the customer had an overdue invoice or the order's price had no known
+ * source, so the same customer was sometimes held and sometimes not; those two no longer hold an order. A customer
+ * without a credit limit (0) is never held.
+ */
 class EvaluateCreditEligibility
 {
     /**
@@ -27,22 +35,17 @@ class EvaluateCreditEligibility
             return ['allowed' => true, 'reasons' => [], 'request' => null];
         }
 
-        if (! $this->hasPresetPricing($customer, $quotation)) {
-            $reasons[] = 'No approved preset pricing for requested item/route';
-        }
+        $limit = (float) $customer->credit_limit;
+        $outstanding = static::outstanding($customer, $quotation);
+        $order = (float) $quotation->total_amount;
 
-        $outstanding = $this->outstandingBalance($customer);
-        if ($customer->credit_limit > 0 && ($outstanding + (float) $quotation->total_amount) > (float) $customer->credit_limit) {
+        if ($limit > 0 && round($outstanding + $order, 2) > $limit) {
             $reasons[] = sprintf(
-                'Credit limit exceeded (limit RM %s, outstanding RM %s, this quote RM %s)',
-                number_format((float) $customer->credit_limit, 2),
+                'Credit limit exceeded (limit RM %s, outstanding RM %s, this order RM %s)',
+                number_format($limit, 2),
                 number_format($outstanding, 2),
-                number_format((float) $quotation->total_amount, 2)
+                number_format($order, 2)
             );
-        }
-
-        if ($customer->credit_term_days > 0 && $this->hasOverdueInvoices($customer)) {
-            $reasons[] = 'Customer has overdue invoices beyond approved credit term';
         }
 
         if ($reasons === []) {
@@ -78,39 +81,36 @@ class EvaluateCreditEligibility
         return ['allowed' => false, 'reasons' => $reasons, 'request' => $request];
     }
 
-    private function hasPresetPricing(Customer $customer, Quotation $quotation): bool
+    /**
+     * What a credit customer owes: the unpaid balance of its open invoices, plus its Credit / Term consignment notes
+     * that are not on a term invoice yet (billed at the month's end). $except's own consignment notes are left out
+     * (the order being checked is added by the caller).
+     */
+    public static function outstanding(Customer $customer, ?Quotation $except = null): float
     {
-        if ($customer->pricing()->where('is_active', true)->exists()) {
-            return true;
-        }
-
-        // Manual / previous / formula pricing recorded on quotation is acceptable.
-        return in_array($quotation->pricing_source, ['previous', 'special', 'formula', 'manual', 'default', 'portal', 'ocr'], true);
-    }
-
-    private function outstandingBalance(Customer $customer): float
-    {
-        return (float) Invoice::query()
+        $open = Invoice::query()
+            ->with('payments')
             ->where('customer_id', $customer->id)
-            ->whereIn('status', [
-                InvoiceStatus::Confirmed->value,
-                InvoiceStatus::Outstanding->value,
-                InvoiceStatus::PartiallyPaid->value,
-            ])
+            ->whereIn('status', [InvoiceStatus::Confirmed->value, InvoiceStatus::Outstanding->value, InvoiceStatus::PartiallyPaid->value])
+            ->get();
+        $invoiced = $open->sum(fn (Invoice $invoice) => max(0, (float) $invoice->total_amount - (float) $invoice->payments->where('status', 'completed')->sum('amount')));
+
+        $billedCsns = DB::table('invoice_lines')
+            ->join('invoices', 'invoices.id', '=', 'invoice_lines.invoice_id')
+            ->where('invoices.customer_id', $customer->id)
+            ->where('invoices.status', '!=', InvoiceStatus::Cancelled->value)
+            ->whereNotNull('invoice_lines.consignment_note_id')
+            ->pluck('invoice_lines.consignment_note_id');
+
+        $unbilled = \App\Domains\Consignment\Models\ConsignmentNote::query()
+            ->withoutGlobalScopes()
+            ->where('customer_id', $customer->id)
+            ->where('billing_type', \App\Enums\CsnBillingType::Term->value)
+            ->where('status', '!=', \App\Enums\CsnStatus::Cancelled->value)
+            ->when($billedCsns->isNotEmpty(), fn ($q) => $q->whereNotIn('id', $billedCsns))
+            ->when($except, fn ($q) => $q->where(fn ($w) => $w->whereNull('quotation_id')->orWhere('quotation_id', '!=', $except->id)))
             ->sum('total_amount');
-    }
 
-    private function hasOverdueInvoices(Customer $customer): bool
-    {
-        return Invoice::query()
-            ->where('customer_id', $customer->id)
-            ->whereIn('status', [
-                InvoiceStatus::Confirmed->value,
-                InvoiceStatus::Outstanding->value,
-                InvoiceStatus::PartiallyPaid->value,
-            ])
-            ->whereNotNull('due_date')
-            ->whereDate('due_date', '<', now()->toDateString())
-            ->exists();
+        return round((float) $invoiced + (float) $unbilled, 2);
     }
 }

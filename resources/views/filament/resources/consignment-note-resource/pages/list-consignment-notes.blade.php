@@ -12,6 +12,14 @@
     {{-- CSN list only: filter card fields on phones, the column toggle in the table header row and the CSN date strip. The ow-* classes come from order-workspace-theme. --}}
     <style>
         .csn-list { display: grid; gap: .75rem; grid-template-columns: minmax(0, 1fr); }
+        /* the order's payment term beside the CSN number, styled as the tag of Order management (user, 30 Nov 2026); the table is outside .csn-list */
+        .fi-resource-consignment-notes .csn-ctype { display: inline-block; margin-left: .3rem; padding: 0 .35rem; border-radius: .25rem; border: 1px solid; font-size: .62rem; font-weight: 700; line-height: 1.5; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; vertical-align: middle; }
+        .fi-resource-consignment-notes .csn-ctype-cash { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
+        .fi-resource-consignment-notes .csn-ctype-cod { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+        .fi-resource-consignment-notes .csn-ctype-term { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+        .dark .fi-resource-consignment-notes .csn-ctype-cash { background: rgb(22 101 52 / .3); color: #86efac; border-color: rgb(34 197 94 / .35); }
+        .dark .fi-resource-consignment-notes .csn-ctype-cod { background: rgb(146 64 14 / .25); color: #fcd34d; border-color: rgb(245 158 11 / .35); }
+        .dark .fi-resource-consignment-notes .csn-ctype-term { background: rgb(30 64 175 / .25); color: #93c5fd; border-color: rgb(59 130 246 / .35); }
         /* one filter row: the fields share the width (search a bit wider), Filters + / Reset at the end */
         .csn-list .ow-filter-top > .ow-field { flex: 1 1 10rem; min-width: 0; }
         .csn-list .ow-filter-top > .ow-field.ow-search { flex: 1.6 1 15rem; max-width: none; }

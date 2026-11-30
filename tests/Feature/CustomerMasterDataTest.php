@@ -170,6 +170,10 @@ class CustomerMasterDataTest extends TestCase
         $text = (new \Smalot\PdfParser\Parser)->parseContent($pdf)->getText();
         $this->assertStringContainsString('SPECIAL PRICE', $text);
         $this->assertStringContainsString('ACME INDUSTRIES', $text);
-        $this->assertStringContainsString('Test Carton', $text);
+        // in the layout of the quotation PDF (user, 30 Nov 2026): the product as a line, a column per drop-off location
+        $this->assertStringContainsString('TEST CARTON', $text);
+        $this->assertStringContainsString('KLANG', $text);
+        $this->assertStringContainsString('Please find the transportation charges', $text);
+        $this->assertStringContainsString('15.00', $text);
     }
 }

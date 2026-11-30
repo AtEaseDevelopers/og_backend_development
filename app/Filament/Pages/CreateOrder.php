@@ -517,6 +517,26 @@ class CreateOrder extends Page
     }
 
     /**
+     * The sizes (size bands) of a Measurement product, to start an order row from (user, 25 Nov 2026; back on Create
+     * order and Edit order on 30 Nov 2026, not on Create quotation): choosing one fills L, W, H and the weight, which
+     * stay editable. @return array<int, string>
+     */
+    public function sizeBandOptions(string $subCategory): array
+    {
+        if (trim($subCategory) === '' || $this->isQuote()) {
+            return [];
+        }
+
+        return Uom::query()
+            ->whereIn('id', $this->offeredProductIds())
+            ->where('category', Uom::MEASUREMENT)
+            ->where('sub_category', $subCategory)
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
+    }
+
+    /**
      * The sub-categories of a type's offered products (Pipe, Ladder, … for Item), chosen before the product
      * (user, 25 Oct 2026). Measurement's are measurementOptions(). @return array<string, string>
      */
@@ -616,7 +636,20 @@ class CreateOrder extends Page
             ->when(filled($subCategory), fn ($q) => $q->where('sub_category', $subCategory))
             ->pluck('id')->all();
 
-        return array_filter($options, fn (string $label, string $key) => in_array((int) (explode(':', $key, 2)[1] ?? 0), $ids, true), ARRAY_FILTER_USE_BOTH);
+        $options = array_filter($options, fn (string $label, string $key) => in_array((int) (explode(':', $key, 2)[1] ?? 0), $ids, true), ARRAY_FILTER_USE_BOTH);
+
+        if ($kind !== Uom::LORRY) {
+            return $options;
+        }
+
+        // a chartered lorry is listed with its weight in brackets (user, 30 Nov 2026)
+        $weights = Uom::query()->whereIn('id', $ids)->pluck('max_weight', 'id');
+
+        foreach ($options as $key => $label) {
+            $options[$key] = Uom::lorryLabel($label, $weights[(int) (explode(':', $key, 2)[1] ?? 0)] ?? null);
+        }
+
+        return $options;
     }
 
     /** The products offered on this page (priced by default, or specially for this customer). @return list<int> */
@@ -1508,7 +1541,7 @@ class CreateOrder extends Page
             'line_type' => 'uom', 'catalog_key' => '', 'item_name' => '', 'uom' => '', 'quantity' => 1,
             // the product type first (Measurement / Item / Lorry, user 21 Oct 2026); a Measurement product is its
             // sub-category with the goods' size and weight: the size band they fit is the product priced
-            'kind' => '', 'sub_category' => '', 'base_item' => '', 'length' => '', 'length_max' => '', 'width' => '', 'width_max' => '', 'height' => '', 'height_max' => '', 'weight' => '',
+            'kind' => '', 'sub_category' => '', 'size_band' => '', 'base_item' => '', 'length' => '', 'length_max' => '', 'width' => '', 'width_max' => '', 'height' => '', 'height_max' => '', 'weight' => '',
             // a Measurement row whose size no band fits: named by its size, the price keyed in
             'no_band' => false,
             'unit_price' => null, 'tier' => null, 'source' => null, 'available' => null,
@@ -1948,10 +1981,31 @@ class CreateOrder extends Page
             return;
         }
 
-        if (preg_match('/^(\d+)\.items\.(\d+)\.(kind|sub_category|base_item|length|length_max|width|width_max|height|height_max|weight)$/', $key, $m)) {
+        if (preg_match('/^(\d+)\.items\.(\d+)\.(kind|sub_category|base_item|length|length_max|width|width_max|height|height_max|weight|size_band)$/', $key, $m)) {
             $index = (int) $m[1];
             $itemIndex = (int) $m[2];
             $item = &$this->pairs[$index]['items'][$itemIndex];
+
+            // a size chosen from the product's sizes (user, 25 Nov 2026): its L, W, H and weight fill the row - the
+            // largest the size allows, one value a side - then the row goes on as if they were typed; the choice is
+            // not kept (the note names the band that fits)
+            if ($m[3] === 'size_band') {
+                $band = filled($value) ? Uom::query()->whereIn('id', $this->offeredProductIds())->where('category', Uom::MEASUREMENT)->find((int) $value) : null;
+                $item['size_band'] = '';
+
+                if (! $band || $this->isQuote() || $this->itemKind($item) !== Uom::MEASUREMENT) {
+                    return;
+                }
+
+                $size = \App\Support\MeasurementBand::sampleSize($band);
+
+                foreach (['length', 'width', 'height'] as $dim) {
+                    $size[$dim] = $size[$dim.'_max'];
+                    $size[$dim.'_max'] = '';
+                }
+
+                $item = array_merge($item, $size);
+            }
 
             // sub-category "Others" (user, 25 Oct 2026): a product not in the system, named and priced on this order
             // only (no product is created)
@@ -3364,6 +3418,17 @@ class CreateOrder extends Page
                 ->orderBy('id')
                 ->first();
             $this->printTabUrl = $csn ? \App\Filament\Resources\ConsignmentNoteResource::pdfUrl($csn) : null;
+
+            // say so (user, 30 Nov 2026: on the server only the CSN opened, with no OFFICE USE / CUSTOMER COPY above
+            // its barcode, and nobody could tell why): the set and its copy labels need the merger library
+            if (! \App\Support\OrderPrintSet::available()) {
+                Notification::make()
+                    ->title('Only the CSN could be opened')
+                    ->body("The server is missing the PDF library that puts the documents into one file (Cash Bill / Proforma + CSN, with CUSTOMER COPY / OFFICE USE above the barcode).\nAsk the administrator to run \"composer install\" on the server.")
+                    ->warning()
+                    ->persistent()
+                    ->send();
+            }
         }
 
         // "Confirm, pay & print": the order page opens the Cash Bill and CSN to print

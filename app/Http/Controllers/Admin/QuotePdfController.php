@@ -29,6 +29,17 @@ class QuotePdfController
         $companyId = CurrentCompany::id();
         abort_if($companyId && (int) $record->company_id !== (int) $companyId, 404);
 
+        // a number with slashes (QKL/3000-A001/2611) is not a file name: the download failed with an error page
+        return $this->build($record)->stream(str_replace('/', '-', (string) $record->number).'.pdf');
+    }
+
+    /**
+     * The quotation document of a quotation - a saved one, or one made up from a customer's special prices (the
+     * customer page's Export special price (PDF), user 30 Nov 2026: the same layout as a quotation). $title is the
+     * word under the letterhead (QUOTATION).
+     */
+    public function build(Quote $record, string $title = 'QUOTATION'): \Barryvdh\DomPDF\PDF
+    {
         $form = (array) $record->form;
         $customer = $record->customer;
         $lead = $record->lead;
@@ -38,6 +49,7 @@ class QuotePdfController
 
         $pdf = Pdf::loadView('pdf.quote', [
             'quote' => $record,
+            'title' => $title,
             'company' => $company,
             'salesperson' => filled($form['salesperson_id'] ?? null) ? User::query()->find($form['salesperson_id']) : null,
             // the contact person named at the foot (client, 6 Nov 2026): the chosen staff, else who created it
@@ -59,9 +71,7 @@ class QuotePdfController
             'extraCharges' => array_map(fn (array $line) => $line['label'].' ADD(+)  '.$this->rm($line['amount']).' PER SERVICE', \App\Support\QuoteExtraCharges::lines((array) $record->pairs)),
         ])->setPaper('a4');
 
-        \App\Support\PdfPageNumbers::stamp($pdf); // Page X of Y bottom right (client, 5 Nov 2026)
-        // a number with slashes (QKL/3000-A001/2611) is not a file name: the download failed with an error page
-        return $pdf->stream(str_replace('/', '-', (string) $record->number).'.pdf');
+        return \App\Support\PdfPageNumbers::stamp($pdf); // Page X of Y bottom right (client, 5 Nov 2026)
     }
 
     /**
@@ -132,9 +142,9 @@ class QuotePdfController
     private function rateTables(Quote $quote): array
     {
         // destinations with the same quotation column label print as one column (user, 29 Oct 2026: "S'BAN / MELAKA")
-        $locations = Location::query()->whereIn('id', collect($quote->pairs)->pluck('to_location_id')->filter()->all())->get(['id', 'name', 'quote_column'])
+        $locations = Location::query()->withTrashed()->whereIn('id', collect($quote->pairs)->pluck('to_location_id')->filter()->all())->get(['id', 'name', 'quote_column'])
             ->mapWithKeys(fn (Location $l) => [$l->id => strtoupper(trim((string) ($l->quote_column ?: $l->name)))]);
-        $uoms = \App\Domains\MasterData\Models\Uom::query()
+        $uoms = \App\Domains\MasterData\Models\Uom::query()->withoutGlobalScopes()
             ->whereIn('id', collect($quote->pairs)->flatMap(fn ($pair) => collect($pair['items'] ?? [])->pluck('catalog_key'))
                 ->map(fn ($key) => (int) (explode(':', (string) $key, 2)[1] ?? 0))->filter()->all())
             ->get(['id', 'name', 'category', 'sub_category'])->keyBy('id');

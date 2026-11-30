@@ -90,7 +90,7 @@
         <div class="lh-rule"></div>
         {{-- the number is under the barcode only; the page number is stamped bottom right (client, 5 Nov 2026) --}}
         <table class="lh-meta"><tr>
-            <td class="lh-title" style="text-align:left">QUOTATION</td>
+            <td class="lh-title" style="text-align:left">{{ $title ?? 'QUOTATION' }}</td>
         </tr></table>
     </header>
 

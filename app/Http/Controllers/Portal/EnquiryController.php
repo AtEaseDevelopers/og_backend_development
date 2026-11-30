@@ -582,13 +582,14 @@ class EnquiryController extends Controller
             ->when($branchId, fn ($query) => $query->where('branch_id', $branchId))
             ->orderBy('sub_category')
             ->orderBy('name')
-            ->get(['id', 'name', 'category', 'sub_category', 'base_item']);
+            ->get(['id', 'name', 'category', 'sub_category', 'base_item', 'max_weight']);
 
         foreach ($rows as $row) {
             $kind = $row->category && isset($catalog[$row->category]) ? $row->category : Uom::MEASUREMENT;
             $sub = $row->sub_category ?: $row->base_item ?: $row->name;
             $catalog[$kind][$sub] ??= [];
-            $catalog[$kind][$sub][] = ['id' => (int) $row->id, 'name' => $row->name];
+            // "label" is what the dropdown shows: a chartered lorry with its weight in brackets (user, 30 Nov 2026)
+            $catalog[$kind][$sub][] = ['id' => (int) $row->id, 'name' => $row->name, 'label' => $kind === Uom::LORRY ? Uom::lorryLabel($row->name, $row->max_weight) : $row->name];
         }
 
         return $catalog;

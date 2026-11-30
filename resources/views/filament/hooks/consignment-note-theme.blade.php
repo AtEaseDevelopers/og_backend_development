@@ -683,15 +683,21 @@
         color: rgb(107 114 128);
     }
 
+    /* larger text in the page's tables (user, 30 Nov 2026: Lorry & driver and Goods & charges were small to read) */
     .fi-resource-consignment-notes.fi-resource-view-record-page .csn-view .csn-table {
         width: 100%;
-        font-size: 0.75rem;
+        font-size: 0.9rem;
         border-collapse: collapse;
     }
 
+    .fi-resource-consignment-notes.fi-resource-view-record-page .csn-view .csn-table th { font-size: 0.8rem; }
+
+    /* the driver's and the attendant's phone under their name */
+    .fi-resource-consignment-notes.fi-resource-view-record-page .csn-view .csn-table td .csn-label { font-size: 0.82rem; font-weight: 500; letter-spacing: 0; margin-top: .1rem; }
+
     .fi-resource-consignment-notes.fi-resource-view-record-page .csn-view .csn-table th {
         background: rgb(249 250 251);
-        padding: 0.375rem 0.5rem;
+        padding: 0.5rem 0.6rem;
         text-align: left;
         font-weight: 600;
         color: rgb(75 85 99);
@@ -699,7 +705,7 @@
 
     .fi-resource-consignment-notes.fi-resource-view-record-page .csn-view .csn-table td {
         border-top: 1px solid rgb(243 244 246);
-        padding: 0.375rem 0.5rem;
+        padding: 0.5rem 0.6rem;
     }
 
     .fi-resource-consignment-notes.fi-resource-view-record-page .fi-in-entry-wrp-label {

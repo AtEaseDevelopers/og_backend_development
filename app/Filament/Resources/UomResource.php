@@ -374,6 +374,9 @@ class UomResource extends Resource
                 // every product of a menu has its category; a lorry has no sub-category
                 Tables\Columns\TextColumn::make('sub_category')->label('Sub-category')->placeholder('—')->searchable()->sortable()->toggleable()
                     ->visible(fn () => static::columns()['sub_category']),
+                // a chartered lorry's weight (user, 30 Nov 2026): the form's Weight (kg), shown in brackets in the dropdowns
+                Tables\Columns\TextColumn::make('max_weight')->label('Weight (kg)')->numeric(decimalPlaces: 0)->placeholder('—')->sortable()->toggleable()
+                    ->visible(fn () => static::category() === Uom::LORRY),
                 Tables\Columns\TextColumn::make('rate_tiers_count')
                     ->counts('rateTiers')
                     ->label('Price ranges'),

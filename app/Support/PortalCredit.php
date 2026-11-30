@@ -28,7 +28,8 @@ class PortalCredit
             ->whereIn('status', [InvoiceStatus::Confirmed->value, InvoiceStatus::Outstanding->value, InvoiceStatus::PartiallyPaid->value])
             ->get();
 
-        $outstanding = round($open->sum(fn (Invoice $i) => (float) $i->total_amount - (float) $i->payments->where('status', 'completed')->sum('amount')), 2);
+        // the figure the credit check uses: unpaid invoices plus Credit / Term CSNs not billed yet (this order's left out)
+        $outstanding = \App\Domains\Quotation\Actions\EvaluateCreditEligibility::outstanding($customer, $quotation);
         $overdue = $open->filter(fn (Invoice $i) => $i->due_date && $i->due_date->isBefore(today()))->count();
         $limit = (float) $customer->credit_limit;
         $request = $quotation->creditApprovalRequests->sortByDesc('id')->first();

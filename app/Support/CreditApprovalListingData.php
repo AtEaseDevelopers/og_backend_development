@@ -217,14 +217,8 @@ class CreditApprovalListingData
 
     private function outstandingBalance(\App\Domains\MasterData\Models\Customer $customer): float
     {
-        return (float) Invoice::query()
-            ->where('customer_id', $customer->id)
-            ->whereIn('status', [
-                InvoiceStatus::Confirmed->value,
-                InvoiceStatus::Outstanding->value,
-                InvoiceStatus::PartiallyPaid->value,
-            ])
-            ->sum('total_amount');
+        // the figure the credit check uses: unpaid invoices plus Credit / Term CSNs not billed yet
+        return \App\Domains\Quotation\Actions\EvaluateCreditEligibility::outstanding($customer);
     }
 
     private function assessmentNotes(CreditApprovalRequest $request): string

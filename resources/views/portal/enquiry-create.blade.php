@@ -520,7 +520,7 @@
             return;
         }
         const products = (catalog[kind] && catalog[kind][sub]) ? catalog[kind][sub] : [];
-        fillSelect(productSel, products.map(p => [p.id, p.name]), sub ? '— Select ' + (kind === 'lorry' ? 'lorry' : 'item') + ' —' : 'Choose the sub-category first', selectedProduct);
+        fillSelect(productSel, products.map(p => [p.id, p.label || p.name]), sub ? '— Select ' + (kind === 'lorry' ? 'lorry' : 'item') + ' —' : 'Choose the sub-category first', selectedProduct);
         productSel.disabled = ! sub;
         if (products.length === 1 && ! selectedProduct) {
             productSel.value = products[0].id;

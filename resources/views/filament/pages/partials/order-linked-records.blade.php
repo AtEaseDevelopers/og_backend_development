@@ -14,6 +14,10 @@
         <span>Linked records <span class="ow-note">{{ count($ov['linked']) }}</span></span>
         @if ($reprint)
             <a href="{{ $reprint }}" target="_blank" rel="noopener" class="ow-btn ow-btn-sm" title="Print again: {{ $reprintWhat }} in one PDF, as Confirm, pay &amp; print">Print documents</a>
+        @elseif ($order && ! \App\Support\OrderPrintSet::available())
+            {{-- the button needs the PDF merger library (user, 30 Nov 2026: it was simply missing on the server and
+                 nobody could tell why) --}}
+            <span class="ow-note" style="color:#b45309;text-align:right" title="The library that puts the documents into one PDF is not installed on this server">Print documents unavailable · run composer install on the server</span>
         @endif
     </div>
     {{-- up to 10 rows visible, the rest scroll inside the card --}}

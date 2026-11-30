@@ -17,6 +17,22 @@ class Uom extends Model
 
     public const CATEGORIES = [self::MEASUREMENT => 'Measurement', self::ITEM => 'Item', self::LORRY => 'Chartered Lorry'];
 
+    /**
+     * A chartered lorry as a dropdown shows it (user, 30 Nov 2026): its name with its weight in brackets -
+     * "10 FT Lorry (5,000 kg)" - from the Weight (kg) of Master Data → Chartered Lorries; the name alone without one.
+     * The product's name itself (what an order and its documents print) is unchanged.
+     */
+    public static function lorryLabel(?string $name, mixed $weight): string
+    {
+        $name = trim((string) $name);
+
+        if (! is_numeric($weight) || (float) $weight <= 0) {
+            return $name;
+        }
+
+        return $name.' ('.rtrim(rtrim(number_format((float) $weight, 2), '0'), '.').' kg)';
+    }
+
     /** A product of the client's price list is one size / weight band of an item (category measurement | item | lorry). */
     protected $fillable = [
         'branch_id', 'code', 'name', 'is_active', 'category', 'sub_category', 'base_item',

@@ -37,22 +37,71 @@ class SpecialPriceExport
     }
 
     /**
-     * The same special prices as a PDF (user, 26 Nov 2026): the rows of the customer page's Special price tab, by
-     * product type, under the company's and the customer's names - to print or send.
+     * The customer's special prices as a PDF, in the layout of the quotation PDF (user, 30 Nov 2026; a table of the
+     * price rows before): the same letterhead and billing block, a column per drop-off location, each product with a
+     * line per quantity range, the chartered lorries in their own block, the minimum charges under them. It is the
+     * quotation document of a quotation made up from the special price rows (not saved), titled SPECIAL PRICE.
      */
     public static function downloadPdf(Customer $customer): \Symfony\Component\HttpFoundation\StreamedResponse
     {
-        $branch = $customer->branch_id ? Branch::query()->find($customer->branch_id) : CurrentCompany::branch();
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.special-price', [
-            'customer' => $customer,
-            'company' => $customer->company ?? CurrentCompany::get(),
-            'branch' => $branch,
-            'rows' => \App\Filament\Resources\CustomerResource::specialPrices($customer),
-        ])->setPaper('a4', 'landscape');
-        $output = PdfPageNumbers::stamp($pdf)->output();
+        $output = app(\App\Http\Controllers\Admin\QuotePdfController::class)->build(static::asQuote($customer), 'SPECIAL PRICE')->output();
         $name = preg_replace('/\.xlsx$/', '.pdf', static::filename($customer));
 
         return response()->streamDownload(fn () => print($output), $name, ['Content-Type' => 'application/pdf']);
+    }
+
+    /**
+     * A quotation holding the customer's special prices, one row per price row (product, pickup and drop-off
+     * location, drop-off type, minimum charges, quantity ranges): what the quotation PDF prints. Never saved.
+     */
+    public static function asQuote(Customer $customer): \App\Domains\Quotation\Models\Quote
+    {
+        $branch = $customer->branch_id ? Branch::query()->find($customer->branch_id) : CurrentCompany::branch();
+        $locations = \App\Domains\MasterData\Models\Location::query()->pluck('id', 'name')->mapWithKeys(fn ($id, $name) => [mb_strtolower(trim((string) $name)) => $id]);
+        // every product a price row names, as the Special price tab lists them (also one of another branch)
+        $products = Uom::query()->withoutGlobalScopes()->get(['id', 'name', 'code'])->keyBy('id');
+        $pairs = [];
+
+        foreach (\App\Filament\Resources\CustomerResource::specialPrices($customer) as $price) {
+            $uom = $products->get($price['uom_id']);
+
+            if (! $uom) {
+                continue;
+            }
+
+            $pickup = filled($price['pickup_location'] ?? null) ? ($locations[mb_strtolower(trim((string) $price['pickup_location']))] ?? null) : null;
+            $pairs[] = [
+                'from_location_id' => $pickup,
+                'to_location_id' => $price['location_id'] ?? null,
+                'drop_off_type' => ($price['drop_off_type'] ?? '') ?: DropOffType::Default->value,
+                'extra_charge' => '',
+                'items' => [[
+                    'catalog_key' => 'uom:'.$uom->id,
+                    'item_name' => $uom->name,
+                    'uom' => $uom->code,
+                    'special' => array_merge(UomPriceRows::blankRow(), array_intersect_key($price, UomPriceRows::blankRow())),
+                ]],
+            ];
+        }
+
+        $quote = new \App\Domains\Quotation\Models\Quote([
+            'company_id' => $customer->company_id ?: CurrentCompany::id(),
+            'branch_id' => $branch?->id,
+            'customer_id' => $customer->id,
+            'quote_date' => now()->toDateString(),
+            'type' => \App\Domains\Quotation\Models\Quote::TYPE_CUSTOMER,
+            'status' => \App\Domains\Quotation\Models\Quote::PENDING,
+            'form' => [],
+            'pairs' => $pairs,
+        ]);
+        // what stands under the barcode: not a quotation number
+        $quote->number = 'SP-'.($customer->code ?: $customer->id);
+        $quote->setRelation('customer', $customer);
+        $quote->setRelation('lead', null);
+        $quote->setRelation('branch', $branch);
+        $quote->setRelation('creator', auth()->user());
+
+        return $quote;
     }
 
     public static function download(Customer $customer): BinaryFileResponse

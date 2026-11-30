@@ -91,9 +91,17 @@
         .ow-page .ow-pay-split-sum { margin-top: .5rem; text-align: right; font-size: .85rem; font-weight: 600; }
         .ow-page .ow-pay-change { margin-top: .75rem; padding: .6rem .9rem; border-radius: .6rem; background: rgb(240 253 244); border: 1px solid rgb(187 247 208); color: rgb(22 101 52); }
         .dark .ow-page .ow-pay-change { background: rgb(34 197 94 / .12); border-color: rgb(34 197 94 / .35); color: rgb(134 239 172); }
-        .ow-page .ow-product-pick { display: grid; grid-template-columns: minmax(7.5rem, 9rem) minmax(0, 1fr); gap: .4rem; }
+        /* the type and the sub-category wide enough to read (user, 30 Nov 2026); the product takes the rest */
+        .ow-page .ow-product-pick { display: grid; grid-template-columns: minmax(9rem, 11.5rem) minmax(0, 1fr); gap: .4rem; }
         /* type, sub-category, product on one line: the product gets the room (user, 25 Oct 2026) */
-        .ow-page .ow-product-pick:has(> :nth-child(3)) { grid-template-columns: minmax(6.5rem, 7.5rem) minmax(7.5rem, 9.5rem) minmax(12rem, 1fr); }
+        .ow-page .ow-product-pick:has(> :nth-child(3)) { grid-template-columns: minmax(9rem, 11.5rem) minmax(9.5rem, 13rem) minmax(12rem, 1fr); }
+        /* the product column takes the room: Quantity, Photos and the prices only what they need (user, 30 Nov 2026) */
+        .ow-page .ow-products th:first-child { width: 100%; }
+        .ow-page .ow-products th.ow-col-qty { min-width: 6.5rem; }
+        .ow-page .ow-products th.ow-col-photos { min-width: 4.5rem; }
+        .ow-page .ow-products th.ow-col-price { min-width: 12rem; }
+        .ow-page .ow-products th.ow-col-total { min-width: 8rem; }
+        .ow-page .ow-products th:last-child { min-width: 4.5rem; }
         .ow-page .ow-dims { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; margin-top: .45rem; }
         .ow-page .ow-dim { display: grid; gap: .15rem; font-size: .7rem; color: var(--ow-muted); }
         .ow-page .ow-dim-range { display: flex; align-items: center; gap: .25rem; }
@@ -818,10 +826,10 @@
                         <thead>
                             <tr>
                                 <th>Product <span class="ow-req">*</span></th>
-                                <th>Quantity <span class="ow-req">*</span></th>
-                                @unless ($isQuote)<th>Photos</th>@endunless
-                                <th class="ow-num">Unit price</th>
-                                <th class="ow-num">Line total</th>
+                                <th class="ow-col-qty">Quantity <span class="ow-req">*</span></th>
+                                @unless ($isQuote)<th class="ow-col-photos">Photos</th>@endunless
+                                <th class="ow-num ow-col-price">Unit price</th>
+                                <th class="ow-num ow-col-total">Line total</th>
                                 <th style="width:4.5rem">
                                     @if (! $locked && filled($form['customer_id'] ?? null))
                                         {{-- every product's earlier orders of this customer; a row's own icon shows that product only --}}
@@ -858,6 +866,17 @@
                                                         @endforeach
                                                         <option value="{{ \App\Filament\Pages\CreateOrder::OTHER_PRODUCT }}">Others</option>
                                                     </select>
+                                                    {{-- the sizes the product has in Master Data → Measurements (user, 25 Nov 2026): choosing one
+                                                         fills L, W, H and the weight below (the largest the size allows), which can be edited --}}
+                                                    @php $sizeBands = ($locked ?? false) || ($item['sub_category'] ?? '') === \App\Filament\Pages\CreateOrder::OTHER_PRODUCT ? [] : $this->sizeBandOptions((string) ($item['sub_category'] ?? '')); @endphp
+                                                    @if ($sizeBands !== [])
+                                                        <select wire:model.live="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.size_band" class="ow-select" aria-label="Size" title="Choose one of this product's sizes: its L, W, H and weight are filled in below and can be edited">
+                                                            <option value="">— Choose a size ({{ count($sizeBands) }}) to fill L, W, H —</option>
+                                                            @foreach ($sizeBands as $id => $label)
+                                                                <option value="{{ $id }}">{{ $label }}</option>
+                                                            @endforeach
+                                                        </select>
+                                                    @endif
                                                     @if (($item['sub_category'] ?? '') === \App\Filament\Pages\CreateOrder::OTHER_PRODUCT)
                                                         <input type="text" wire:model.live.debounce.600ms="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.item_name" class="ow-input" placeholder="Product name" aria-label="Product name" autocomplete="off">
                                                     @endif

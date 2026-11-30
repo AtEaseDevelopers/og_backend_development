@@ -123,6 +123,13 @@ class ConsignmentNoteResource extends Resource
                 // (ListConsignmentNotes::applyFilterBar), so no column is searchable and there is no table search box.
                 Tables\Columns\TextColumn::make('number')
                     ->sortable()
+                    // a payment tag beside the CSN number (user, 30 Nov 2026): how THIS order is paid - CASH / COD /
+                    // CREDIT, the CSN's own payment term - not the customer's type (a Credit customer may order by Cash)
+                    ->formatStateUsing(function ($state, ConsignmentNote $record) {
+                        $type = $record->order_type instanceof \App\Enums\OrderType ? $record->order_type : \App\Enums\OrderType::tryFrom((string) $record->order_type);
+
+                        return new HtmlString('<span style="white-space:nowrap">'.e((string) $state).($type ? ' <span class="csn-ctype csn-ctype-'.e($type->value).'" title="Payment term of this order">'.e($type->shortLabel()).'</span>' : '').'</span>');
+                    })
                     ->description(fn (ConsignmentNote $record) => static::numberColumnNotes($record))
                     ->toggleable(),
                 // the CSN's branch code as a coloured tag (user, 27 Oct 2026): the same colour for the same branch
@@ -188,13 +195,13 @@ class ConsignmentNoteResource extends Resource
                     ->toggleable(),
                 Tables\Columns\TextColumn::make('order_type')
                     ->label('Order type')
-                    ->badge()
-                    ->placeholder('—')
-                    // the payment status under it (client, 27 Nov 2026: fewer columns); its own column is hidden to start
-                    ->description(fn (ConsignmentNote $record) => $record->payment_status instanceof \BackedEnum
+                    // the payment term's tag is beside the CSN number now (user, 30 Nov 2026: it was shown twice), so
+                    // this column keeps the payment status only (it was the line under the tag; client, 27 Nov 2026)
+                    ->state(fn (ConsignmentNote $record) => $record->payment_status instanceof \BackedEnum
                         ? (method_exists($record->payment_status, 'getLabel') ? $record->payment_status->getLabel() : ucfirst($record->payment_status->value))
                         : (filled($record->payment_status) ? ucfirst((string) $record->payment_status) : null))
-                    ->sortable()
+                    ->placeholder('—')
+                    ->sortable(['order_type'])
                     ->toggleable(),
                 // no Transfer code column (client, 11 Nov 2026: no transfer code shown on the CSN list); the Transfer code
                 // filter under "Filters +" and the Transfer code status tag still find the CSNs by code
