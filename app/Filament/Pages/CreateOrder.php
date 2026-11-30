@@ -691,7 +691,7 @@ class CreateOrder extends Page
         $quote = $this->isQuote();
 
         if ($sub === '') {
-            return $quote ? 'Choose the product. Its size range and weight are optional: the price can be keyed in without them.' : 'Choose the product. Enter its size and weight for the list price, or key in the price.';
+            return $quote ? '' : 'Choose the product. Enter its size and weight for the list price, or key in the price.';
         }
 
         $size = $this->measurementRanges($item);

@@ -167,7 +167,9 @@ class QuotePdfController
 
                 // chartered lorries: their own block, a line per lorry
                 if ($uom?->category === \App\Domains\MasterData\Models\Uom::LORRY) {
-                    $lorry[$name][$destination][] = [$ranges[0][2], $ranges[0][3] ?? null];
+                    // a drop-off type other than Default has its own line (user, 30 Nov 2026: a product is quoted for
+                    // several drop-off types), named as the products are: "10 FT LORRY (HOSPITAL)"
+                    $lorry[$name.($dropLabel ? ' ('.$dropLabel.')' : '')][$destination][] = [$ranges[0][2], $ranges[0][3] ?? null];
 
                     continue;
                 }

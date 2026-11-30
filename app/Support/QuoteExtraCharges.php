@@ -7,7 +7,10 @@ use App\Domains\MasterData\Models\Location;
 /**
  * The "Additional charges" of a quotation (user, 25 Nov 2026 - section 3 of Create quotation and a block under the
  * quotation PDF, as the client's "ADDITIONAL CHARGES ... PICK UP POINT RAWANG ADD(+) RM 100-00 PER SERVICES"): for
- * each product with a pickup location, its pick-up minimum plus the Extra charges keyed in on the product.
+ * each pickup location, its pick-up minimum plus the Extra charges keyed in for it. The pick-up minimum is the price
+ * list's (kept on the quoted rows); a pickup location whose rows carry none - no product chosen yet, or a product
+ * without a price list row - takes the standard one (config og.quotation.pickup_min_charge), so every pickup location
+ * is listed with its default charge, extra charges or not (user, 30 Nov 2026).
  */
 class QuoteExtraCharges
 {
@@ -22,10 +25,23 @@ class QuoteExtraCharges
     public static function lines(array $pairs): array
     {
         $rows = [];
+        $pairs = array_values($pairs);
+        $standard = (float) config('og.quotation.pickup_min_charge', 250);
+        // the pick-up minimum of a pickup card: the highest its rows carry (a row saved before the cards is its own card)
+        $card = fn (array $pair, int $n) => filled($pair['pickup_group'] ?? null) ? 'card:'.$pair['pickup_group'] : 'row:'.$n;
+        $carried = [];
 
-        foreach (array_values($pairs) as $n => $pair) {
+        foreach ($pairs as $n => $pair) {
+            $value = (($pair['items'] ?? [])[0] ?? [])['special']['pickup_min_charge'] ?? null;
+
+            if (is_numeric($value) && (float) $value > 0) {
+                $carried[$card($pair, $n)] = max($carried[$card($pair, $n)] ?? 0.0, (float) $value);
+            }
+        }
+
+        foreach ($pairs as $n => $pair) {
             $item = (array) (($pair['items'] ?? [])[0] ?? []);
-            $minimum = is_numeric($item['special']['pickup_min_charge'] ?? null) ? (float) $item['special']['pickup_min_charge'] : 0.0;
+            $minimum = $carried[$card($pair, $n)] ?? $standard;
             $extra = is_numeric($pair['extra_charge'] ?? null) ? (float) $pair['extra_charge'] : 0.0;
             $location = filled($pair['from_location_id'] ?? null) ? (int) $pair['from_location_id'] : null;
             // without a pickup location the pick-up minimum does not apply: only the extra charges are listed

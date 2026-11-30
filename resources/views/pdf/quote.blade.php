@@ -119,9 +119,8 @@
 
     {{-- the client's quotations (user, 29 Oct 2026): ITEM and a column per destination (4 per table), each product a
          heading underlined with = and a line per quantity range; a product with one price a single line --}}
-    @if ($tables['groups'] !== [])
-    {{-- 4 locations per table (client, 6 Nov 2026): the 5th starts a table on the next page; the columns narrower,
-         RM in the heading --}}
+    {{-- set before the products block: a quotation of chartered lorries only has no products table, and its PDF
+         failed on these (30 Nov 2026) --}}
     @php
         // 4 location columns a table, each the same width and counted from the right (client, 13 Nov 2026): with fewer
         // locations the item column takes the room, so there is no empty boxed column and every table's prices line
@@ -130,6 +129,9 @@
         $colWidth = 12;
         $labelWidth = fn (array $chunk): int => 100 - $colWidth * count($chunk);
     @endphp
+    @if ($tables['groups'] !== [])
+    {{-- 4 locations per table (client, 6 Nov 2026): the 5th starts a table on the next page; the columns narrower,
+         RM in the heading --}}
     @foreach ($pageColumns($tables['columns']) as $chunk)
             <table class="tw rates" @unless ($loop->first) style="page-break-before: always" @endunless>
                 <tr class="head">
