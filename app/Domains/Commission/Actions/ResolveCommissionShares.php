@@ -92,6 +92,7 @@ class ResolveCommissionShares
             'line_type' => $do->is_duplicate ? 'duplicate' : 'delivery',
             'is_eligible' => $eligible,
             'notes' => match (true) {
+                filled($split['formula'] ?? null) => $split['formula'],
                 $split['pickup'] => sprintf('Pickup · fixed RM %s of the RM %s commission', number_format($split['amount'], 2), number_format($split['base'], 2)),
                 (bool) $do->is_duplicate => 'Duplicate reassignment — dual commission eligible',
                 $split['chartered'] !== [] => implode(' + ', $split['chartered'])
@@ -134,6 +135,11 @@ class ResolveCommissionShares
     {
         $do->loadMissing('consignmentNote');
         $csn = $do->consignmentNote;
+
+        // the KL company is paid by the client's sheet (user, 2 Dec 2026): the transfer code's share, then the goods rate
+        if (TransferCodeCommission::appliesTo($csn)) {
+            return app(TransferCodeCommission::class)->splitFor($do);
+        }
 
         // the subsheet legs of the CSN that have a driver (not cancelled), in the order they were created
         $legs = $csn

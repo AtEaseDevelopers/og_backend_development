@@ -52,6 +52,16 @@ class TransferCodeResource extends Resource
                 ->options(\App\Domains\MasterData\Models\TransferCode::TYPES)
                 ->required()
                 ->default('transfer'),
+            // the commission share of the code (client's sheet, user 2 Dec 2026): of the CSN amount before tax
+            Forms\Components\TextInput::make('main_lorry_percent')
+                ->label('Main lorry %')
+                ->numeric()->minValue(0)->maxValue(100)->suffix('%'),
+            Forms\Components\TextInput::make('sub_lorry_percent')
+                ->label('Sub lorry / agency %')
+                ->numeric()->minValue(0)->maxValue(100)->suffix('%'),
+            Forms\Components\Toggle::make('goods_rate_applies')
+                ->label('Main lorry: then × the goods rate')
+                ->default(true),
             // the staff of this code: they assign its subsheets to a lorry (CSN page → Assign subsheets to lorry)
             Forms\Components\Select::make('staff')
                 ->label('Staff')
@@ -76,6 +86,8 @@ class TransferCodeResource extends Resource
                 Tables\Columns\TextColumn::make('name')->searchable(),
                 // no Company column (user, 26 Nov 2026); the destination company stays on the form
                 Tables\Columns\TextColumn::make('type')->badge()->formatStateUsing(fn ($state) => \App\Domains\MasterData\Models\TransferCode::TYPES[$state] ?? ucfirst((string) $state)),
+                Tables\Columns\TextColumn::make('main_lorry_percent')->label('Main lorry %')->suffix('%')->placeholder('—'),
+                Tables\Columns\TextColumn::make('sub_lorry_percent')->label('Sub lorry %')->suffix('%')->placeholder('—'),
                 Tables\Columns\TextColumn::make('staff.name')->label('Staff')->listWithLineBreaks()->limitList(3)->expandableLimitedList()->placeholder('—'),
                 Tables\Columns\IconColumn::make('is_active')->boolean(),
             ])
