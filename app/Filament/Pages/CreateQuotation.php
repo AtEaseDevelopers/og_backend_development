@@ -205,7 +205,7 @@ class CreateQuotation extends CreateOrder
             $this->prefillFromSpecialPrices($customerId);
         }
 
-        $this->form['pickups'] = $this->pickupsFor([]);
+        $this->form['pickups'] = $this->pickupsFor(array_filter((array) ($this->form['pickups'] ?? []), fn ($pickup) => filled($pickup['location_id'] ?? null)));
         $this->orders = [$this->snapshotActive()];
     }
 
@@ -245,7 +245,13 @@ class CreateQuotation extends CreateOrder
 
             $special = array_merge(UomPriceRows::blankRow(), array_intersect_key($price, UomPriceRows::blankRow()), ['effective_from' => null, 'expires_on' => null]);
             $shown = count(array_filter(UomPriceRows::RANGES, fn (string $l) => filled($special["range_{$l}_from"] ?? null) || filled($special["range_{$l}_price"] ?? null)));
-            $pickup = filled($price['pickup_location'] ?? null) ? ($locations[mb_strtolower(trim((string) $price['pickup_location']))] ?? null) : null;
+            // the Pickup Location column may name several ("Rawang, Klang"): each is a pickup, the first the row's
+            $named = array_values(array_filter(array_map(fn (string $name) => $locations[mb_strtolower(trim($name))] ?? null, explode(',', (string) ($price['pickup_location'] ?? '')))));
+            $pickup = $named[0] ?? null;
+
+            foreach ($named as $id) {
+                $pickups[(string) $id] = ['location_id' => (string) $id, 'extra_charge' => ''];
+            }
             $dropOff = ($price['drop_off_type'] ?? '') ?: DropOffType::Default->value;
             $item = array_merge($this->itemTemplate(), [
                 'kind' => (string) ($uom->category ?: Uom::MEASUREMENT),
@@ -271,6 +277,8 @@ class CreateQuotation extends CreateOrder
         if ($rows !== []) {
             $this->pairs = $this->groupRows($rows, []);
         }
+
+        $this->form['pickups'] = array_values($pickups ?? []);
 
         $this->prefilledFrom = $customer->company_name;
         $this->orders = [$this->snapshotActive()];

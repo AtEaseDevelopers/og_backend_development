@@ -185,5 +185,11 @@ class QuotationPickupCardsTest extends TestCase
             ->assertSet('orders.0.form.pickups.1.location_id', (string) $klang)
             ->assertSet('orders.0.pairs.0.extra_charge', '');
         $this->assertSame([[1, [2]], [1, [1]], [2, [1, 1]]], $shape($legacy));
+
+        // accepted: the special price of each product, destination and drop-off type names every pickup of the quotation
+        app(\App\Domains\Quotation\Actions\AcceptQuote::class)->execute($quote->fresh(), 'Ms Tan');
+        $saved = \App\Domains\MasterData\Models\UomRateTier::query()->where('customer_code', $customer->fresh()->code)->where('uom_id', $lorry->id)->where('location_id', $ipoh)->get();
+        $this->assertEqualsCanonicalizing(['default', 'hotel'], $saved->pluck('drop_off_type')->unique()->all());
+        $this->assertSame(['Klang, Rawang'], $saved->pluck('pickup_location')->unique()->values()->all());
     }
 }

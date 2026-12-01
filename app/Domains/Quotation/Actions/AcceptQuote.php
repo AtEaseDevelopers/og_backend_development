@@ -106,12 +106,17 @@ class AcceptQuote
         $date = $quote->quote_date?->toDateString() ?? today()->toDateString();
         $accepted = today()->toDateString();
         $rows = [];
+        // every pickup of the quotation (client, 1 Dec 2026): a special price is one row per product, destination and
+        // drop-off type, whatever the pickup, so its Pickup Location column names them all ("Rawang, Klang")
+        $pickupIds = array_values(array_filter(array_column((array) (((array) $quote->form)['pickups'] ?? []), 'location_id')));
+        $pickupNames = Location::query()->whereIn('id', $pickupIds)->pluck('name', 'id');
+        $allPickups = mb_substr(implode(', ', array_unique(array_filter(array_map(fn ($id) => trim((string) ($pickupNames[$id] ?? '')), $pickupIds)))), 0, 100) ?: null;
 
         foreach ((array) $quote->pairs as $pair) {
             $locationId = filled($pair['to_location_id'] ?? null) ? (int) $pair['to_location_id'] : null;
             $dropOffType = ($pair['drop_off_type'] ?? '') ?: DropOffType::Default->value;
             // the row's pickup location is the special price's (the template's Pickup Location column)
-            $pickup = filled($pair['from_location_id'] ?? null) ? Location::query()->whereKey($pair['from_location_id'])->value('name') : null;
+            $pickup = $allPickups ?? (filled($pair['from_location_id'] ?? null) ? Location::query()->whereKey($pair['from_location_id'])->value('name') : null);
 
             foreach ($pair['items'] ?? [] as $item) {
                 $uomId = $locationId ? $this->productId($item) : null;
