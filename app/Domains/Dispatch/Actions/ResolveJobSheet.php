@@ -61,7 +61,9 @@ class ResolveJobSheet
             }
         }
 
-        $tripNo = (int) (clone $base)->max('trip_no') + 1;
+        // the next number over every sheet of the lorry that day: a transfer job on this lorry holds one too (the
+        // lorry, day and trip number are unique together)
+        $tripNo = (int) JobSheet::query()->where('lorry_id', $lorry->id)->whereDate('operating_date', $date)->max('trip_no') + 1;
 
         // a job created by hand may already carry the next number (free text, 26 Nov 2026): skip the numbers in use
         do {

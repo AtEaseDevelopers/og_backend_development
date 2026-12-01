@@ -69,6 +69,7 @@ class EnquiryController extends Controller
             'declaration' => PortalEnquiry::DECLARATION,
             'dropOffTypes' => DropOffType::options(),
             'defaultOrderType' => $customer?->default_order_type ?? ($customer?->is_credit ? OrderType::Term->value : OrderType::Cash->value),
+            'savedConsignees' => $this->savedConsignees($customer),
             'customerDefaults' => [
                 'name' => (string) ($customer?->company_name ?? ''),
                 'address' => (string) ($customer?->address ?? ''),
@@ -80,6 +81,76 @@ class EnquiryController extends Controller
                 'pic_phone' => (string) ($defaultPic?->phone ?? $customer?->phone ?? $customer?->mobile ?? ''),
             ],
         ]);
+    }
+
+    /**
+     * The customer's own consignee list for a drop-off (user, 2 Dec 2026): the consignors / consignees tagged to it in
+     * Master Data (its own company among them) - never another customer's. A saved one has a single address line, so
+     * its postcode, city (its area, else the town after the postcode) and state are read from that line and taken off it.
+     *
+     * @return list<array{label: string, name: string, phone: string, address: string, city: string, postcode: string, state: string}>
+     */
+    protected function savedConsignees(?\App\Domains\MasterData\Models\Customer $customer): array
+    {
+        if (! $customer) {
+            return [];
+        }
+
+        $states = ['Johor', 'Kedah', 'Kelantan', 'Melaka', 'Malacca', 'Negeri Sembilan', 'Pahang', 'Perak', 'Perlis', 'Pulau Pinang', 'Penang', 'Sabah', 'Sarawak', 'Selangor', 'Terengganu', 'Kuala Lumpur', 'Labuan', 'Putrajaya'];
+
+        return \App\Domains\MasterData\Models\ConsignorConsignee::query()
+            ->where('is_active', true)
+            ->whereHas('customers', fn ($q) => $q->where('customers.id', $customer->id))
+            ->with('location:id,name')
+            ->orderBy('name')
+            ->get()
+            ->map(function (\App\Domains\MasterData\Models\ConsignorConsignee $party) use ($customer, $states): array {
+                $row = ['name' => (string) $party->name, 'phone' => (string) $party->phone];
+
+                // its own company: the boxes of the Company profile
+                if ((int) $party->customer_id === (int) $customer->id && filled($customer->address_street)) {
+                    $parts = $customer->billingAddressParts();
+
+                    return $row + ['label' => $party->name, 'address' => trim($parts['street'], " ,"), 'city' => $parts['city'], 'postcode' => $parts['postcode'], 'state' => $parts['state']];
+                }
+
+                $pieces = array_values(array_filter(array_map('trim', explode(',', (string) preg_replace('/\s+/', ' ', (string) $party->address))), fn ($piece) => $piece !== ''));
+                $postcode = $city = $state = '';
+
+                // from the end of the line: the state, then "81750 Masai" / "81750" / the town
+                while ($pieces !== []) {
+                    $last = end($pieces);
+                    $plain = trim((string) preg_replace('/\b(darul \w+|wilayah persekutuan|w\.?p\.?)\b/i', '', $last));
+
+                    if ($state === '' && ($found = collect($states)->first(fn ($name) => strcasecmp($name, $plain) === 0))) {
+                        $state = $found;
+                    } elseif ($postcode === '' && preg_match('/^(\d{5})\b\s*(.*)$/', $last, $m)) {
+                        $postcode = $m[1];
+                        $city = $city !== '' ? $city : trim($m[2]);
+                    } elseif ($postcode !== '' && preg_match('/^(\d{5})\s*(.*)$/', $last, $m) && $m[1] === $postcode && (trim($m[2]) === '' || strcasecmp(trim($m[2]), $city) === 0)) {
+                        // the same postcode and town written twice ("…, 80000 Johor Bahru, 80000, Johor Bahru")
+                    } elseif ($postcode === '' && $city === '' && count($pieces) > 1 && ! preg_match('/\d/', $last) && preg_match('/^\d{5}$/', $pieces[count($pieces) - 2])) {
+                        // "…, 81750, Masai": the town after its postcode
+                        $city = $last;
+                    } else {
+                        break;
+                    }
+
+                    array_pop($pieces);
+                }
+
+                $city = $city !== '' ? $city : (string) ($party->location?->name ?? '');
+
+                return $row + [
+                    'label' => $party->name.($city !== '' ? ' · '.$city : ''),
+                    'address' => implode(', ', $pieces),
+                    'city' => $city,
+                    'postcode' => $postcode,
+                    'state' => $state,
+                ];
+            })
+            ->values()
+            ->all();
     }
 
     public function store(Request $request): RedirectResponse

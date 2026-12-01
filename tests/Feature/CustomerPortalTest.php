@@ -227,6 +227,21 @@ class CustomerPortalTest extends TestCase
             $this->get('/portal/deliveries/'.$csn->id)->assertOk();
         }
 
+        // the drop-off's consignee is chosen from the customer's own consignee list (user, 2 Dec 2026): the ones tagged
+        // to it in Master Data, never another customer's; its address is split into the address, postcode, city, state
+        $mine = \App\Domains\MasterData\Models\ConsignorConsignee::query()->create(['company_id' => $customer->company_id, 'name' => 'ZED RECEIVER', 'address' => 'Lot 5, Jalan Contoh, 81750 Masai, Johor', 'phone' => '0700000000', 'is_active' => true]);
+        $mine->customers()->sync([$customer->id]);
+        \App\Domains\MasterData\Models\ConsignorConsignee::query()->create(['company_id' => $customer->company_id, 'name' => 'NOT MINE RECEIVER', 'address' => 'Somewhere', 'is_active' => true]);
+        $this->get('/portal/enquiry/create')->assertOk()
+            ->assertSee('class="dest-consignee"', false)
+            ->assertSee('ZED RECEIVER · Masai', false)
+            ->assertSee('+ New consignee', false)
+            ->assertSee('\u0022address\u0022:\u0022Lot 5, Jalan Contoh\u0022,\u0022city\u0022:\u0022Masai\u0022,\u0022postcode\u0022:\u002281750\u0022,\u0022state\u0022:\u0022Johor\u0022', false)
+            ->assertDontSee('NOT MINE RECEIVER', false);
+        // lists answer by themselves: no Filter button outside <noscript>, and a payment type filter on the orders
+        $this->get('/portal/orders?type=cash')->assertOk()->assertSee('name="type"', false)->assertSee('<noscript><button type="submit">Filter</button></noscript>', false);
+        $this->get('/portal')->assertOk()->assertSee('data-og-filter', false);
+
         $this->get('/portal/enquiry/create')->assertOk()
             ->assertSee('+ Add another order', false)
             ->assertSee('id="order-template"', false)

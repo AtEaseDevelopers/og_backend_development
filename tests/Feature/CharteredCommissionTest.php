@@ -70,7 +70,7 @@ class CharteredCommissionTest extends TestCase
             $csn->lines()->where('item_name', 'like', '%Lorry%')->update(['uom' => $items[0]['uom']]);
             $split = app(ResolveCommissionShares::class)->splitFor($csn->fresh()->deliveryOrder()->firstOrFail());
 
-            return [(float) $split['base'], (float) $csn->fresh()->total_amount, (float) $split['rate']];
+            return [(float) $split['base'], $csn->fresh()->amountBeforeTax(), (float) $split['rate']];
         };
 
         $line = fn (string $name, float $price, string $unit) => ['item_name' => $name, 'uom' => $unit, 'quantity' => 1, 'unit_price' => $price];
@@ -88,5 +88,14 @@ class CharteredCommissionTest extends TestCase
         // another company: its 40 FT keeps the normal rate
         [$base, $total, $rate] = $amount('KL', [$line('40 FT Lorry', 1000, $uom)]);
         $this->assertSame(round($total * $rate / 100, 2), $base);
+
+        // the commission is worked from the amount before tax (user, 2 Dec 2026): RM 1,000 + 6% SST = 1,060 on the
+        // documents, the commission is the rate of 1,000 - and the lists show 1,000
+        $csn = ConsignmentNote::query()->withoutGlobalScopes()->latest('id')->firstOrFail();
+        $csn->forceFill(['subtotal' => 1000, 'tax_rate' => 6, 'tax_amount' => 60, 'total_amount' => 1060])->saveQuietly();
+        $split = app(ResolveCommissionShares::class)->splitFor($csn->fresh()->deliveryOrder()->firstOrFail());
+        $this->assertSame(1000.0, (float) $split['freight']);
+        $this->assertSame(round(1000 * $split['rate'] / 100, 2), (float) $split['base']);
+        $this->assertSame(1000.0, $csn->fresh()->amountBeforeTax());
     }
 }

@@ -12,8 +12,8 @@
     <h3 style="margin-top:0">Your submitted orders</h3>
     <p class="muted">O&amp;G reviews each order and contacts you with the quotation.</p>
     <div class="table-scroll">
-    <table>
-        <thead><tr><th>Reference</th><th>Submitted</th><th>Pickup date</th><th>Status</th></tr></thead>
+    <table data-og-filter>
+        <thead><tr><th>Reference</th><th>Submitted</th><th>Pickup date</th><th data-filter>Status</th></tr></thead>
         <tbody>
         @forelse ($enquiries as $enquiry)
             <tr>
@@ -56,8 +56,8 @@
 <div class="card">
     <div class="page-head"><h3 style="margin:0">Recent orders</h3><a href="{{ route('portal.orders') }}">All orders →</a></div>
     <div class="table-scroll">
-    <table class="og-recent">
-        <thead><tr><th>Number</th><th>Date</th><th>Type</th><th>Stage</th><th>Payment</th><th style="text-align:right">Total</th><th></th></tr></thead>
+    <table class="og-recent" data-og-filter>
+        <thead><tr><th>Number</th><th>Date</th><th data-filter>Type</th><th data-filter>Stage</th><th data-filter>Payment</th><th style="text-align:right">Total</th><th></th></tr></thead>
         <tbody>
         {{-- the newest ten: the order records, and the orders just submitted that have none yet (user, 1 Dec 2026) --}}
         @php
@@ -104,8 +104,8 @@
 <div class="card">
     <div class="page-head"><h3 style="margin:0">Recent deliveries</h3><a href="{{ route('portal.csns.index') }}">All deliveries →</a></div>
     <div class="table-scroll">
-    <table>
-        <thead><tr><th>Consignment note</th><th>Consignee</th><th>Status</th><th></th></tr></thead>
+    <table data-og-filter>
+        <thead><tr><th>Consignment note</th><th>Consignee</th><th data-filter>Status</th><th></th></tr></thead>
         <tbody>
         @forelse ($csns as $csn)
             <tr>
@@ -126,8 +126,8 @@
 <div class="card">
     <div class="page-head"><h3 style="margin:0">Submitted orders awaiting quotation</h3></div>
     <div class="table-scroll">
-    <table>
-        <thead><tr><th>Reference</th><th>Submitted</th><th>Status</th></tr></thead>
+    <table data-og-filter>
+        <thead><tr><th>Reference</th><th>Submitted</th><th data-filter>Status</th></tr></thead>
         <tbody>
         @foreach ($enquiries as $enquiry)
             <tr>

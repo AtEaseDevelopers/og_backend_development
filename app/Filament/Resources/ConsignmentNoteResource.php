@@ -293,8 +293,10 @@ class ConsignmentNoteResource extends Resource
                     ->badge()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
+                // before tax (user, 2 Dec 2026): the tax is on the documents only
                 Tables\Columns\TextColumn::make('total_amount')
                     ->label('Total')
+                    ->state(fn (ConsignmentNote $record) => $record->amountBeforeTax())
                     ->money('MYR')
                     ->sortable()
                     ->toggleable(),

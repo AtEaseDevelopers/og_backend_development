@@ -75,8 +75,8 @@
                             $url = $lorryId ? \App\Filament\Resources\CommissionBatchResource::getUrl('lorry', ['record' => $batch, 'lorry' => $lorryId]) : null;
                             $drivers = $group->groupBy(fn ($line) => $line->driver?->name ?? 'Driver removed')->map(fn ($l) => (float) $l->sum('amount'));
                             $poStatus = $group->pluck('slip.status')->unique()->implode(', ');
-                            // the lorry's sales: its CSNs' totals
-                            $sales = (float) $group->unique('consignment_note_id')->sum(fn ($line) => (float) ($line->consignmentNote?->total_amount ?? 0));
+                            // the lorry's sales: its CSNs' amounts before tax (user, 2 Dec 2026)
+                            $sales = (float) $group->unique('consignment_note_id')->sum(fn ($line) => (float) ($line->consignmentNote?->amountBeforeTax() ?? 0));
                             $commission = (float) $group->sum('amount');
                             $company = $companyOf($group);
                             $totals = ($totals ?? ['sales' => 0, 'commission' => 0]);

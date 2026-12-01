@@ -136,7 +136,8 @@ class CreateSubsheet
 
         // a Pickup may go on the lorry that also delivers the CSN (user, 28 Nov 2026: one lorry often does both; it
         // was refused only when the CSN got its lorry first); a transfer leg still needs another lorry
-        if ($main && (int) $main->lorry_id === (int) $lorry->id && ($data['task_type'] ?? $subsheet->task_type) !== 'incoming_psi') {
+        // (a leg on its transfer job sheet follows that sheet's lorry, which starts as the main lorry: user, 2 Dec 2026)
+        if ($main && (int) $main->lorry_id === (int) $lorry->id && ($data['task_type'] ?? $subsheet->task_type) !== 'incoming_psi' && ! $target?->isTransfer()) {
             throw new InvalidArgumentException('Lorry '.$lorry->registration_no.' already carries CSN '.$csn->number.' (main lorry).');
         }
 

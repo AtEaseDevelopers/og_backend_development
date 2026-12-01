@@ -300,11 +300,11 @@ class OrderListingData
         }
 
         if (filled($filters['amount_min'] ?? null)) {
-            $query->where('total_amount', '>=', (float) $filters['amount_min']);
+            $query->whereRaw('(total_amount - COALESCE(tax_amount, 0)) >= ?', [(float) $filters['amount_min']]);
         }
 
         if (filled($filters['amount_max'] ?? null)) {
-            $query->where('total_amount', '<=', (float) $filters['amount_max']);
+            $query->whereRaw('(total_amount - COALESCE(tax_amount, 0)) <= ?', [(float) $filters['amount_max']]);
         }
 
         return $query->orderByDesc('created_at')->limit(500)->get()
@@ -367,7 +367,8 @@ class OrderListingData
             'consignee' => $q->consignee_name ?: $firstDestination?->consignee_name,
             'stage' => $stage,
             'payment' => $payment,
-            'amount' => $total > 0 && $q->salesperson_id ? 'RM '.number_format($total, 2) : 'Not priced',
+            // before tax (user, 2 Dec 2026): the tax is on the documents only
+            'amount' => $total > 0 && $q->salesperson_id ? 'RM '.number_format($q->amountBeforeTax(), 2) : 'Not priced',
             'amount_muted' => $total <= 0 || ! $q->salesperson_id,
             'total' => $total,
             'next_step' => $stage['next'],

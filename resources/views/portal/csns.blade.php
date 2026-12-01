@@ -17,7 +17,7 @@
     </div>
     <div><label>From</label><input type="date" name="from" value="{{ $filters['from'] ?? '' }}"></div>
     <div><label>To</label><input type="date" name="to" value="{{ $filters['to'] ?? '' }}"></div>
-    <div class="actions" style="margin-bottom:.9rem"><a href="{{ route('portal.csns.index') }}">Reset</a><button type="submit">Filter</button></div>
+    <div class="actions" style="margin-bottom:.9rem"><a href="{{ route('portal.csns.index') }}">Reset</a><noscript><button type="submit">Filter</button></noscript></div>
 </form>
 
 <div class="card">

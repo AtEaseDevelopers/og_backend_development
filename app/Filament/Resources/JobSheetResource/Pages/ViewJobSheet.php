@@ -122,6 +122,27 @@ class ViewJobSheet extends ViewRecord
 
                     $this->refreshRecord();
                 }),
+            // a transfer job starts on its main job's lorry (user, 2 Dec 2026): given to another lorry here
+            Actions\Action::make('changeLorry')
+                ->label('Change lorry')
+                ->icon('heroicon-o-truck')
+                ->color('gray')
+                ->visible(fn (): bool => $record->isTransfer() && $record->lorry_id !== null && $record->status === JobSheetStatus::Draft)
+                ->modalHeading(fn () => 'Change the lorry of '.$record->number)
+                ->form([
+                    \Filament\Forms\Components\Select::make('lorry_id')->label('Lorry')->options(fn () => \App\Filament\Resources\ConsignmentNoteResource::lorryOptions())->default($record->lorry_id)->required()->searchable(),
+                    \Filament\Forms\Components\Select::make('driver_id')->label('Driver')->options(fn () => \App\Domains\MasterData\Models\Driver::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id'))->searchable()->helperText('Blank: the lorry\'s default driver.'),
+                ])
+                ->action(function (array $data) use ($record): void {
+                    try {
+                        $legs = app(\App\Domains\Dispatch\Actions\TransferJobSheets::class)->assign($record, \App\Domains\MasterData\Models\Lorry::query()->findOrFail($data['lorry_id']), filled($data['driver_id'] ?? null) ? (int) $data['driver_id'] : null);
+                        Notification::make()->title($record->number.' · '.$legs.' leg(s) on the lorry')->success()->send();
+                    } catch (\Throwable $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+                    }
+
+                    $this->refreshRecord();
+                }),
             Actions\Action::make('saveDraft')
                 ->label('Save Draft')
                 ->visible(fn (): bool => $record->status === JobSheetStatus::Draft && ! $record->isUnassigned())

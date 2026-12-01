@@ -347,4 +347,13 @@ class ConsignmentNote extends Model
 
         return $this->isPendingAssignment() && ! $this->isClaimed();
     }
+
+    /**
+     * The amount before tax (user, 2 Dec 2026): what the system's lists show and what the commission is worked from.
+     * The total with its tax is for the documents and for what the customer pays.
+     */
+    public function amountBeforeTax(): float
+    {
+        return max(0.0, round((float) $this->total_amount - (float) $this->tax_amount, 2));
+    }
 }

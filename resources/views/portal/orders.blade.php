@@ -17,9 +17,17 @@
             @endforeach
         </select>
     </div>
+    <div><label>Type</label>
+        <select name="type">
+            <option value="">All</option>
+            @foreach ($types as $value => $label)
+                <option value="{{ $value }}" @selected(($filters['type'] ?? '') === $value)>{{ $label }}</option>
+            @endforeach
+        </select>
+    </div>
     <div><label>From</label><input type="date" name="from" value="{{ $filters['from'] ?? '' }}"></div>
     <div><label>To</label><input type="date" name="to" value="{{ $filters['to'] ?? '' }}"></div>
-    <div class="actions" style="margin-bottom:.9rem"><a href="{{ route('portal.orders') }}">Reset</a><button type="submit">Filter</button></div>
+    <div class="actions" style="margin-bottom:.9rem"><a href="{{ route('portal.orders') }}">Reset</a><noscript><button type="submit">Filter</button></noscript></div>
 </form>
 
 <div class="card">

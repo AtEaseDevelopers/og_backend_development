@@ -74,6 +74,10 @@
         .tabs { display: flex; gap: .25rem; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 1rem; }
         .tabs a { padding: .55rem .9rem; text-decoration: none; color: var(--muted); border-bottom: 2px solid transparent; }
         .tabs a.active { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+        /* a search box and dropdowns over a table (user, 2 Dec 2026) */
+        .og-table-tools { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0 .6rem; }
+        .og-table-tools input, .og-table-tools select { margin: 0; width: auto; flex: 1 1 9rem; max-width: 16rem; padding: .35rem .55rem; font-size: .85rem; }
+        .og-table-tools input { flex: 2 1 12rem; max-width: 22rem; }
         .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 .75rem; align-items: end; }
         .actions { display: flex; justify-content: flex-end; gap: .75rem; flex-wrap: wrap; align-items: center; }
         .photos { display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -175,6 +179,81 @@
         window.addEventListener('resize', update);
         btn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
         update();
+    })();
+</script>
+<script>
+    // Every list answers at once, with no Search / Filter button (user, 2 Dec 2026).
+    (function () {
+        // 1. a filter form of a list page: sent as soon as a filter is chosen, and shortly after typing stops
+        document.querySelectorAll('form.filters').forEach(form => {
+            if ((form.method || 'get').toLowerCase() !== 'get') return;
+            const key = 'og-filter-focus:' + location.pathname;
+            let timer = null;
+            const send = () => form.requestSubmit ? form.requestSubmit() : form.submit();
+
+            form.addEventListener('change', event => { if (! event.target.matches('input:not([type]), input[type=text], input[type=search]')) send(); });
+            form.addEventListener('input', event => {
+                if (! event.target.matches('input:not([type]), input[type=text], input[type=search]')) return;
+                clearTimeout(timer);
+                timer = setTimeout(() => { try { sessionStorage.setItem(key, event.target.name); } catch (e) {} send(); }, 500);
+            });
+
+            // the box being typed in keeps the cursor after the list comes back
+            try {
+                const name = sessionStorage.getItem(key);
+                sessionStorage.removeItem(key);
+                const box = name ? form.querySelector('[name="' + name + '"]') : null;
+                if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
+            } catch (e) {}
+        });
+
+        // 2. a table not filtered by the server (data-og-filter): a search box, and a dropdown of the values of each
+        //    column marked data-filter; the rows follow as the customer types or chooses
+        document.querySelectorAll('table[data-og-filter]').forEach(table => {
+            const body = table.tBodies[0];
+            const rows = body ? [...body.rows].filter(row => row.cells.length > 1) : [];
+            if (rows.length < 2) return;
+
+            const text = cell => (cell ? cell.textContent : '').replace(/\s+/g, ' ').trim();
+            const tools = document.createElement('div');
+            tools.className = 'og-table-tools';
+            const search = document.createElement('input');
+            search.type = 'search';
+            search.placeholder = 'Search';
+            search.setAttribute('aria-label', 'Search this list');
+            tools.appendChild(search);
+
+            const picks = [];
+            [...table.tHead.rows[0].cells].forEach((th, index) => {
+                if (! th.hasAttribute('data-filter')) return;
+                const values = [...new Set(rows.map(row => text(row.cells[index])).filter(Boolean))].sort();
+                if (values.length < 2) return;
+                const select = document.createElement('select');
+                select.setAttribute('aria-label', text(th));
+                select.innerHTML = '<option value="">' + text(th) + ': all</option>';
+                values.forEach(value => { const o = document.createElement('option'); o.value = value; o.textContent = value; select.appendChild(o); });
+                tools.appendChild(select);
+                picks.push([index, select]);
+            });
+
+            const none = body.insertRow();
+            none.innerHTML = '<td colspan="' + table.tHead.rows[0].cells.length + '" class="muted">Nothing matches.</td>';
+            none.style.display = 'none';
+
+            const apply = () => {
+                const term = search.value.trim().toLowerCase();
+                let shown = 0;
+                rows.forEach(row => {
+                    const ok = (term === '' || text(row).toLowerCase().includes(term)) && picks.every(([index, select]) => select.value === '' || text(row.cells[index]) === select.value);
+                    row.style.display = ok ? '' : 'none';
+                    if (ok) shown++;
+                });
+                none.style.display = shown ? 'none' : '';
+            };
+            tools.addEventListener('input', apply);
+            tools.addEventListener('change', apply);
+            (table.closest('.table-scroll') || table).before(tools);
+        });
     })();
 </script>
 </body>

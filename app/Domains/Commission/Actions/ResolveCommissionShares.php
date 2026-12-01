@@ -152,7 +152,8 @@ class ResolveCommissionShares
 
         $rule = $this->matchRule($do, $drivers);
         $rate = (float) ($rule?->rate_percent ?? config('og.default_commission_rate', 80));
-        $freight = (float) ($csn?->total_amount ?? 0);
+        // the commission is worked from the amount before tax (user, 2 Dec 2026): the SST is not the lorry's sales
+        $freight = (float) ($csn?->amountBeforeTax() ?? 0);
         // a chartered lorry with a rate for its size and company (client, 28 Nov 2026 - JB: 40 FT, 30 FT) is paid
         // (price - deduction) x its rate; the rest of the CSN (other products, other sizes) keeps the normal rate
         $chartered = \App\Domains\MasterData\Models\CharteredCommissionRate::forCsn($csn);

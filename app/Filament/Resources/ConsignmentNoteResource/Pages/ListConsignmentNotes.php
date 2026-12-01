@@ -635,11 +635,11 @@ class ListConsignmentNotes extends ListRecords
         };
 
         if (is_numeric($this->amountMin)) {
-            $query->where('total_amount', '>=', $this->amountMin);
+            $query->whereRaw('(total_amount - COALESCE(tax_amount, 0)) >= ?', [(float) $this->amountMin]);
         }
 
         if (is_numeric($this->amountMax)) {
-            $query->where('total_amount', '<=', $this->amountMax);
+            $query->whereRaw('(total_amount - COALESCE(tax_amount, 0)) <= ?', [(float) $this->amountMax]);
         }
 
         return $query;

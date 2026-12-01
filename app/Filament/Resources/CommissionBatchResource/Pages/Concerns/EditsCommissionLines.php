@@ -32,7 +32,7 @@ trait EditsCommissionLines
                 'lorry:id,registration_no',
                 'deliveryOrder:id,number,job_sheet_id,consignment_note_id,parent_do_id,subsheet_id',
                 'deliveryOrder.jobSheet:id,number,operating_date,driver_id,lorry_id',
-                'consignmentNote:id,number,customer_id,customer_name,consignee_name,do_number,issued_at,total_amount,from_location_id,to_location_id',
+                'consignmentNote:id,number,customer_id,customer_name,consignee_name,do_number,issued_at,total_amount,tax_amount,from_location_id,to_location_id',
                 'consignmentNote.customer:id,company_name',
                 'consignmentNote.fromLocation:id,name',
                 'consignmentNote.toLocation:id,name',

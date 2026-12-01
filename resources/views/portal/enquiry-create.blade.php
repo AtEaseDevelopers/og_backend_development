@@ -235,16 +235,23 @@
                     @endif
                 </select>
             </div>
-            {{-- "Same company" above the box, at the end of the label's line (user, 1 Dec 2026): small enough to share the
-                 line, so the row's boxes stay level --}}
-            <div class="og-company-field">
-                <div style="display:flex;flex-wrap:wrap-reverse;align-items:flex-end;justify-content:space-between;gap:0 .4rem">
-                    <label style="white-space:nowrap">Consignee (receiver) *</label>
-                    @if (filled($customerDefaults['name'] ?? null))
-                        <button type="button" class="btn secondary og-same-company" style="flex:none;margin-left:auto;padding:.1rem .45rem;font-size:.7rem;line-height:1.3;white-space:nowrap;margin-bottom:.25rem" onclick="useSameCompany(this)" title="Use your company's name (section 1)">Same company</button>
-                    @endif
-                </div>
-                <input data-name="consignee_name" required>
+            {{-- the customer's own consignee list (user, 2 Dec 2026), as on the admin's Create order: one chosen fills the
+                 name, phone, address, city, postcode and state; "+ New consignee" to type another. It replaces the
+                 "Same company" button here - the customer's own company is on the list --}}
+            <div>
+                <label>Consignee (receiver) *</label>
+                @if ($savedConsignees !== [])
+                    <select class="dest-consignee" required onchange="pickSavedConsignee(this)">
+                        <option value="">— Select consignee —</option>
+                        @foreach ($savedConsignees as $n => $saved)
+                            <option value="{{ $n }}">{{ $saved['label'] }}</option>
+                        @endforeach
+                        <option value="__new">+ New consignee</option>
+                    </select>
+                    <input data-name="consignee_name" placeholder="Consignee name" style="display:none">
+                @else
+                    <input data-name="consignee_name" required>
+                @endif
             </div>
             <div><label>Consignee phone</label><input data-name="consignee_phone"></div>
             <div><label>Drop-off type *</label>
@@ -478,6 +485,40 @@
         order.querySelector('.pickup-state').value = opt.dataset.state || '';
         order.querySelector('.pickup-maps').value = opt.dataset.maps || '';
         refreshPickupSelects(order);
+    }
+
+    // the customer's consignee list (user, 2 Dec 2026): one chosen fills the drop-off; "+ New consignee" shows the
+    // name box to type another
+    const savedConsignees = {{ \Illuminate\Support\Js::from($savedConsignees) }};
+    function pickSavedConsignee(sel) {
+        const row = sel.closest('.dest-row');
+        const name = field(row, 'consignee_name');
+        const typed = sel.value === '__new';
+        name.style.display = typed ? '' : 'none';
+        name.required = typed;
+        const saved = savedConsignees[sel.value];
+
+        if (typed) { name.value = ''; name.focus(); }
+        if (! saved) { if (! typed) name.value = ''; refreshDestinationSelects(sel.closest('.og-order')); return; }
+
+        const set = (key, value) => { const el = field(row, key); if (el) el.value = value || ''; };
+        set('consignee_name', saved.name); set('consignee_phone', saved.phone);
+        set('address', saved.address); set('city', saved.city); set('postcode', saved.postcode); set('state', saved.state);
+        const savedAddress = row.querySelector('.dest-saved');
+        if (savedAddress) savedAddress.value = '';
+        refreshDestinationSelects(sel.closest('.og-order'));
+        schedulePrices(sel.closest('.og-order'));
+    }
+    // a row filled from an order being corrected: its consignee shown as the saved one of that name, else as typed
+    function syncSavedConsignee(row) {
+        const sel = row.querySelector('.dest-consignee');
+        if (! sel) return;
+        const name = field(row, 'consignee_name');
+        const value = (name.value || '').trim();
+        const match = value === '' ? -1 : savedConsignees.findIndex(saved => saved.name.toLowerCase() === value.toLowerCase());
+        sel.value = match >= 0 ? String(match) : (value === '' ? '' : '__new');
+        name.style.display = sel.value === '__new' ? '' : 'none';
+        name.required = sel.value === '__new';
     }
 
     function pickSavedDestination(sel) {
@@ -811,6 +852,7 @@
         Object.entries(values).forEach(([k, v]) => { const el = field(row, k); if (el && v != null) el.value = v; });
         field(row, 'consignee_name').addEventListener('input', () => refreshDestinationSelects(order));
         order.querySelector('.og-destinations').appendChild(row);
+        syncSavedConsignee(row);
         onDestModeChange(row);
         const store = field(row, 'collect_store_id');
         if (store) showStoreAddress(store);

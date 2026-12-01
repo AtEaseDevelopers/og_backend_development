@@ -19,7 +19,7 @@
         <div><label>Monthly statement</label><input type="month" name="month" value="{{ $month ?? '' }}" onchange="this.form.from.value='';this.form.to.value='';this.form.submit()"></div>
         <div><label>Or from</label><input type="date" name="from" value="{{ request('from') }}"></div>
         <div><label>To</label><input type="date" name="to" value="{{ request('to') }}"></div>
-        <div class="actions" style="margin-bottom:.9rem"><a href="{{ route('portal.statement') }}">This month</a><button type="submit">Show</button></div>
+        <div class="actions" style="margin-bottom:.9rem"><a href="{{ route('portal.statement') }}">This month</a><noscript><button type="submit">Show</button></noscript></div>
     </form>
 </div>
 
@@ -33,7 +33,7 @@
     </div>
     @if ($statement['open_invoices'])
         <div class="table-scroll" style="margin-top:1rem">
-        <table>
+        <table data-og-filter>
             <thead><tr><th>Unpaid invoice</th><th>Date</th><th>Due</th><th>Days overdue</th><th style="text-align:right">Balance</th><th></th></tr></thead>
             <tbody>
             @foreach ($statement['open_invoices'] as $inv)
@@ -55,8 +55,8 @@
 <div class="card">
     <h3>Transactions</h3>
     <div class="table-scroll">
-    <table>
-        <thead><tr><th>Date</th><th>Type</th><th>Reference</th><th>Due</th><th style="text-align:right">Debit</th><th style="text-align:right">Credit</th><th style="text-align:right">Balance</th></tr></thead>
+    <table data-og-filter>
+        <thead><tr><th>Date</th><th data-filter>Type</th><th>Reference</th><th>Due</th><th style="text-align:right">Debit</th><th style="text-align:right">Credit</th><th style="text-align:right">Balance</th></tr></thead>
         <tbody>
             <tr><td>{{ $statement['from']->format('d/m/Y') }}</td><td colspan="5"><strong>Opening balance</strong></td><td style="text-align:right">{{ number_format($statement['opening'], 2) }}</td></tr>
             @forelse ($statement['rows'] as $row)

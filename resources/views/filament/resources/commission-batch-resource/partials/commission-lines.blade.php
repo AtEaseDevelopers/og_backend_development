@@ -31,7 +31,7 @@
                         {{ $do?->parent_do_id ? 'Subsheet' : 'Main' }} · {{ str_replace('_', ' ', $line->line_type) }}
                         <div class="cml-sub">{{ $line->driver?->name ?? 'Driver removed' }}</div>
                     </td>
-                    <td class="cml-num">RM {{ number_format((float) ($csn?->total_amount ?? 0), 2) }}</td>
+                    <td class="cml-num">RM {{ number_format((float) ($csn?->amountBeforeTax() ?? 0), 2) }}</td>
                     <td class="cml-num">RM {{ number_format((float) ($line->system_amount ?? $line->amount), 2) }}</td>
                     <td class="cml-num">
                         @if ($editable)
@@ -48,7 +48,7 @@
         </tbody>
         <tfoot>
             <tr>
-                @php $salesTotal = (float) $lines->unique('consignment_note_id')->sum(fn ($line) => (float) ($line->consignmentNote?->total_amount ?? 0)); $commissionTotal = $lines->sum(fn ($line) => $this->enteredAmount($line)); @endphp
+                @php $salesTotal = (float) $lines->unique('consignment_note_id')->sum(fn ($line) => (float) ($line->consignmentNote?->amountBeforeTax() ?? 0)); $commissionTotal = $lines->sum(fn ($line) => $this->enteredAmount($line)); @endphp
                 <td colspan="5"><strong>{{ $lines->pluck('consignment_note_id')->unique()->count() }} CSN(s)</strong></td>
                 <td class="cml-num"><strong>RM {{ number_format($salesTotal, 2) }}</strong></td>
                 <td></td>
