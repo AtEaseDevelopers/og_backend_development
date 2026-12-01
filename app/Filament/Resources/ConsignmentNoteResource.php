@@ -115,6 +115,15 @@ class ConsignmentNoteResource extends Resource
         return ! $record->isMovedIn() && \App\Support\Permissions::can(static::class, 'edit') && parent::canEdit($record);
     }
 
+    /** "Kuala Lumpur → Batu Pahat": the CSN's From and To, else its order's (as on the View page); null when neither. */
+    public static function routeOf(ConsignmentNote $record): ?string
+    {
+        $from = $record->fromLocation?->name ?? $record->quotation?->fromLocation?->name;
+        $to = $record->toLocation?->name ?? $record->quotation?->toLocation?->name ?? ($record->delivery_city ?: null);
+
+        return $from === null && $to === null ? null : ($from ?? '—').' → '.($to ?? '—');
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -174,6 +183,29 @@ class ConsignmentNoteResource extends Resource
                     ->sortable()
                     ->wrap()
                     ->description(fn (ConsignmentNote $record) => $record->salesperson?->name)
+                    ->toggleable(),
+                // consignor, consignee and route on the list (user, 2 Dec 2026), as the View page shows them: a consignor
+                // left blank on the order is "—", an older CSN without one is the customer
+                Tables\Columns\TextColumn::make('consignor_name')
+                    ->label('Consignor')
+                    ->state(fn (ConsignmentNote $record) => $record->consignor_name === '' ? null : ($record->consignor_name ?: $record->customer_name))
+                    ->tooltip(fn (ConsignmentNote $record) => $record->consignor_address ?: null)
+                    ->wrap()
+                    ->placeholder('—')
+                    ->sortable()
+                    ->toggleable(),
+                Tables\Columns\TextColumn::make('consignee_name')
+                    ->label('Consignee')
+                    ->tooltip(fn (ConsignmentNote $record) => $record->delivery_address ?: null)
+                    ->wrap()
+                    ->placeholder('—')
+                    ->sortable()
+                    ->toggleable(),
+                Tables\Columns\TextColumn::make('route')
+                    ->label('Route')
+                    ->state(fn (ConsignmentNote $record) => static::routeOf($record))
+                    ->wrap()
+                    ->placeholder('—')
                     ->toggleable(),
                 // what is carried (client, 27 Nov 2026: "1 pallet" was missing from the list): quantity, unit and item
                 // of the first line, "+2 more" for the rest (all of them on hover)

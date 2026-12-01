@@ -208,6 +208,8 @@ class ListConsignmentNotes extends ListRecords
         return $this->applyFilterBar(parent::getTableQuery())
             ->with([
                 'company:id,code,name', 'movedToCompany:id,code,name', 'movedBy:id,name', 'deliveryOrder.lorry', 'deliveryOrder.jobSheet:id,number,trip_no', 'lines', 'deliveryOrders.failedDelivery', 'quotation', 'transferCode',
+                // the Route column (user, 2 Dec 2026)
+                'fromLocation:id,name', 'toLocation:id,name', 'quotation.fromLocation:id,name', 'quotation.toLocation:id,name',
                 // a transfer code's staff see only the subsheets of their codes under each CSN (user, 10 Nov 2026)
                 'subsheets' => fn ($q) => ($codes = ConsignmentNoteResource::staffTransferCodes()) === null ? $q : $q->whereIn('transfer_code', $codes),
                 'subsheets.subLorry', 'subsheets.deliveryOrder', 'returnedCsn.receivedBy',
