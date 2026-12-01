@@ -394,12 +394,14 @@ class GenerateOrderBilling
             $invoice->lines()->create(['quotation_id' => $record->id, 'description' => $line['description'], 'amount' => $line['amount']]);
         }
 
-        $subtotal = round((float) $invoice->subtotal + collect($lines)->sum('amount'), 2);
+        $tax = round((float) $invoice->tax_amount + $this->taxShare($record, $amount), 2);
         $total = round((float) $invoice->total_amount + $amount, 2);
+        $subtotal = min(round((float) $invoice->subtotal + collect($lines)->sum('amount'), 2), round($total - $tax, 2));
 
         $invoice->update([
             'subtotal' => $subtotal,
-            'rounding_amount' => round($total - $subtotal, 2),
+            'tax_amount' => $tax,
+            'rounding_amount' => round($total - $subtotal - $tax, 2),
             'total_amount' => $total,
         ]);
         $invoice->quotations()->syncWithoutDetaching([$record->id]);
@@ -467,6 +469,12 @@ class GenerateOrderBilling
         return collect([$this->createInvoice($quotation, $type, (float) $quotation->total_amount, $status, $this->linesFromQuotation($quotation))]);
     }
 
+    /** The service tax inside an amount billed for a record: all of the record's tax, or its share of a part payment. */
+    private function taxShare(Quotation $record, float $amount): float
+    {
+        return \App\Support\InvoiceDocumentData::taxShare((float) $record->tax_amount, (float) $record->total_amount, $amount);
+    }
+
     /** @return list<array{description: string, amount: float}> */
     private function linesFromQuotation(Quotation $quotation): array
     {
@@ -485,8 +493,11 @@ class GenerateOrderBilling
     /** @param  list<array{description: string, amount: float}>  $lines */
     private function createInvoice(Quotation $quotation, string $type, float $total, InvoiceStatus $status, array $lines, ?Payment $payment = null): Invoice
     {
-        $subtotal = round(collect($lines)->sum('amount'), 2);
         $rounded = round($total, 2);
+        // the service tax is its own figure (client, 1 Dec 2026: a cash bill printed RM 15.90 charges and RM 0.00 tax);
+        // the charges are what is left, whether the lines carry the items (before tax) or the payment (with tax)
+        $tax = $this->taxShare($quotation, $rounded);
+        $subtotal = min(round(collect($lines)->sum('amount'), 2), round($rounded - $tax, 2));
         $dueDays = $type === 'term' ? (int) ($quotation->customer?->credit_term_days ?? 0) : 0;
 
         $invoice = Invoice::query()->create([
@@ -507,8 +518,8 @@ class GenerateOrderBilling
             'billing_month' => now()->format('Y-m'),
             'status' => $status->value,
             'subtotal' => $subtotal,
-            'tax_amount' => 0,
-            'rounding_amount' => round($rounded - $subtotal, 2),
+            'tax_amount' => $tax,
+            'rounding_amount' => round($rounded - $subtotal - $tax, 2),
             'total_amount' => $rounded,
             'invoice_date' => now()->toDateString(),
             'due_date' => now()->addDays($dueDays)->toDateString(),

@@ -34,13 +34,14 @@ class InvoiceDocumentData
         $taxAmount = (float) $invoice->tax_amount;
         $totalAmount = (float) $invoice->total_amount;
 
-        // an invoice raised from an order keeps the service tax on the order, not on itself: taken from the order(s)
-        // when it is exactly what separates the charges from the total
+        // an invoice raised from an order before 1 Dec 2026 was saved without its service tax (the tax sat in the
+        // charges or in the rounding): the tax is the order's, or the invoice's share of it on a part payment
         if ($taxAmount <= 0) {
-            $orderTax = (float) ($invoice->quotations->sum('tax_amount') ?: $invoice->quotation?->tax_amount);
+            $orders = $invoice->quotations->isNotEmpty() ? $invoice->quotations : collect([$invoice->quotation])->filter();
+            $taxAmount = static::taxShare((float) $orders->sum('tax_amount'), (float) $orders->sum('total_amount'), $totalAmount);
 
-            if ($orderTax > 0 && abs($subtotal + $orderTax - $totalAmount) < 0.05) {
-                $taxAmount = $orderTax;
+            if ($taxAmount > 0) {
+                $subtotal = round($totalAmount - $taxAmount, 2);
             }
         }
 
@@ -96,7 +97,8 @@ class InvoiceDocumentData
                 'phone' => $invoice->quotation?->customer_pic_phone ?: $customer?->phone,
                 'email' => $customer?->email,
             ],
-            'lines' => $this->lines($invoice),
+            // a line that carries the payment (with tax) prints the charges before tax, as the Amount column of a CSN's line
+            'lines' => $this->lines($invoice, abs((float) $invoice->lines->sum('amount') - $totalAmount) < 0.005 && $totalAmount > 0 ? $subtotal / $totalAmount : 1.0),
             'totals' => $this->totals($totalAmount, $taxAmount, $subtotal, $taxRate),
             'amount_in_words' => AmountInWords::ringgit($totalAmount),
             'disclaimer' => config('og.invoice.disclaimer'),
@@ -104,6 +106,12 @@ class InvoiceDocumentData
             // the e-Invoice QR (client, 6 Nov 2026): the LHDN validated link once the submission has a UUID, else blank
             'einvoice_qr' => $this->einvoiceQr($invoice),
         ];
+    }
+
+    /** The service tax inside an amount billed out of an order: all of the order's tax, or its share of a part of it. */
+    public static function taxShare(float $orderTax, float $orderTotal, float $amount): float
+    {
+        return $orderTax > 0 && $orderTotal > 0 ? round($orderTax * min(1, $amount / $orderTotal), 2) : 0.0;
     }
 
     /**
@@ -212,12 +220,12 @@ class InvoiceDocumentData
     }
 
     /** @return list<array<string, mixed>> */
-    private function lines(Invoice $invoice): array
+    private function lines(Invoice $invoice, float $beforeTax = 1.0): array
     {
         return $invoice->lines
             // one line per CSN (an invoice holding the same CSN several times prints it once)
             ->unique(fn ($line) => $line->consignment_note_id ? 'csn:'.$line->consignment_note_id : 'line:'.$line->id)
-            ->map(function ($line) {
+            ->map(function ($line) use ($beforeTax) {
                 $csn = $line->consignmentNote;
 
                 if ($csn) {
@@ -231,7 +239,7 @@ class InvoiceDocumentData
                     'from' => '—',
                     'to' => '—',
                     'sst' => '',
-                    'amount' => $this->formatAmount((float) $line->amount),
+                    'amount' => $this->formatAmount(round((float) $line->amount * $beforeTax, 2)),
                 ];
             })
             // one statement in date order (client, 30 Oct 2026: 1/9 → 30/9), then by CSN number
