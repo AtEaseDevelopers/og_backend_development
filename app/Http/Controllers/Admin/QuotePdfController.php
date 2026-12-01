@@ -68,7 +68,7 @@ class QuotePdfController
             'tables' => $this->rateTables($record),
             'minimums' => $this->minimumNotes($record, $blocks),
             // the additional charges block (user, 25 Nov 2026): each pickup point's pick-up minimum plus its extra charges
-            'extraCharges' => array_map(fn (array $line) => $line['label'].' ADD(+)  '.$this->rm($line['amount']).' PER SERVICE', \App\Support\QuoteExtraCharges::lines((array) $record->pairs)),
+            'extraCharges' => array_map(fn (array $line) => $line['label'].' ADD(+)  '.$this->rm($line['amount']).' PER SERVICE', \App\Support\QuoteExtraCharges::lines((array) $record->pairs, ((array) $record->form)['pickups'] ?? null)),
         ])->setPaper('a4');
 
         return \App\Support\PdfPageNumbers::stamp($pdf); // Page X of Y bottom right (client, 5 Nov 2026)

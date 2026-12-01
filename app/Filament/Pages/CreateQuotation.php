@@ -133,7 +133,7 @@ class CreateQuotation extends CreateOrder
                 'Accepted' => trim(($quote->accepted_by ? 'by '.$quote->accepted_by : '').($quote->accepted_at ? ' · '.$quote->accepted_at->format('d/m/Y') : '')) ?: null,
             ]),
             'products' => $products,
-            'extra' => \App\Support\QuoteExtraCharges::lines((array) $quote->pairs),
+            'extra' => \App\Support\QuoteExtraCharges::lines((array) $quote->pairs, $form['pickups'] ?? null),
         ];
     }
 
@@ -191,7 +191,9 @@ class CreateQuotation extends CreateOrder
                 }
             }
 
-            $this->pairs = $this->groupRows($rows, (array) ($quote->pairs ?: []));
+            $savedPickups = (array) (((array) $quote->form)['pickups'] ?? []);
+            $this->pairs = $this->groupRows($rows, $savedPickups !== [] ? (array) ($quote->pairs ?: []) : []);
+            $this->form['pickups'] = $this->pickupsFor($savedPickups);
             $this->orders = [$this->snapshotActive()];
 
             return;
@@ -202,6 +204,9 @@ class CreateQuotation extends CreateOrder
         if ($customerId > 0) {
             $this->prefillFromSpecialPrices($customerId);
         }
+
+        $this->form['pickups'] = $this->pickupsFor([]);
+        $this->orders = [$this->snapshotActive()];
     }
 
     /**
@@ -315,7 +320,65 @@ class CreateQuotation extends CreateOrder
             'lead_id' => '',
             'quote_date' => today()->toDateString(),
             'quote_type' => Quote::TYPE_CUSTOMER,
+            // the pickup locations of the quotation, each with its optional extra charges (client, 1 Dec 2026)
+            'pickups' => [['location_id' => '', 'extra_charge' => '']],
         ];
+    }
+
+    /**
+     * The pickups of a quotation: as saved, or - a quotation saved before 1 Dec 2026, or a new one - read from its
+     * rows (each pickup location and extra charges once). The rows no longer carry extra charges.
+     *
+     * @param  array<int, mixed>  $saved
+     * @return list<array{location_id: string, extra_charge: string}>
+     */
+    protected function pickupsFor(array $saved): array
+    {
+        $pickups = [];
+
+        foreach ($saved as $pickup) {
+            if (is_array($pickup)) {
+                $pickups[] = ['location_id' => (string) ($pickup['location_id'] ?? ''), 'extra_charge' => (string) ($pickup['extra_charge'] ?? '')];
+            }
+        }
+
+        if ($pickups === []) {
+            foreach ($this->pairs as $pair) {
+                $location = (string) ($pair['from_location_id'] ?? '');
+                $extra = is_numeric($pair['extra_charge'] ?? null) && (float) $pair['extra_charge'] > 0 ? (string) $pair['extra_charge'] : '';
+
+                if ($location !== '' || $extra !== '') {
+                    $pickups[$location.'|'.$extra] = ['location_id' => $location, 'extra_charge' => $extra];
+                }
+            }
+        }
+
+        foreach ($this->pairs as &$pair) {
+            $pair['extra_charge'] = '';
+        }
+
+        return array_values($pickups) ?: [['location_id' => '', 'extra_charge' => '']];
+    }
+
+    /**
+     * Every row is picked up at the first pickup location: what the price list's pick-up minimum, the PDF and the
+     * special price made by Accept by customer read. A first pickup still empty takes the rows' location (the
+     * customer's own area).
+     */
+    protected function pushPickup(): void
+    {
+        $this->form['pickups'] = array_values((array) ($this->form['pickups'] ?? [])) ?: [['location_id' => '', 'extra_charge' => '']];
+        $first = (string) ($this->form['pickups'][0]['location_id'] ?? '');
+
+        if ($first === '') {
+            $first = (string) (collect($this->pairs)->pluck('from_location_id')->filter()->first() ?? '');
+            $this->form['pickups'][0]['location_id'] = $first;
+        }
+
+        foreach ($this->pairs as &$pair) {
+            $pair['from_location_id'] = $first;
+            $pair['extra_charge'] = '';
+        }
     }
 
     /**
@@ -403,6 +466,10 @@ class CreateQuotation extends CreateOrder
     {
         abort_if($this->viewOnly, 403);
 
+        if (str_starts_with((string) $key, 'pickups.')) {
+            return;
+        }
+
         if ($key === 'party') {
             parent::updatingForm(str_starts_with((string) $value, 'customer:') ? substr((string) $value, 9) : '', 'customer_id');
 
@@ -414,6 +481,16 @@ class CreateQuotation extends CreateOrder
 
     /** Picking a customer fills section 1 as on Create order; picking a lead fills it with the lead's details. */
     public function updatedForm($value, string $key): void
+    {
+        // a pickup's own field needs nothing else; any other change (the customer: the rows take its area) goes first
+        if (! str_starts_with($key, 'pickups.')) {
+            $this->applyFormUpdate($value, $key);
+        }
+
+        $this->pushPickup();
+    }
+
+    protected function applyFormUpdate($value, string $key): void
     {
         if ($key !== 'party') {
             parent::updatedForm($value, $key);
@@ -502,6 +579,9 @@ class CreateQuotation extends CreateOrder
             'pairs.*.customer_do_number' => 'nullable|string|max:100',
             // the extra charges of a pickup card (user, 30 Nov 2026; of a product before), optional
             'pairs.*.extra_charge' => 'nullable|numeric|min:0|max:9999999',
+            'form.pickups' => 'array',
+            'form.pickups.*.location_id' => 'nullable|exists:locations,id',
+            'form.pickups.*.extra_charge' => 'nullable|numeric|min:0|max:9999999',
             // each product's drop-off location: its price list price, and its special price once accepted
             'pairs.*.to_location_id' => 'required|exists:locations,id',
             // the new product and the special price block of each row
@@ -523,6 +603,7 @@ class CreateQuotation extends CreateOrder
         return parent::orderValidationMessages() + [
             'form.party.required' => 'Select a customer or a lead (or create a new lead).',
             'pairs.*.to_location_id.required' => 'Select the drop-off location.',
+            'form.pickups.*.extra_charge.numeric' => 'Enter the extra charges as an amount.',
             'pairs.*.items.*.item_name.required' => 'Select the product, or type the new product\'s name.',
             'form.party.required_if' => 'Select a customer or lead (a price list needs none).',
             'pairs.*.items.*.special.range_a_from.required' => 'Enter range A: the quantity from and its price.',
@@ -630,7 +711,8 @@ class CreateQuotation extends CreateOrder
             $group++;
             $first = $rows[$indexes[0]];
             $prices = array_map(fn (int $n) => [$rows[$n]['drop_off_type'], $this->rangeFields((array) ($rows[$n]['items'][0]['special'] ?? []))], $indexes);
-            $cardKey = ($first['from_location_id'] ?? '').'|'.(is_numeric($first['extra_charge'] ?? null) ? (float) $first['extra_charge'] : '').'|'.md5(json_encode($prices));
+            // a card per drop-off location (client, 1 Dec 2026; per pickup location before)
+            $cardKey = ($first['to_location_id'] ?? '').'|'.md5(json_encode($prices));
             $cards[$cardKey] ??= count($cards) + 1;
 
             foreach ($indexes as $n) {
@@ -690,11 +772,26 @@ class CreateQuotation extends CreateOrder
         return array_diff_key($this->dropOffTypeOptions(), array_flip($used));
     }
 
-    /** "+ Add pickup location": a new card with one empty product. */
+    /** "+ Add pickup location": another pickup of the quotation, with its own extra charges. */
     public function addPickup(): void
     {
-        // its pickup location is chosen on the card (not the customer's own area again)
-        $this->pairs[] = array_merge($this->pairTemplate(), ['from_location_id' => '']);
+        $this->form['pickups'][] = ['location_id' => '', 'extra_charge' => ''];
+    }
+
+    /** ✕ on a pickup (a quotation keeps at least one). */
+    public function removePickup(int $index): void
+    {
+        if (isset($this->form['pickups'][$index]) && count($this->form['pickups']) > 1) {
+            unset($this->form['pickups'][$index]);
+            $this->pushPickup();
+        }
+    }
+
+    /** "+ Add drop-off location": a new card with one empty product. */
+    public function addDropOff(): void
+    {
+        $this->pairs[] = array_merge($this->pairTemplate(), ['to_location_id' => '']);
+        $this->pushPickup();
     }
 
     /** A field of a card's price row: a quantity range ("range_a_from" …) or the row's drop-off minimum. */
@@ -729,7 +826,7 @@ class CreateQuotation extends CreateOrder
         }
 
         $products = $this->cardProducts($index);
-        $template = array_merge($this->pairTemplate(), array_intersect_key($this->pairs[$index], array_flip(['pickup_group', 'from_location_id', 'extra_charge'])));
+        $template = array_merge($this->pairTemplate(), array_intersect_key($this->pairs[$index], array_flip(['pickup_group', 'from_location_id', 'to_location_id'])));
         $new = array_map(function (int $n) use ($template): array {
             $row = $template;
             $row['drop_off_type'] = ($this->pairs[$n]['drop_off_type'] ?? '') ?: DropOffType::Default->value;
@@ -795,8 +892,8 @@ class CreateQuotation extends CreateOrder
         }
     }
 
-    /** ✕ on a pickup card: all its products. */
-    public function removePickup(int $index): void
+    /** ✕ on a drop-off card: all its products. */
+    public function removeDropOff(int $index): void
     {
         if (isset($this->pairs[$index])) {
             $this->dropRows($this->groupRowIndexes($index, 'pickup_group'));
@@ -850,9 +947,15 @@ class CreateQuotation extends CreateOrder
             return;
         }
 
-        if (preg_match('/^\d+\.(from_location_id|extra_charge)$/', $key, $m)) {
+        if (preg_match('/^\d+\.to_location_id$/', $key)) {
             foreach ($this->groupRowIndexes($index, 'pickup_group') as $n) {
-                $this->pairs[$n][$m[1]] = $this->pairs[$index][$m[1]] ?? '';
+                $this->pairs[$n]['to_location_id'] = $this->pairs[$index]['to_location_id'] ?? '';
+                $now = $this->specialKey($n, 0);
+
+                // the price list's minimum charges for the new destination (not shown); the price rows stay as typed
+                if ($n !== $index && $now !== null && $now !== ($this->pairs[$n]['items'][0]['special_for'] ?? null)) {
+                    $this->prefillKeepingRows($n);
+                }
             }
 
             return;
@@ -879,7 +982,7 @@ class CreateQuotation extends CreateOrder
             return;
         }
 
-        if (! preg_match('/^\d+\.(to_location_id$|items\.0\.(?!special\.|ranges_shown))/', $key)) {
+        if (! preg_match('/^\d+\.items\.0\.(?!special\.|ranges_shown)/', $key)) {
             return;
         }
 
@@ -891,21 +994,30 @@ class CreateQuotation extends CreateOrder
                 continue;
             }
 
-            $this->pairs[$n]['to_location_id'] = $lead['to_location_id'] ?? '';
             $this->pairs[$n]['items'][0] = array_merge($lead['items'][0] ?? [], array_intersect_key($this->pairs[$n]['items'][0] ?? [], array_flip($own)));
             $now = $this->specialKey($n, 0);
 
             // the price list's minimum charges of the row's product, destination and drop-off type (not shown)
             if ($now !== null && $now !== ($this->pairs[$n]['items'][0]['special_for'] ?? null)) {
-                $this->prefillSpecial($n, 0);
+                $this->prefillKeepingRows($n);
             }
         }
     }
 
-    /** Section 3, the additional charges: each product's pick-up minimum plus its Extra charges, by pickup point. @return list<array{label: string, amount: float, minimum: float, extra: float}> */
-    public function extraChargeLines(array $pairs): array
+    /** A row takes the price list's minimum charges of its product and destination; its price rows stay as typed. */
+    private function prefillKeepingRows(int $n): void
     {
-        return \App\Support\QuoteExtraCharges::lines($pairs);
+        $typed = $this->rangeFields((array) ($this->pairs[$n]['items'][0]['special'] ?? []));
+        $this->prefillSpecial($n, 0);
+        $special = (array) ($this->pairs[$n]['items'][0]['special'] ?? []);
+        $this->pairs[$n]['items'][0]['special'] = array_merge(UomPriceRows::blankRow(), array_filter($special, fn ($k) => ! static::isRowField((string) $k), ARRAY_FILTER_USE_KEY), $typed);
+        $this->refreshItemPrice($n, 0);
+    }
+
+    /** Section 3, the additional charges: each product's pick-up minimum plus its Extra charges, by pickup point. @return list<array{label: string, amount: float, minimum: float, extra: float}> */
+    public function extraChargeLines(array $pairs, ?array $pickups = null): array
+    {
+        return \App\Support\QuoteExtraCharges::lines($pairs, $pickups);
     }
 
     /** "+ Add range": the next quantity range of a row's special price block is shown (range A always is). */
@@ -919,7 +1031,7 @@ class CreateQuotation extends CreateOrder
     {
         abort_if($this->viewOnly, 403);
 
-        if (in_array($method, ['showRange', 'duplicatePair', 'addPickup', 'addQuoteProduct', 'addDropOffType', 'removeDropOffType', 'removeQuoteProduct', 'removePickup'], true) && isset($this->orders[$index])) {
+        if (in_array($method, ['showRange', 'duplicatePair', 'addPickup', 'removePickup', 'addDropOff', 'removeDropOff', 'addQuoteProduct', 'addDropOffType', 'removeDropOffType', 'removeQuoteProduct'], true) && isset($this->orders[$index])) {
             $this->switchToOrder($index);
             $this->{$method}(...array_map('intval', $arguments));
             $this->stashActive();
@@ -1134,6 +1246,7 @@ class CreateQuotation extends CreateOrder
         $this->stashActive();
         $this->resetErrorBag();
         $this->errorOrder = null;
+        $this->pushPickup();
         $this->validateWorkingOrder();
 
         $branch = CurrentCompany::branch();
@@ -1178,6 +1291,7 @@ class CreateQuotation extends CreateOrder
                         'salesperson_id' => $this->form['salesperson_id'] ?: null,
                         'contact_person_id' => $this->form['contact_person_id'] ?: null,
                         'order_type' => $this->form['order_type'] ?? null,
+                        'pickups' => array_values((array) ($this->form['pickups'] ?? [])),
                     ],
                     'pairs' => $this->quotePairs(),
                     'total_amount' => $this->pairTotals()['total'],

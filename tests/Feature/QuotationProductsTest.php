@@ -82,11 +82,11 @@ class QuotationProductsTest extends TestCase
 
         $page = Livewire::test(CreateQuotation::class)
             ->assertSee('3. Additional charges')
-            ->set('orders.0.pairs.0.from_location_id', (string) $rawang)
+            ->set('orders.0.form.pickups.0.location_id', (string) $rawang)
             ->set('orders.0.pairs.0.items.0.kind', Uom::MEASUREMENT)
             ->assertSee('Extra charges (RM)')
             ->set('orders.0.pairs.0.items.0.special.pickup_min_charge', '100')
-            ->set('orders.0.pairs.0.extra_charge', '250')
+            ->set('orders.0.form.pickups.0.extra_charge', '250')
             ->assertSee('PICK UP POINT RAWANG')
             ->assertSee('350.00')
             // an Item row lists the items of its sub-category (it listed none: the option's value was a number)
@@ -100,7 +100,6 @@ class QuotationProductsTest extends TestCase
             ->assertSee('Test Lorry 10 FT')
             // Duplicate: the same product again under it
             ->call('inOrder', 0, 'duplicatePair', 0)
-            ->assertSet('orders.0.pairs.1.extra_charge', '250')
             ->assertSet('orders.0.pairs.1.from_location_id', (string) $rawang)
             ->assertSee('Product 2');
         $this->assertCount(2, $page->get('orders.0.pairs'));
@@ -180,7 +179,8 @@ class QuotationProductsTest extends TestCase
             ->assertSee('RM 55.00')
             ->assertSeeHtml(e(\App\Filament\Resources\CustomerResource::specialPriceUrl($customer)))
             ->assertDontSeeHtml('<input type="text"')
-            ->assertSet('orders.0.pairs.0.extra_charge', '250');
+            // the extra charges of the row are the pickup's now
+            ->assertSet('orders.0.form.pickups.0.extra_charge', '250');
         $page->call('save')->assertForbidden();
         $this->assertSame('250', (string) $quote->fresh()->pairs[0]['extra_charge']);
 

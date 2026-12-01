@@ -1,19 +1,26 @@
-{{-- Create quotation, section 2 (user, 30 Nov 2026): a card per pickup location with its optional extra charges; in
-     the card its price rows (one per drop-off type: quantity from / to, price, fixed charge) and under them its
-     products, row by row, all quoted at those prices. The quotation is kept as one row per product and drop-off type (pricing, Accept by customer and the PDF
-     read it): the first row of a card carries the card's fields, the first row of a product its product fields
-     (CreateQuotation::syncGroups copies them to the other rows). No minimum charge boxes: the pick-up, construction
-     site and drop-off minimums come from the price list. --}}
+{{-- Create quotation, section 2 (client, 1 Dec 2026): the pickups on top - a row each, with its optional extra
+     charges - then a card per drop-off location; in the card its price rows (one per drop-off type: quantity from /
+     to, price, fixed charge) and under them its products, row by row, all quoted at those prices; a product has no
+     drop-off location of its own. The quotation is kept as one row per product and drop-off type (pricing, Accept by
+     customer and the PDF read it), each picked up at the first pickup; the pickups are kept apart (form.pickups).
+     The first row of a card carries the card's fields, the first row of a product its product fields
+     (CreateQuotation::syncGroups copies them to the other rows). --}}
 @php
     $limitLabels = \App\Filament\Resources\UomResource::LIMITS;
     $decimalOnly = "\$el.value = \$el.value.replace(/[^0-9.]/g, '').replace(/(\\..*)\\./g, '\$1')";
     $tree = $this->quoteTree($pairs);
     $productCount = array_sum(array_map(fn ($card) => count($card['products']), $tree));
     $allTypes = $this->dropOffTypeOptions();
+    $pickups = array_values((array) ($form['pickups'] ?? [])) ?: [['location_id' => '', 'extra_charge' => '']];
 @endphp
 <style>
     .ow-page .ow-q-pickup { border: 1px solid rgb(100 116 139 / .75); border-radius: .5rem; overflow: hidden; }
     .ow-page .ow-q-pickup + .ow-q-pickup { margin-top: .9rem; }
+    .ow-page .ow-q-pickups { display: grid; gap: .45rem; margin-bottom: .9rem; }
+    .ow-page .ow-q-pickup-line { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem .9rem; }
+    .ow-page .ow-q-pickup-line .ow-q-product-title { align-self: center; font-size: .85rem; min-width: 5rem; }
+    .ow-page .ow-q-pickup-line .ow-dim { min-width: 12rem; }
+    .ow-page .ow-q-pickup-line .ow-actions { align-self: center; }
     .ow-page .ow-q-pickup-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem .9rem; padding: .5rem .7rem; background: rgb(226 232 240); border-bottom: 1px solid rgb(100 116 139 / .5); }
     .dark .ow-page .ow-q-pickup-bar { background: rgb(30 41 59); }
     .ow-page .ow-q-pickup-bar .ow-q-product-title { align-self: center; font-size: .85rem; min-width: 5rem; }
@@ -40,17 +47,15 @@
 </style>
 <div class="ow-card ow-card-pad" @if ($this->isViewOnly()) inert @endif>
     <div class="ow-card-title">2. Products</div>
-    @foreach ($tree as $pn => $card)
-        @php
-            $pl = $card['lead'];
-            $prow = "orders.{$oi}.pairs.{$pl}";
-        @endphp
-        <div class="ow-q-pickup" wire:key="ow-q{{ $oi }}-pickup-{{ $pairs[$pl]['pickup_group'] ?? $pn }}">
-            <div class="ow-q-pickup-bar">
+    {{-- the pickups of the quotation (client, 1 Dec 2026): a row each with its optional extra charges; the drop-off
+         cards under them hold the prices and the products --}}
+    <div class="ow-q-pickups">
+        @foreach ($pickups as $pn => $pickup)
+            <div class="ow-q-pickup-line" wire:key="ow-q{{ $oi }}-pickup-{{ $pn }}">
                 <span class="ow-q-product-title">Pickup {{ $pn + 1 }}</span>
                 <label class="ow-dim">
                     <span>Pickup location</span>
-                    <select wire:model.live="{{ $prow }}.from_location_id" class="ow-select" aria-label="Pickup location">
+                    <select wire:model.live="orders.{{ $oi }}.form.pickups.{{ $pn }}.location_id" class="ow-select" aria-label="Pickup location {{ $pn + 1 }}">
                         <option value="">— Select —</option>
                         @foreach ($locations as $id => $label)
                             <option value="{{ $id }}">{{ $label }}</option>
@@ -59,12 +64,39 @@
                 </label>
                 <label class="ow-dim">
                     <span title="Optional. Added to the pick-up minimum of this pickup location: together they are its charge in section 3 and on the quotation PDF">Extra charges (RM) · optional</span>
-                    <input type="text" inputmode="decimal" autocomplete="off" wire:model.live.debounce.600ms="{{ $prow }}.extra_charge" class="ow-input" placeholder="None" x-on:input="{{ $decimalOnly }}">
-                    @error($ep.'pairs.'.$pl.'.extra_charge')<div class="ow-field-error">{{ $message }}</div>@enderror
+                    <input type="text" inputmode="decimal" autocomplete="off" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.pickups.{{ $pn }}.extra_charge" class="ow-input" placeholder="None" aria-label="Extra charges of pickup {{ $pn + 1 }}" x-on:input="{{ $decimalOnly }}">
+                    @error($ep.'form.pickups.'.$pn.'.extra_charge')<div class="ow-field-error">{{ $message }}</div>@enderror
+                </label>
+                @if (count($pickups) > 1)
+                    <span class="ow-actions">
+                        <button type="button" wire:click="inOrder({{ $oi }}, 'removePickup', {{ $pn }})" class="ow-icon-btn" title="Remove this pickup location" aria-label="Remove pickup {{ $pn + 1 }}">✕</button>
+                    </span>
+                @endif
+            </div>
+        @endforeach
+        <div><button type="button" wire:click="inOrder({{ $oi }}, 'addPickup')" class="ow-btn-link">+ Add pickup location</button></div>
+    </div>
+    @foreach ($tree as $pn => $card)
+        @php
+            $pl = $card['lead'];
+            $prow = "orders.{$oi}.pairs.{$pl}";
+        @endphp
+        <div class="ow-q-pickup" wire:key="ow-q{{ $oi }}-dropoff-{{ $pairs[$pl]['pickup_group'] ?? $pn }}">
+            <div class="ow-q-pickup-bar">
+                <span class="ow-q-product-title">Drop off {{ $pn + 1 }}</span>
+                <label class="ow-dim">
+                    <span>Drop-off location <span class="ow-req">*</span></span>
+                    <select wire:model.live="{{ $prow }}.to_location_id" class="ow-select" aria-label="Drop-off location {{ $pn + 1 }}">
+                        <option value="">— Select —</option>
+                        @foreach ($locations as $id => $label)
+                            <option value="{{ $id }}">{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    @error($ep.'pairs.'.$pl.'.to_location_id')<div class="ow-field-error">{{ $message }}</div>@enderror
                 </label>
                 @if (count($tree) > 1)
                     <span class="ow-actions">
-                        <button type="button" wire:click="inOrder({{ $oi }}, 'removePickup', {{ $pl }})" wire:confirm="Remove this pickup location and its products?" class="ow-icon-btn" title="Remove this pickup location and its products" aria-label="Remove this pickup location">✕</button>
+                        <button type="button" wire:click="inOrder({{ $oi }}, 'removeDropOff', {{ $pl }})" wire:confirm="Remove this drop-off location and its products?" class="ow-icon-btn" title="Remove this drop-off location and its products" aria-label="Remove drop off {{ $pn + 1 }}">✕</button>
                     </span>
                 @endif
             </div>
@@ -222,16 +254,7 @@
                                     <input type="text" inputmode="decimal" autocomplete="off" wire:model.live.debounce.600ms="{{ $field }}.weight" class="ow-input" x-on:input="{{ $decimalOnly }}">
                                 </label>
                                 @endif
-                                <label class="ow-dim">
-                                    <span>Drop-off location <span class="ow-req">*</span></span>
-                                    <select wire:model.live="{{ $row }}.to_location_id" class="ow-select" aria-label="Drop-off location">
-                                        <option value="">— Select —</option>
-                                        @foreach ($locations as $id => $label)
-                                            <option value="{{ $id }}">{{ $label }}</option>
-                                        @endforeach
-                                    </select>
-                                    @error($ep.'pairs.'.$i.'.to_location_id')<div class="ow-field-error">{{ $message }}</div>@enderror
-                                </label>
+                                {{-- no drop-off location on a product (client, 1 Dec 2026): it is the card's --}}
                                 <div class="ow-q-row-actions">
                                 <span class="ow-actions">
                                     <button type="button" wire:click="inOrder({{ $oi }}, 'duplicatePair', {{ $i }})" class="ow-btn ow-btn-sm" title="Add the same product again under this one, to change what differs">Duplicate</button>
@@ -274,7 +297,7 @@
         </div>
     @endforeach
     <div style="margin-top:.7rem">
-        <button type="button" wire:click="inOrder({{ $oi }}, 'addPickup')" class="ow-btn ow-btn-sm">+ Add pickup location</button>
+        <button type="button" wire:click="inOrder({{ $oi }}, 'addDropOff')" class="ow-btn ow-btn-sm">+ Add drop-off location</button>
     </div>
     @foreach ($productKinds as $kindValue => $kindLabel)
         <datalist id="ow-sub-{{ $kindValue }}">
@@ -287,11 +310,11 @@
 
 {{-- 3. Additional charges (user, 25 Nov 2026): a summary, also printed under the quotation PDF - each pickup point's
      pick-up minimum plus the Extra charges of its product --}}
-@php $extraLines = $this->extraChargeLines($pairs); @endphp
+@php $extraLines = $this->extraChargeLines($pairs, $pickups); @endphp
 <div class="ow-card ow-card-pad">
     <div class="ow-card-title">3. Additional charges</div>
     @if ($extraLines === [])
-        <p class="ow-muted" style="margin:0">None yet. Each pickup location chosen above is listed here with its default pick-up minimum plus its extra charges.</p>
+        <p class="ow-muted" style="margin:0">None yet. Each pickup location chosen in section 2 is listed here with its default pick-up minimum plus its extra charges.</p>
     @else
         <div class="ow-table-wrap">
             <table class="ow-price-table">

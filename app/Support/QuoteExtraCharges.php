@@ -22,11 +22,36 @@ class QuoteExtraCharges
      * @param  array<int, array<string, mixed>>  $pairs  the quotation's product blocks
      * @return list<array{label: string, amount: float, minimum: float, extra: float}>
      */
-    public static function lines(array $pairs): array
+    public static function lines(array $pairs, ?array $pickups = null): array
     {
         $rows = [];
         $pairs = array_values($pairs);
         $standard = (float) config('og.quotation.pickup_min_charge', 250);
+
+        // the quotation's own pickups (client, 1 Dec 2026): one line each - the pick-up minimum (the highest the
+        // quoted rows carry, else the standard one) plus that pickup's extra charges
+        if (filled($pickups)) {
+            $carried = collect($pairs)->map(fn ($pair) => (($pair['items'] ?? [])[0] ?? [])['special']['pickup_min_charge'] ?? null)->filter(fn ($v) => is_numeric($v) && (float) $v > 0)->max();
+            $names = Location::query()->withTrashed()->whereIn('id', array_filter(array_column($pickups, 'location_id')))->pluck('name', 'id');
+            $lines = [];
+
+            foreach (array_values($pickups) as $n => $pickup) {
+                $location = filled($pickup['location_id'] ?? null) ? (int) $pickup['location_id'] : null;
+                $extra = is_numeric($pickup['extra_charge'] ?? null) ? (float) $pickup['extra_charge'] : 0.0;
+                $minimum = $location ? (float) ($carried ?: $standard) : 0.0;
+
+                if ($minimum + $extra > 0) {
+                    $lines[] = [
+                        'label' => $location ? 'PICK UP POINT '.mb_strtoupper((string) ($names[$location] ?? '')) : 'PICKUP '.($n + 1),
+                        'amount' => round($minimum + $extra, 2),
+                        'minimum' => $minimum,
+                        'extra' => $extra,
+                    ];
+                }
+            }
+
+            return $lines;
+        }
         // the pick-up minimum of a pickup card: the highest its rows carry (a row saved before the cards is its own card)
         $card = fn (array $pair, int $n) => filled($pair['pickup_group'] ?? null) ? 'card:'.$pair['pickup_group'] : 'row:'.$n;
         $carried = [];
