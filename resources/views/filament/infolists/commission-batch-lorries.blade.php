@@ -36,7 +36,7 @@
     <p class="text-sm text-gray-500 dark:text-gray-400">No commission line yet: the returned CSNs' deliveries have no driver, or no CSN was returned before the cutoff.</p>
 @else
     <div class="cbl-panel">
-        @if ($groups->isNotEmpty() || $companies->isNotEmpty() || $lorryNumbers->isNotEmpty())
+        @if ($companies->isNotEmpty() || $lorryNumbers->isNotEmpty())
             <div class="cbl-filters">
                 <label>Lorry
                     <select class="cbl-select" data-cbl-filter="lorry" aria-label="Filter by lorry">
