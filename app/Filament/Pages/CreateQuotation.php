@@ -133,7 +133,7 @@ class CreateQuotation extends CreateOrder
                 'Accepted' => trim(($quote->accepted_by ? 'by '.$quote->accepted_by : '').($quote->accepted_at ? ' · '.$quote->accepted_at->format('d/m/Y') : '')) ?: null,
             ]),
             'products' => $products,
-            'extra' => \App\Support\QuoteExtraCharges::lines((array) $quote->pairs, $form['pickups'] ?? null),
+            'extra' => \App\Support\QuoteExtraCharges::lines((array) $quote->pairs, $form['pickups'] ?? null, $form['pickup_min_charge'] ?? null),
         ];
     }
 
@@ -250,7 +250,7 @@ class CreateQuotation extends CreateOrder
             $pickup = $named[0] ?? null;
 
             foreach ($named as $id) {
-                $pickups[(string) $id] = ['location_id' => (string) $id, 'extra_charge' => '', 'min_charge' => ''];
+                $pickups[(string) $id] = ['location_id' => (string) $id, 'extra_charge' => ''];
             }
             $dropOff = ($price['drop_off_type'] ?? '') ?: DropOffType::Default->value;
             $item = array_merge($this->itemTemplate(), [
@@ -329,8 +329,9 @@ class CreateQuotation extends CreateOrder
             'quote_date' => today()->toDateString(),
             'quote_type' => Quote::TYPE_CUSTOMER,
             // the pickup locations of the quotation, each with its optional extra charges (client, 1 Dec 2026)
-            'pickups' => [['location_id' => '', 'extra_charge' => '', 'min_charge' => '']],
-            // the construction site minimum printed under the quotation; empty = the default
+            'pickups' => [['location_id' => '', 'extra_charge' => '']],
+            // the default charges of the quotation, filled at the top of section 3; empty = the price list's
+            'pickup_min_charge' => '',
             'construction_min_charge' => '',
         ];
     }
@@ -348,7 +349,7 @@ class CreateQuotation extends CreateOrder
 
         foreach ($saved as $pickup) {
             if (is_array($pickup)) {
-                $pickups[] = ['location_id' => (string) ($pickup['location_id'] ?? ''), 'extra_charge' => (string) ($pickup['extra_charge'] ?? ''), 'min_charge' => (string) ($pickup['min_charge'] ?? '')];
+                $pickups[] = ['location_id' => (string) ($pickup['location_id'] ?? ''), 'extra_charge' => (string) ($pickup['extra_charge'] ?? '')];
             }
         }
 
@@ -358,7 +359,7 @@ class CreateQuotation extends CreateOrder
                 $extra = is_numeric($pair['extra_charge'] ?? null) && (float) $pair['extra_charge'] > 0 ? (string) $pair['extra_charge'] : '';
 
                 if ($location !== '' || $extra !== '') {
-                    $pickups[$location.'|'.$extra] = ['location_id' => $location, 'extra_charge' => $extra, 'min_charge' => ''];
+                    $pickups[$location.'|'.$extra] = ['location_id' => $location, 'extra_charge' => $extra];
                 }
             }
         }
@@ -367,7 +368,7 @@ class CreateQuotation extends CreateOrder
             $pair['extra_charge'] = '';
         }
 
-        return array_values($pickups) ?: [['location_id' => '', 'extra_charge' => '', 'min_charge' => '']];
+        return array_values($pickups) ?: [['location_id' => '', 'extra_charge' => '']];
     }
 
     /**
@@ -377,7 +378,7 @@ class CreateQuotation extends CreateOrder
      */
     protected function pushPickup(): void
     {
-        $this->form['pickups'] = array_values((array) ($this->form['pickups'] ?? [])) ?: [['location_id' => '', 'extra_charge' => '', 'min_charge' => '']];
+        $this->form['pickups'] = array_values((array) ($this->form['pickups'] ?? [])) ?: [['location_id' => '', 'extra_charge' => '']];
         $first = (string) ($this->form['pickups'][0]['location_id'] ?? '');
 
         if ($first === '') {
@@ -592,7 +593,7 @@ class CreateQuotation extends CreateOrder
             'form.pickups' => 'array',
             'form.pickups.*.location_id' => 'nullable|exists:locations,id',
             'form.pickups.*.extra_charge' => 'nullable|numeric|min:0|max:9999999',
-            'form.pickups.*.min_charge' => 'nullable|numeric|min:0|max:9999999',
+            'form.pickup_min_charge' => 'nullable|numeric|min:0|max:9999999',
             'form.construction_min_charge' => 'nullable|numeric|min:0|max:9999999',
             // each product's drop-off location: its price list price, and its special price once accepted
             'pairs.*.to_location_id' => 'required|exists:locations,id',
@@ -786,7 +787,7 @@ class CreateQuotation extends CreateOrder
     /** "+ Add pickup location": another pickup of the quotation, with its own extra charges. */
     public function addPickup(): void
     {
-        $this->form['pickups'][] = ['location_id' => '', 'extra_charge' => '', 'min_charge' => ''];
+        $this->form['pickups'][] = ['location_id' => '', 'extra_charge' => ''];
     }
 
     /** ✕ on a pickup (a quotation keeps at least one). */
@@ -984,9 +985,15 @@ class CreateQuotation extends CreateOrder
         return \App\Support\QuoteExtraCharges::notes($pairs, $form, ($form['quote_type'] ?? null) === Quote::TYPE_PRICE_LIST);
     }
 
-    public function extraChargeLines(array $pairs, ?array $pickups = null): array
+    public function extraChargeLines(array $pairs, ?array $pickups = null, mixed $pickupMinimum = null): array
     {
-        return \App\Support\QuoteExtraCharges::lines($pairs, $pickups);
+        return \App\Support\QuoteExtraCharges::lines($pairs, $pickups, $pickupMinimum);
+    }
+
+    /** Section 3, the result: the drop-off minimums keyed in on section 2's price rows. @return list<array{label: string, amount: float}> */
+    public function dropOffMinimumLines(array $pairs): array
+    {
+        return \App\Support\QuoteExtraCharges::dropOffMinimums($pairs);
     }
 
     /** "+ Add range": the next quantity range of a row's special price block is shown (range A always is). */
@@ -1261,6 +1268,7 @@ class CreateQuotation extends CreateOrder
                         'contact_person_id' => $this->form['contact_person_id'] ?: null,
                         'order_type' => $this->form['order_type'] ?? null,
                         'pickups' => array_values((array) ($this->form['pickups'] ?? [])),
+                        'pickup_min_charge' => is_numeric($this->form['pickup_min_charge'] ?? null) ? (string) $this->form['pickup_min_charge'] : '',
                         'construction_min_charge' => is_numeric($this->form['construction_min_charge'] ?? null) ? (string) $this->form['construction_min_charge'] : '',
                     ],
                     'pairs' => $this->quotePairs(),

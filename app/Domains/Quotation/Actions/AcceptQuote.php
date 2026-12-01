@@ -114,9 +114,8 @@ class AcceptQuote
 
         // the minimums keyed in on the quotation's section 3 (client, 1 Dec 2026) are the special price's
         $form = (array) $quote->form;
-        $keyedPickup = collect((array) ($form['pickups'] ?? []))->filter(fn ($p) => filled($p['location_id'] ?? null) && is_numeric($p['min_charge'] ?? null))->max('min_charge');
         $keyedMinimums = array_filter([
-            'pickup_min_charge' => $keyedPickup,
+            'pickup_min_charge' => is_numeric($form['pickup_min_charge'] ?? null) ? $form['pickup_min_charge'] : null,
             'construction_min_charge' => is_numeric($form['construction_min_charge'] ?? null) ? $form['construction_min_charge'] : null,
         ], fn ($v) => $v !== null);
 

@@ -319,24 +319,41 @@
     @endforeach
 </div>
 
-{{-- 3. Additional charges: what the quotation PDF prints at its bottom (user, 25 Nov 2026; client, 1 Dec 2026) - a
-     line per pickup (its pick-up minimum, which can be changed here, plus its extra charges), then the notes: the
-     minimum charge per pick up, the construction site minimum (can be changed) and the surcharge line --}}
+{{-- 3. Additional charges (client, 1 Dec 2026). On top the default charges to fill in: the pick-up minimum and the
+     construction site minimum (empty = the price list's, shown grey). Under them the result, nothing to type: what
+     section 2 gives - a line per pickup (pick-up minimum + its extra charges), a line per drop-off minimum keyed in
+     on a price row ("Drop off Air Hitam · Shopping Centre 30.00") - and the notes the PDF prints at its bottom. --}}
 @php
-    $extraLines = $this->extraChargeLines($pairs, $pickups);
+    $extraLines = $this->extraChargeLines($pairs, $pickups, $form['pickup_min_charge'] ?? null);
+    $dropOffLines = $this->dropOffMinimumLines($pairs);
     $quoteNotes = $this->quoteNotes($pairs, $form);
 @endphp
 <div class="ow-card ow-card-pad" @if ($this->isViewOnly()) inert @endif>
     <div class="ow-card-title">3. Additional charges</div>
-    @if ($extraLines === [])
-        <p class="ow-muted" style="margin:0 0 .6rem">No pickup location yet. Each pickup location chosen in section 2 is listed here with its pick-up minimum plus its extra charges.</p>
+    <div class="ow-q-products-title">Default charges <span class="ow-muted">· fill in to change; empty = the default shown</span></div>
+    <div class="ow-q-note-edit">
+        <label class="ow-dim">
+            <span>Pick-up minimum (RM)</span>
+            <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.pickup_min_charge" class="ow-input" placeholder="{{ number_format($quoteNotes['pickup_default'], 2, '.', '') }}" aria-label="Pick-up minimum" x-on:input="{{ $decimalOnly }}">
+            @error($ep.'form.pickup_min_charge')<div class="ow-field-error">{{ $message }}</div>@enderror
+        </label>
+        <label class="ow-dim">
+            <span>Construction site minimum (RM)</span>
+            <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.construction_min_charge" class="ow-input" placeholder="{{ number_format($quoteNotes['construction_default'], 2, '.', '') }}" aria-label="Construction site minimum" x-on:input="{{ $decimalOnly }}">
+            @error($ep.'form.construction_min_charge')<div class="ow-field-error">{{ $message }}</div>@enderror
+        </label>
+    </div>
+
+    <div class="ow-q-products-title" style="margin-top:1rem">Result <span class="ow-muted">· from section 2 and the defaults above, as printed on the quotation</span></div>
+    @if ($extraLines === [] && $dropOffLines === [])
+        <p class="ow-muted" style="margin:0 0 .6rem">Nothing yet. Each pickup location and each drop-off minimum keyed in section 2 is listed here.</p>
     @else
         <div class="ow-table-wrap">
             <table class="ow-price-table">
                 <thead>
                     <tr>
                         <th>Charge</th>
-                        <th class="ow-num" title="The default comes from the price list. Type another amount to change it for this pickup; clear it to go back to the default">Pick-up minimum (RM) · can be changed</th>
+                        <th class="ow-num">Minimum (RM)</th>
                         <th class="ow-num">Extra charges (RM)</th>
                         <th class="ow-num">Total (RM)</th>
                     </tr>
@@ -345,15 +362,16 @@
                     @foreach ($extraLines as $line)
                         <tr>
                             <td>{{ $line['label'] }} <span class="ow-muted">ADD(+) · per service</span></td>
-                            <td class="ow-num">
-                                @if (($line['default'] ?? null) !== null)
-                                    <input type="text" inputmode="decimal" autocomplete="off" style="width:8rem;text-align:right" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.pickups.{{ $line['index'] }}.min_charge" class="ow-input" placeholder="{{ number_format($line['default'], 2, '.', '') }}" aria-label="Pick-up minimum of {{ $line['label'] }}" x-on:input="{{ $decimalOnly }}">
-                                    @error($ep.'form.pickups.'.$line['index'].'.min_charge')<div class="ow-field-error">{{ $message }}</div>@enderror
-                                @else
-                                    {{ number_format($line['minimum'], 2) }}
-                                @endif
-                            </td>
+                            <td class="ow-num">{{ number_format($line['minimum'], 2) }}</td>
                             <td class="ow-num">{{ number_format($line['extra'], 2) }}</td>
+                            <td class="ow-num"><strong>{{ number_format($line['amount'], 2) }}</strong></td>
+                        </tr>
+                    @endforeach
+                    @foreach ($dropOffLines as $line)
+                        <tr>
+                            <td>{{ $line['label'] }} <span class="ow-muted">· drop-off minimum</span></td>
+                            <td class="ow-num">{{ number_format($line['amount'], 2) }}</td>
+                            <td class="ow-num">—</td>
                             <td class="ow-num"><strong>{{ number_format($line['amount'], 2) }}</strong></td>
                         </tr>
                     @endforeach
@@ -361,18 +379,9 @@
             </table>
         </div>
     @endif
-    {{-- the notes at the bottom of the PDF --}}
     <div class="ow-q-notes">
-        <div class="ow-q-products-title">Notes printed at the bottom of the quotation</div>
         <div>* {{ $quoteNotes['lines'][0] }}</div>
-        <div class="ow-q-note-edit">
-            <span>* {{ $quoteNotes['lines'][1] }}</span>
-            <label class="ow-dim">
-                <span>Construction site minimum (RM) · can be changed</span>
-                <input type="text" inputmode="decimal" autocomplete="off" style="width:8rem" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.construction_min_charge" class="ow-input" placeholder="{{ number_format($quoteNotes['construction_default'], 2, '.', '') }}" aria-label="Construction site minimum" x-on:input="{{ $decimalOnly }}">
-                @error($ep.'form.construction_min_charge')<div class="ow-field-error">{{ $message }}</div>@enderror
-            </label>
-        </div>
+        <div>* {{ $quoteNotes['lines'][1] }}</div>
         <div>* {{ $quoteNotes['surcharge'] }}</div>
     </div>
 </div>

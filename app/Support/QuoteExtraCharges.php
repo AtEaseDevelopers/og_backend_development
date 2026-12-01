@@ -24,25 +24,26 @@ class QuoteExtraCharges
      */
     /**
      * The notes printed under a quotation (section 3 of Create quotation shows them, client 1 Dec 2026): the minimum
-     * charge per pick up - the highest pick-up minimum of the quotation's pickups, else of its rows, else the standard
+     * charge per pick up - the one keyed in on the quotation, else the highest its rows carry, else the standard
      * one - and the construction site minimum - the one keyed in on the quotation, else the highest its rows carry,
      * else the standard one.
      *
      * @param  array<string, mixed>  $form  the quotation's form (pickups, construction_min_charge)
-     * @return array{pickup: float, construction: float, construction_default: float, lines: list<string>}
+     * @return array{pickup: float, pickup_default: float, construction: float, construction_default: float, lines: list<string>, surcharge: string}
      */
     public static function notes(array $pairs, array $form, bool $priceList = false): array
     {
         $carried = fn (string $key) => collect($pairs)->flatMap(fn ($pair) => array_map(fn ($item) => ((array) ($item['special'] ?? []))[$key] ?? null, (array) ($pair['items'] ?? [])))
             ->filter(fn ($v) => is_numeric($v))->map(fn ($v) => (float) $v)->max();
-        $fromPickups = collect(static::lines($pairs, (array) ($form['pickups'] ?? [])))->filter(fn (array $line) => array_key_exists('index', $line) && $line['minimum'] > 0)->max('minimum');
-        $pickup = (float) ($fromPickups ?? $carried('pickup_min_charge') ?? config('og.quotation.pickup_min_charge', 250));
+        $pickupDefault = (float) ($carried('pickup_min_charge') ?: config('og.quotation.pickup_min_charge', 250));
+        $pickup = is_numeric($form['pickup_min_charge'] ?? null) ? (float) $form['pickup_min_charge'] : $pickupDefault;
         $constructionDefault = (float) ($carried('construction_min_charge') ?? config('og.quotation.construction_min_charge', 80));
         $construction = is_numeric($form['construction_min_charge'] ?? null) ? (float) $form['construction_min_charge'] : $constructionDefault;
         $rm = fn (float $amount) => 'RM '.number_format($amount, 2, '.', '');
 
         return [
             'pickup' => $pickup,
+            'pickup_default' => $pickupDefault,
             'construction' => $construction,
             'construction_default' => $constructionDefault,
             // the wording of each type (user, 29 Oct 2026)
@@ -53,7 +54,51 @@ class QuoteExtraCharges
         ];
     }
 
-    public static function lines(array $pairs, ?array $pickups = null): array
+    /**
+     * The drop-off minimums keyed in on the quotation's price rows (section 2), for the result in section 3: one line
+     * per drop-off location, drop-off type and amount ("DROP OFF AIR HITAM · SHOPPING CENTRE", 30.00); products of the
+     * same location and type with different minimums are each named.
+     *
+     * @return list<array{label: string, amount: float}>
+     */
+    public static function dropOffMinimums(array $pairs): array
+    {
+        $rows = [];
+
+        foreach (array_values($pairs) as $pair) {
+            $item = (array) (($pair['items'] ?? [])[0] ?? []);
+            $amount = ((array) ($item['special'] ?? []))['drop_off_min_charge'] ?? null;
+
+            if (is_numeric($amount) && (float) $amount > 0) {
+                $rows[] = [
+                    'location' => filled($pair['to_location_id'] ?? null) ? (int) $pair['to_location_id'] : null,
+                    'type' => (string) (($pair['drop_off_type'] ?? '') ?: 'default'),
+                    'product' => trim((string) ($item['item_name'] ?? '')),
+                    'amount' => (float) $amount,
+                ];
+            }
+        }
+
+        $names = Location::query()->withTrashed()->whereIn('id', array_filter(array_column($rows, 'location')))->pluck('name', 'id');
+        $amounts = [];
+
+        foreach ($rows as $row) {
+            $amounts[$row['location'].'|'.$row['type']][(string) $row['amount']] = true;
+        }
+
+        $lines = [];
+
+        foreach ($rows as $row) {
+            $several = count($amounts[$row['location'].'|'.$row['type']]) > 1;
+            $label = 'DROP OFF '.mb_strtoupper((string) ($names[$row['location']] ?? '—')).' · '.mb_strtoupper((string) (\App\Enums\DropOffType::options()[$row['type']] ?? \Illuminate\Support\Str::headline($row['type'])))
+                .($several && $row['product'] !== '' ? ' ('.mb_strtoupper($row['product']).')' : '');
+            $lines[$label.'|'.$row['amount']] = ['label' => $label, 'amount' => $row['amount']];
+        }
+
+        return array_values($lines);
+    }
+
+    public static function lines(array $pairs, ?array $pickups = null, mixed $pickupMinimum = null): array
     {
         $rows = [];
         $pairs = array_values($pairs);
@@ -69,9 +114,9 @@ class QuoteExtraCharges
             foreach (array_values($pickups) as $n => $pickup) {
                 $location = filled($pickup['location_id'] ?? null) ? (int) $pickup['location_id'] : null;
                 $extra = is_numeric($pickup['extra_charge'] ?? null) ? (float) $pickup['extra_charge'] : 0.0;
-                // the pick-up minimum keyed in for this pickup in section 3 (client, 1 Dec 2026), else the default
+                // the pick-up minimum keyed in at the top of section 3 (client, 1 Dec 2026), else the default
                 $default = (float) ($carried ?: $standard);
-                $minimum = $location ? (is_numeric($pickup['min_charge'] ?? null) ? (float) $pickup['min_charge'] : $default) : 0.0;
+                $minimum = $location ? (is_numeric($pickupMinimum) ? (float) $pickupMinimum : $default) : 0.0;
 
                 if ($location || $extra > 0) {
                     $lines[] = [
@@ -79,8 +124,6 @@ class QuoteExtraCharges
                         'amount' => round($minimum + $extra, 2),
                         'minimum' => $minimum,
                         'extra' => $extra,
-                        'index' => $n,
-                        'default' => $location ? $default : null,
                     ];
                 }
             }

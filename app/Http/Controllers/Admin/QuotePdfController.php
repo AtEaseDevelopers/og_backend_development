@@ -68,7 +68,7 @@ class QuotePdfController
             'tables' => $this->rateTables($record),
             'minimums' => $this->minimumNotes($record, $blocks),
             // the additional charges block (user, 25 Nov 2026): each pickup point's pick-up minimum plus its extra charges
-            'extraCharges' => array_map(fn (array $line) => $line['label'].' ADD(+)  '.$this->rm($line['amount']).' PER SERVICE', \App\Support\QuoteExtraCharges::lines((array) $record->pairs, ((array) $record->form)['pickups'] ?? null)),
+            'extraCharges' => array_map(fn (array $line) => $line['label'].' ADD(+)  '.$this->rm($line['amount']).' PER SERVICE', \App\Support\QuoteExtraCharges::lines((array) $record->pairs, ((array) $record->form)['pickups'] ?? null, ((array) $record->form)['pickup_min_charge'] ?? null)),
         ])->setPaper('a4');
 
         return \App\Support\PdfPageNumbers::stamp($pdf); // Page X of Y bottom right (client, 5 Nov 2026)
@@ -294,12 +294,11 @@ class QuotePdfController
         $notes['pickup'] = $notes['pickup'] ?? [(float) config('og.quotation.pickup_min_charge', 250)];
         $notes['construction'] = $notes['construction'] ?? [(float) config('og.quotation.construction_min_charge', 80)];
 
-        // keyed in on the quotation (client, 1 Dec 2026): a pickup's own pick-up minimum, the construction site minimum
+        // keyed in at the top of the quotation's section 3 (client, 1 Dec 2026): the pick-up and construction site minimums
         $form = (array) $quote->form;
-        $keyed = collect((array) ($form['pickups'] ?? []))->filter(fn ($pickup) => filled($pickup['location_id'] ?? null) && is_numeric($pickup['min_charge'] ?? null))->max('min_charge');
 
-        if ($keyed !== null) {
-            $notes['pickup'] = [\App\Support\QuoteExtraCharges::notes((array) $quote->pairs, $form)['pickup']];
+        if (is_numeric($form['pickup_min_charge'] ?? null)) {
+            $notes['pickup'] = [(float) $form['pickup_min_charge']];
         }
 
         if (is_numeric($form['construction_min_charge'] ?? null)) {
