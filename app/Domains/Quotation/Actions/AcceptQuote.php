@@ -112,6 +112,14 @@ class AcceptQuote
         $pickupNames = Location::query()->whereIn('id', $pickupIds)->pluck('name', 'id');
         $allPickups = mb_substr(implode(', ', array_unique(array_filter(array_map(fn ($id) => trim((string) ($pickupNames[$id] ?? '')), $pickupIds)))), 0, 100) ?: null;
 
+        // the minimums keyed in on the quotation's section 3 (client, 1 Dec 2026) are the special price's
+        $form = (array) $quote->form;
+        $keyedPickup = collect((array) ($form['pickups'] ?? []))->filter(fn ($p) => filled($p['location_id'] ?? null) && is_numeric($p['min_charge'] ?? null))->max('min_charge');
+        $keyedMinimums = array_filter([
+            'pickup_min_charge' => $keyedPickup,
+            'construction_min_charge' => is_numeric($form['construction_min_charge'] ?? null) ? $form['construction_min_charge'] : null,
+        ], fn ($v) => $v !== null);
+
         foreach ((array) $quote->pairs as $pair) {
             $locationId = filled($pair['to_location_id'] ?? null) ? (int) $pair['to_location_id'] : null;
             $dropOffType = ($pair['drop_off_type'] ?? '') ?: DropOffType::Default->value;
@@ -132,7 +140,7 @@ class AcceptQuote
                 // dates are saved as they stand once its ranges are filled
                 if (UomPriceRows::ranges($special) !== []) {
                     // effective from the day the customer accepts, no expiry (user, 21 Oct 2026)
-                    $rows[$key] = array_merge(UomPriceRows::blankRow(), $special, [
+                    $rows[$key] = array_merge(UomPriceRows::blankRow(), $special, $keyedMinimums, [
                         'uom_id' => $uomId,
                         'branch_id' => $branch->id,
                         'pickup_location' => $pickup ?? ($special['pickup_location'] ?? null),

@@ -22,6 +22,37 @@ class QuoteExtraCharges
      * @param  array<int, array<string, mixed>>  $pairs  the quotation's product blocks
      * @return list<array{label: string, amount: float, minimum: float, extra: float}>
      */
+    /**
+     * The notes printed under a quotation (section 3 of Create quotation shows them, client 1 Dec 2026): the minimum
+     * charge per pick up - the highest pick-up minimum of the quotation's pickups, else of its rows, else the standard
+     * one - and the construction site minimum - the one keyed in on the quotation, else the highest its rows carry,
+     * else the standard one.
+     *
+     * @param  array<string, mixed>  $form  the quotation's form (pickups, construction_min_charge)
+     * @return array{pickup: float, construction: float, construction_default: float, lines: list<string>}
+     */
+    public static function notes(array $pairs, array $form, bool $priceList = false): array
+    {
+        $carried = fn (string $key) => collect($pairs)->flatMap(fn ($pair) => array_map(fn ($item) => ((array) ($item['special'] ?? []))[$key] ?? null, (array) ($pair['items'] ?? [])))
+            ->filter(fn ($v) => is_numeric($v))->map(fn ($v) => (float) $v)->max();
+        $fromPickups = collect(static::lines($pairs, (array) ($form['pickups'] ?? [])))->filter(fn (array $line) => array_key_exists('index', $line) && $line['minimum'] > 0)->max('minimum');
+        $pickup = (float) ($fromPickups ?? $carried('pickup_min_charge') ?? config('og.quotation.pickup_min_charge', 250));
+        $constructionDefault = (float) ($carried('construction_min_charge') ?? config('og.quotation.construction_min_charge', 80));
+        $construction = is_numeric($form['construction_min_charge'] ?? null) ? (float) $form['construction_min_charge'] : $constructionDefault;
+        $rm = fn (float $amount) => 'RM '.number_format($amount, 2, '.', '');
+
+        return [
+            'pickup' => $pickup,
+            'construction' => $construction,
+            'construction_default' => $constructionDefault,
+            // the wording of each type (user, 29 Oct 2026)
+            'lines' => $priceList
+                ? ['Minimum charge Door To Door Service is '.$rm($pickup).' per trip', 'Minimum charge to construction site is '.$rm($construction).' per trip']
+                : ['Minimum charges per pick up '.$rm($pickup), 'Minimum charge to construction site '.$rm($construction).' per trip'],
+            'surcharge' => 'ADDITIONAL SURCHARGE WILL BE APPLY FOR DELIVERIES TO NON-STANDARD LOCATION, CONSTRUCTION SITE AND OUTSKIRT AREA.',
+        ];
+    }
+
     public static function lines(array $pairs, ?array $pickups = null): array
     {
         $rows = [];
@@ -38,14 +69,18 @@ class QuoteExtraCharges
             foreach (array_values($pickups) as $n => $pickup) {
                 $location = filled($pickup['location_id'] ?? null) ? (int) $pickup['location_id'] : null;
                 $extra = is_numeric($pickup['extra_charge'] ?? null) ? (float) $pickup['extra_charge'] : 0.0;
-                $minimum = $location ? (float) ($carried ?: $standard) : 0.0;
+                // the pick-up minimum keyed in for this pickup in section 3 (client, 1 Dec 2026), else the default
+                $default = (float) ($carried ?: $standard);
+                $minimum = $location ? (is_numeric($pickup['min_charge'] ?? null) ? (float) $pickup['min_charge'] : $default) : 0.0;
 
-                if ($minimum + $extra > 0) {
+                if ($location || $extra > 0) {
                     $lines[] = [
                         'label' => $location ? 'PICK UP POINT '.mb_strtoupper((string) ($names[$location] ?? '')) : 'PICKUP '.($n + 1),
                         'amount' => round($minimum + $extra, 2),
                         'minimum' => $minimum,
                         'extra' => $extra,
+                        'index' => $n,
+                        'default' => $location ? $default : null,
                     ];
                 }
             }

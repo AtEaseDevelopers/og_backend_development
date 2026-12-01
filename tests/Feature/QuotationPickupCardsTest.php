@@ -50,7 +50,11 @@ class QuotationPickupCardsTest extends TestCase
             ->assertSee('Extra charges (RM)')
             ->assertSee('Drop off 1')
             ->assertSee('+ Add drop-off location')
-            ->assertDontSee('Construction site minimum (RM)')
+            // section 3 shows the notes the PDF prints at its bottom, the construction site minimum to change
+            ->assertSee('Construction site minimum (RM)')
+            ->assertSee('Minimum charges per pick up RM 250.00')
+            ->assertSee('Minimum charge to construction site RM 80.00 per trip')
+            ->assertSee('ADDITIONAL SURCHARGE WILL BE APPLY')
             ->assertSee('Drop-off minimum (RM)')
             ->set('orders.0.form.party', 'customer:'.$customer->id)
             // the pickups: section 3 lists each with the default pick-up minimum plus its extra charges
@@ -59,6 +63,15 @@ class QuotationPickupCardsTest extends TestCase
             ->assertSee('250.00')
             ->set('orders.0.form.pickups.0.extra_charge', '100')
             ->assertSee('350.00')
+            // the pick-up minimum of a pickup is changed in section 3: its total and the note follow; cleared = the default
+            ->set('orders.0.form.pickups.0.min_charge', '300')
+            ->assertSee('400.00')
+            ->assertSee('Minimum charges per pick up RM 300.00')
+            ->set('orders.0.form.pickups.0.min_charge', '')
+            ->assertSee('350.00')
+            ->assertSee('Minimum charges per pick up RM 250.00')
+            ->set('orders.0.form.construction_min_charge', '120')
+            ->assertSee('Minimum charge to construction site RM 120.00 per trip')
             ->call('inOrder', 0, 'addPickup')
             ->assertSee('Pickup 2')
             ->set('orders.0.form.pickups.1.location_id', (string) $klang)
@@ -147,6 +160,7 @@ class QuotationPickupCardsTest extends TestCase
             ->call('inOrder', 0, 'addPickup')
             ->set('orders.0.form.pickups.1.location_id', (string) $rawang)
             ->set('orders.0.form.pickups.1.extra_charge', '120')
+            ->set('orders.0.form.pickups.1.min_charge', '310')
             ->call('save')
             ->assertHasNoErrors();
 
@@ -159,10 +173,13 @@ class QuotationPickupCardsTest extends TestCase
         $this->assertSame(['800', '960'], array_map(fn (array $pair) => (string) $pair['items'][0]['special']['range_a_price'], $quote->pairs));
         $this->assertSame($quote->pairs[0]['product_group'], $quote->pairs[1]['product_group']);
         $this->assertSame(['', '60'], array_map(fn (array $pair) => (string) ($pair['items'][0]['special']['drop_off_min_charge'] ?? ''), $quote->pairs));
-        $this->assertSame([['location_id' => (string) $klang, 'extra_charge' => '30'], ['location_id' => (string) $rawang, 'extra_charge' => '120']], $quote->form['pickups']);
+        $this->assertSame([['location_id' => (string) $klang, 'extra_charge' => '30', 'min_charge' => ''], ['location_id' => (string) $rawang, 'extra_charge' => '120', 'min_charge' => '310']], $quote->form['pickups']);
+        $this->assertSame('120', $quote->form['construction_min_charge']);
+        // the notes under the PDF: the highest pick-up minimum, the construction site minimum keyed in
+        $this->assertSame(['Minimum charges per pick up RM 310.00', 'Minimum charge to construction site RM 120.00 per trip'], \App\Support\QuoteExtraCharges::notes($quote->pairs, $quote->form)['lines']);
         // section 3 and the PDF: a line per pickup - the default pick-up minimum (RM 250, no price list row here) plus its extra charges
         $lines = fn (array $pairs, ?array $pickups = null) => array_map(fn (array $line) => [$line['label'], $line['minimum'], $line['extra'], $line['amount']], \App\Support\QuoteExtraCharges::lines($pairs, $pickups));
-        $this->assertSame([['PICK UP POINT KLANG', 250.0, 30.0, 280.0], ['PICK UP POINT RAWANG', 250.0, 120.0, 370.0]], $lines($quote->pairs, $quote->form['pickups']));
+        $this->assertSame([['PICK UP POINT KLANG', 250.0, 30.0, 280.0], ['PICK UP POINT RAWANG', 310.0, 120.0, 430.0]], $lines($quote->pairs, $quote->form['pickups']));
         // a quotation saved before, without the pickups list: read from its rows as before
         $bare = fn (?int $from) => ['pickup_group' => 1, 'from_location_id' => $from, 'extra_charge' => '', 'items' => [['item_name' => 'Lorry A']]];
         $this->assertSame([['PICK UP POINT KLANG', 250.0, 0.0, 250.0]], $lines([$bare($klang)]));
@@ -197,5 +214,8 @@ class QuotationPickupCardsTest extends TestCase
         $saved = \App\Domains\MasterData\Models\UomRateTier::query()->where('customer_code', $customer->fresh()->code)->where('uom_id', $lorry->id)->where('location_id', $ipoh)->get();
         $this->assertEqualsCanonicalizing(['default', 'hotel'], $saved->pluck('drop_off_type')->unique()->all());
         $this->assertSame(['Klang, Rawang'], $saved->pluck('pickup_location')->unique()->values()->all());
+        // and takes the minimums keyed in on the quotation
+        $this->assertEquals([310], $saved->pluck('pickup_min_charge')->unique()->values()->all());
+        $this->assertEquals([120], $saved->pluck('construction_min_charge')->unique()->values()->all());
     }
 }

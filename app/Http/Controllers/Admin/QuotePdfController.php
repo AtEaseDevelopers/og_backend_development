@@ -294,6 +294,18 @@ class QuotePdfController
         $notes['pickup'] = $notes['pickup'] ?? [(float) config('og.quotation.pickup_min_charge', 250)];
         $notes['construction'] = $notes['construction'] ?? [(float) config('og.quotation.construction_min_charge', 80)];
 
+        // keyed in on the quotation (client, 1 Dec 2026): a pickup's own pick-up minimum, the construction site minimum
+        $form = (array) $quote->form;
+        $keyed = collect((array) ($form['pickups'] ?? []))->filter(fn ($pickup) => filled($pickup['location_id'] ?? null) && is_numeric($pickup['min_charge'] ?? null))->max('min_charge');
+
+        if ($keyed !== null) {
+            $notes['pickup'] = [\App\Support\QuoteExtraCharges::notes((array) $quote->pairs, $form)['pickup']];
+        }
+
+        if (is_numeric($form['construction_min_charge'] ?? null)) {
+            $notes['construction'] = [(float) $form['construction_min_charge']];
+        }
+
         $lines = [];
 
         // the wording of each type (user, 29 Oct 2026): the price list's "Door To Door … per trip", the customer quotation's "per point / DO" and "per pick up"
