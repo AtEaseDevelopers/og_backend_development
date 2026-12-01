@@ -144,6 +144,15 @@ class QuotationPickupCardsTest extends TestCase
             ->assertSet('orders.0.pairs.4.to_location_id', '')
             ->assertSet('orders.0.pairs.4.from_location_id', (string) $rawang)
             ->assertSee('Drop off 2')
+            // a product's fields are bound to its row number, so its key carries it (the fields are bound again when
+            // a row above is added or removed)
+            ->assertSeeHtml('wire:key="ow-q0-product-'.'2-2"')
+            // a change arriving for a row that is no longer there is dropped, not an error (a 500 on 1 Dec 2026)
+            ->set('orders.0.pairs.9.items.0.special.range_a_price', '5')
+            ->set('orders.0.pairs.9.to_location_id', (string) $johor)
+            ->set('orders.0.pairs.0.items.7.kind', Uom::LORRY)
+            ->assertCount('orders.0.pairs', 5)
+            ->assertCount('orders.0.pairs.0.items', 1)
             // a product row has no drop-off location of its own: one select per card
             ->assertSeeHtml('aria-label="Drop-off location 2"')
             ->assertDontSeeHtml('aria-label="Drop-off location"');

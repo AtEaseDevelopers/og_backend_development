@@ -817,6 +817,26 @@ class CreateOrder extends Page
             return;
         }
 
+        // a change that arrives for a row (or a product of it) that is no longer there - its field was still on the
+        // page while the rows moved - is dropped: Livewire has just made a stub of that row, which is not an order row
+        if ($section === 'pairs' && preg_match('/^(\d+)(?:\.items\.(\d+))?/', $rest, $m)) {
+            $row = $this->orders[$index]['pairs'][(int) $m[1]] ?? null;
+
+            if (! is_array($row) || count($row) < 5) {
+                unset($this->orders[$index]['pairs'][(int) $m[1]]);
+                $this->orders[$index]['pairs'] = array_values($this->orders[$index]['pairs']);
+
+                return;
+            }
+
+            if (isset($m[2]) && ! array_key_exists('item_name', (array) ($row['items'][(int) $m[2]] ?? []))) {
+                unset($this->orders[$index]['pairs'][(int) $m[1]]['items'][(int) $m[2]]);
+                $this->orders[$index]['pairs'][(int) $m[1]]['items'] = array_values($this->orders[$index]['pairs'][(int) $m[1]]['items']);
+
+                return;
+            }
+        }
+
         // the new value is in $orders already: take the order as it now is
         $this->form = $this->orders[$index]['form'] ?? $this->form;
         $this->pairs = array_values($this->orders[$index]['pairs'] ?? $this->pairs);
@@ -2157,7 +2177,7 @@ class CreateOrder extends Page
         $item['source'] = null;
         $item['available'] = null;
 
-        if (! $this->showPrices() || blank($item['item_name'])) {
+        if (! $this->showPrices() || blank($item['item_name'] ?? null)) {
             $this->fillPriceBox($item);
 
             return;

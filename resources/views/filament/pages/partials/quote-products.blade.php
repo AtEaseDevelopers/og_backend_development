@@ -82,7 +82,7 @@
             $pl = $card['lead'];
             $prow = "orders.{$oi}.pairs.{$pl}";
         @endphp
-        <div class="ow-q-pickup" wire:key="ow-q{{ $oi }}-dropoff-{{ $pairs[$pl]['pickup_group'] ?? $pn }}">
+        <div class="ow-q-pickup" wire:key="ow-q{{ $oi }}-dropoff-{{ $pairs[$pl]['pickup_group'] ?? $pn }}-{{ $pl }}">
             <div class="ow-q-pickup-bar">
                 <span class="ow-q-product-title">Drop off {{ $pn + 1 }}</span>
                 <label class="ow-dim">
@@ -113,9 +113,11 @@
                         $row = "orders.{$oi}.pairs.{$i}";
                         $field = "{$row}.items.0";
                     @endphp
+                    {{-- the key carries the row number: the fields are bound to it, and must be bound again when a row added or
+                         removed above moves the product (else they write to the old row number) --}}
                     {{-- a product of the card: a row of its own (no box, no price rows: the card's are its prices), a line
                          between two products --}}
-                    <div class="ow-q-block" wire:key="ow-q{{ $oi }}-product-{{ $pair['product_group'] ?? $i }}">
+                    <div class="ow-q-block" wire:key="ow-q{{ $oi }}-product-{{ $pair['product_group'] ?? $i }}-{{ $i }}">
                         @php $columns = $this->specialColumns($item); @endphp
                             <div class="ow-q-pick-row">
                                 <div class="ow-dim">
