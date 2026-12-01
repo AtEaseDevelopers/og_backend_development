@@ -124,10 +124,12 @@ class QuotationPickupCardsTest extends TestCase
             ->assertSet('orders.0.pairs.3.items.0.special.range_a_price', '450')
             ->set('orders.0.pairs.1.drop_off_type', 'hotel')
             ->assertSet('orders.0.pairs.3.drop_off_type', 'hospital')
-            ->set('orders.0.pairs.1.items.0.special.drop_off_min_charge', '60')
-            // the drop-off minimum keyed in on a price row is in section 3's result
+            // the drop-off minimum is one box of section 3 (user, 1 Dec 2026; a box on each price row before): it is the
+            // minimum of every row, and section 3's result lists each drop-off with it
+            ->set('orders.0.form.drop_off_min_charge', '60')
             ->assertSee('DROP OFF IPOH · HOTEL')
-            ->assertSet('orders.0.pairs.3.items.0.special.drop_off_min_charge', '')
+            ->assertSet('orders.0.pairs.1.items.0.special.drop_off_min_charge', '60')
+            ->assertSet('orders.0.pairs.3.items.0.special.drop_off_min_charge', '60')
             // choosing the second product leaves its price rows as typed
             ->set('orders.0.pairs.2.items.0.kind', Uom::LORRY)
             ->set('orders.0.pairs.2.items.0.catalog_key', 'uom:'.$lorry->id)
@@ -185,10 +187,11 @@ class QuotationPickupCardsTest extends TestCase
         $this->assertSame([(string) $ipoh, (string) $ipoh], array_map('strval', array_column($quote->pairs, 'to_location_id')));
         $this->assertSame(['800', '960'], array_map(fn (array $pair) => (string) $pair['items'][0]['special']['range_a_price'], $quote->pairs));
         $this->assertSame($quote->pairs[0]['product_group'], $quote->pairs[1]['product_group']);
-        $this->assertSame(['', '60'], array_map(fn (array $pair) => (string) ($pair['items'][0]['special']['drop_off_min_charge'] ?? ''), $quote->pairs));
+        $this->assertSame(['60', '60'], array_map(fn (array $pair) => (string) ($pair['items'][0]['special']['drop_off_min_charge'] ?? ''), $quote->pairs));
+        $this->assertSame('60', $quote->form['drop_off_min_charge']);
         $this->assertSame([['location_id' => (string) $klang, 'extra_charge' => '30'], ['location_id' => (string) $rawang, 'extra_charge' => '120']], $quote->form['pickups']);
         $this->assertSame('310', $quote->form['pickup_min_charge']);
-        $this->assertSame([['label' => 'DROP OFF IPOH · HOTEL', 'amount' => 60.0]], \App\Support\QuoteExtraCharges::dropOffMinimums($quote->pairs));
+        $this->assertSame([['label' => 'DROP OFF IPOH · DEFAULT', 'amount' => 60.0], ['label' => 'DROP OFF IPOH · HOTEL', 'amount' => 60.0]], \App\Support\QuoteExtraCharges::dropOffMinimums($quote->pairs));
         $this->assertSame('120', $quote->form['construction_min_charge']);
         // the notes under the PDF: the highest pick-up minimum, the construction site minimum keyed in
         $this->assertSame(['Minimum charges per pick up RM 310.00', 'Minimum charge to construction site RM 120.00 per trip'], \App\Support\QuoteExtraCharges::notes($quote->pairs, $quote->form)['lines']);

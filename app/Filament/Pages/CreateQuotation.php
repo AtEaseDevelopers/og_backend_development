@@ -194,6 +194,7 @@ class CreateQuotation extends CreateOrder
             $savedPickups = (array) (((array) $quote->form)['pickups'] ?? []);
             $this->pairs = $this->groupRows($rows, $savedPickups !== [] ? (array) ($quote->pairs ?: []) : []);
             $this->form['pickups'] = $this->pickupsFor($savedPickups);
+            $this->readDropOffMinimum();
             $this->orders = [$this->snapshotActive()];
 
             return;
@@ -345,6 +346,9 @@ class CreateQuotation extends CreateOrder
             // the default charges of the quotation, filled at the top of section 3; empty = the price list's
             'pickup_min_charge' => '',
             'construction_min_charge' => '',
+            // the drop-off minimum of the quotation (user, 1 Dec 2026: one box in section 3, not one a price row);
+            // empty = none. It is written on every row (what the result, the PDF and Accept by customer read)
+            'drop_off_min_charge' => '',
         ];
     }
 
@@ -388,6 +392,43 @@ class CreateQuotation extends CreateOrder
      * special price made by Accept by customer read. A first pickup still empty takes the rows' location (the
      * customer's own area).
      */
+    /**
+     * A saved quotation opened: the drop-off minimum of section 3 is what its rows carry. Rows keyed with different
+     * minimums (before 1 Dec 2026 each price row had its own box) are left as they are until the box is filled.
+     */
+    protected function readDropOffMinimum(): void
+    {
+        $values = collect($this->pairs)->map(fn (array $pair) => $pair['items'][0]['special']['drop_off_min_charge'] ?? null)
+            ->map(fn ($value) => is_numeric($value) && (float) $value > 0 ? (string) (float) $value : '');
+        $own = $values->unique()->values();
+
+        if (filled($this->form['drop_off_min_charge'] ?? null)) {
+            return;
+        }
+
+        if ($own->count() === 1) {
+            $this->form['drop_off_min_charge'] = $own[0] !== '' ? rtrim(rtrim(number_format((float) $own[0], 2, '.', ''), '0'), '.') : '';
+        } else {
+            $this->form['drop_off_min_mixed'] = true;
+        }
+    }
+
+    /** The quotation's drop-off minimum (section 3) on every row. */
+    protected function pushDropOffMinimum(): void
+    {
+        if (! empty($this->form['drop_off_min_mixed'])) {
+            return;
+        }
+
+        $value = is_numeric($this->form['drop_off_min_charge'] ?? null) ? (string) $this->form['drop_off_min_charge'] : '';
+
+        foreach ($this->pairs as $n => $pair) {
+            if (isset($pair['items'][0])) {
+                $this->pairs[$n]['items'][0]['special']['drop_off_min_charge'] = $value;
+            }
+        }
+    }
+
     protected function pushPickup(): void
     {
         $this->form['pickups'] = array_values((array) ($this->form['pickups'] ?? [])) ?: [['location_id' => '', 'extra_charge' => '']];
@@ -510,7 +551,13 @@ class CreateQuotation extends CreateOrder
             $this->applyFormUpdate($value, $key);
         }
 
+        // the box of section 3 was typed in: it is the minimum of every row from now on
+        if ($key === 'drop_off_min_charge') {
+            unset($this->form['drop_off_min_mixed']);
+        }
+
         $this->pushPickup();
+        $this->pushDropOffMinimum();
     }
 
     protected function applyFormUpdate($value, string $key): void
@@ -607,6 +654,7 @@ class CreateQuotation extends CreateOrder
             'form.pickups.*.extra_charge' => 'nullable|numeric|min:0|max:9999999',
             'form.pickup_min_charge' => 'nullable|numeric|min:0|max:9999999',
             'form.construction_min_charge' => 'nullable|numeric|min:0|max:9999999',
+            'form.drop_off_min_charge' => 'nullable|numeric|min:0|max:9999999',
             // each product's drop-off location: its price list price, and its special price once accepted
             'pairs.*.to_location_id' => 'required|exists:locations,id',
             // the new product and the special price block of each row
@@ -818,10 +866,79 @@ class CreateQuotation extends CreateOrder
         $this->pushPickup();
     }
 
+    /**
+     * "Duplicate" on a drop-off card (user, 1 Dec 2026; it was on each product): the whole card again - every product
+     * with its size, drop-off types and prices - for another drop-off location, asked for in a window. A location that
+     * has a card already is not offered.
+     */
+    public function duplicateDropOffAction(): Action
+    {
+        return Action::make('duplicateDropOff')
+            ->label('Duplicate')
+            ->modalHeading('Duplicate this drop-off')
+            ->modalDescription('Its products and prices are copied to a new drop-off card. Choose the drop-off location of the copy; the prices can be changed afterwards.')
+            ->modalWidth(MaxWidth::Medium)
+            ->modalSubmitActionLabel('Duplicate')
+            ->form(fn (array $arguments) => [
+                \Filament\Forms\Components\Select::make('to_location_id')
+                    ->label('Duplicate to which drop-off location')
+                    ->options(fn () => array_diff_key($this->locationOptions(), array_flip(array_map('strval', array_filter(array_column($this->orders[(int) ($arguments['order'] ?? 0)]['pairs'] ?? $this->pairs, 'to_location_id'))))))
+                    ->searchable()
+                    ->required(),
+            ])
+            ->action(function (array $data, array $arguments): void {
+                abort_if($this->viewOnly, 403);
+                $order = (int) ($arguments['order'] ?? 0);
+
+                if (! isset($this->orders[$order])) {
+                    return;
+                }
+
+                $this->switchToOrder($order);
+                $this->duplicateDropOff((int) ($arguments['pair'] ?? -1), (string) $data['to_location_id']);
+                $this->stashActive();
+            });
+    }
+
+    /** The card of a row copied to another drop-off location: new card, its products and their price rows as they are. */
+    public function duplicateDropOff(int $index, string $locationId): void
+    {
+        if (! isset($this->pairs[$index]) || $locationId === '') {
+            return;
+        }
+
+        $rows = $this->groupRowIndexes($index, 'pickup_group');
+        $card = $this->nextGroup('pickup_group');
+        $next = $this->nextGroup('product_group');
+        $products = [];
+        $copies = [];
+
+        foreach ($rows as $n) {
+            $copy = $this->pairs[$n];
+            unset($copy['record_id']);
+            $products[$copy['product_group'] ?? $n] ??= $next++;
+            $copy['pickup_group'] = $card;
+            $copy['product_group'] = $products[$copy['product_group'] ?? $n];
+            $copy['to_location_id'] = $locationId;
+            $copy['items'] = array_map(fn (array $item) => array_merge($item, [
+                'photos' => [], 'existing_photos' => [],
+                // the prices are the copy's own: named for its location, so a later change does not refill them
+                'special_for' => str_starts_with((string) ($item['catalog_key'] ?? ''), 'uom:')
+                    ? $item['catalog_key'].'|'.$locationId.'|'.((($copy['drop_off_type'] ?? '') ?: DropOffType::Default->value))
+                    : ($item['special_for'] ?? null),
+            ]), array_values($copy['items'] ?? []));
+            $copies[] = $copy;
+        }
+
+        array_push($this->pairs, ...$copies);
+        $this->photoUploads = [];
+        $this->pushPickup();
+    }
+
     /** A field of a card's price row: a quantity range ("range_a_from" …) or the row's drop-off minimum. */
     private static function isRowField(string $key): bool
     {
-        return str_starts_with($key, 'range_') || $key === 'drop_off_min_charge';
+        return str_starts_with($key, 'range_');
     }
 
     /** The filled fields of a price row: its quantity ranges and its drop-off minimum. @return array<string, mixed> */
@@ -867,6 +984,78 @@ class CreateQuotation extends CreateOrder
         ])];
 
         array_splice($this->pairs, max($rows) + 1, 0, [$new]);
+    }
+
+    /**
+     * "Duplicate" on a drop-off type's box (user, 2 Dec 2026): the same quantity rows and prices again for the next
+     * drop-off type of the product - the quantities are mostly the same from type to type, so the user changes the
+     * type and the prices only.
+     */
+    public function duplicateDropOffType(int $index): void
+    {
+        if (! isset($this->pairs[$index])) {
+            return;
+        }
+
+        $rows = $this->groupRowIndexes($index, 'product_group');
+        $used = array_map(fn (int $n) => ($this->pairs[$n]['drop_off_type'] ?? '') ?: DropOffType::Default->value, $rows);
+        $free = array_key_first(array_diff_key($this->dropOffTypeOptions(), array_flip($used)));
+
+        if ($free === null) {
+            return;
+        }
+
+        $new = $this->pairs[$index];
+        unset($new['record_id']);
+        $new['drop_off_type'] = (string) $free;
+        $item = $new['items'][0] ?? $this->itemTemplate();
+        $special = (array) ($item['special'] ?? []);
+        $shown = max(1, (int) ($item['ranges_shown'] ?? 1), count(UomPriceRows::ranges($special)));
+        $new['items'] = [array_merge($item, [
+            'special' => array_merge(UomPriceRows::blankRow(), $this->rangeFields($special)),
+            // its prices are its own: named for its type, so nothing refills them from the price list
+            'special_for' => str_starts_with((string) ($item['catalog_key'] ?? ''), 'uom:') && filled($new['to_location_id'] ?? null)
+                ? $item['catalog_key'].'|'.$new['to_location_id'].'|'.$free
+                : ($item['special_for'] ?? null),
+            'ranges_shown' => $shown,
+            'manual_price' => '', 'price_edited' => false, 'photos' => [], 'existing_photos' => [],
+        ])];
+
+        array_splice($this->pairs, max($rows) + 1, 0, [$new]);
+    }
+
+    /** ✕ on the last quantity row of a drop-off type's box: that row is emptied and closed (a box keeps one row). */
+    public function removeRange(int $index): void
+    {
+        if (! isset($this->pairs[$index]['items'][0])) {
+            return;
+        }
+
+        $item = &$this->pairs[$index]['items'][0];
+        $special = (array) ($item['special'] ?? []);
+        $last = 1;
+
+        foreach (UomPriceRows::RANGES as $n => $letter) {
+            if (filled($special["range_{$letter}_from"] ?? null) || filled($special["range_{$letter}_to"] ?? null) || filled($special["range_{$letter}_price"] ?? null)) {
+                $last = $n + 1;
+            }
+        }
+
+        $shown = min(count(UomPriceRows::RANGES), max($last, (int) ($item['ranges_shown'] ?? 1)));
+
+        if ($shown <= 1) {
+            return;
+        }
+
+        $letter = UomPriceRows::RANGES[$shown - 1];
+
+        foreach (['from', 'to', 'price', 'fixed'] as $part) {
+            $special["range_{$letter}_{$part}"] = '';
+        }
+
+        $item['special'] = $special;
+        $item['ranges_shown'] = $shown - 1;
+        $this->refreshItemPrice($index, 0);
     }
 
     /** ✕ on a price row: that drop-off type of the product (a product keeps at least one). */
@@ -1012,16 +1201,26 @@ class CreateQuotation extends CreateOrder
     public function showRange(int $index, int $itemIndex = 0): void
     {
         $item = &$this->pairs[$index]['items'][$itemIndex];
-        $item['ranges_shown'] = min(count(UomPriceRows::RANGES), (int) ($item['ranges_shown'] ?? 1) + 1);
+        // one more than the rows on the page: those filled (also from the price list) and those opened before
+        $filled = 1;
+
+        foreach (UomPriceRows::RANGES as $n => $letter) {
+            if (filled($item['special']["range_{$letter}_from"] ?? null) || filled($item['special']["range_{$letter}_to"] ?? null) || filled($item['special']["range_{$letter}_price"] ?? null)) {
+                $filled = $n + 1;
+            }
+        }
+
+        $item['ranges_shown'] = min(count(UomPriceRows::RANGES), max($filled, (int) ($item['ranges_shown'] ?? 1)) + 1);
     }
 
     public function inOrder(int $index, string $method, mixed ...$arguments): void
     {
         abort_if($this->viewOnly, 403);
 
-        if (in_array($method, ['showRange', 'duplicatePair', 'addPickup', 'removePickup', 'addDropOff', 'removeDropOff', 'addQuoteProduct', 'addDropOffType', 'removeDropOffType', 'removeQuoteProduct'], true) && isset($this->orders[$index])) {
+        if (in_array($method, ['showRange', 'duplicatePair', 'addPickup', 'removePickup', 'addDropOff', 'removeDropOff', 'addQuoteProduct', 'addDropOffType', 'duplicateDropOffType', 'removeRange', 'removeDropOffType', 'removeQuoteProduct'], true) && isset($this->orders[$index])) {
             $this->switchToOrder($index);
             $this->{$method}(...array_map('intval', $arguments));
+            $this->pushDropOffMinimum();
             $this->stashActive();
 
             return;
@@ -1086,6 +1285,8 @@ class CreateQuotation extends CreateOrder
         }
 
         $this->syncGroups((int) explode('.', $key, 2)[0], $key);
+
+        $this->pushDropOffMinimum();
     }
 
     protected function applyPairUpdate($value, string $key): void
@@ -1282,6 +1483,7 @@ class CreateQuotation extends CreateOrder
                         'pickups' => array_values((array) ($this->form['pickups'] ?? [])),
                         'pickup_min_charge' => is_numeric($this->form['pickup_min_charge'] ?? null) ? (string) $this->form['pickup_min_charge'] : '',
                         'construction_min_charge' => is_numeric($this->form['construction_min_charge'] ?? null) ? (string) $this->form['construction_min_charge'] : '',
+                        'drop_off_min_charge' => is_numeric($this->form['drop_off_min_charge'] ?? null) ? (string) $this->form['drop_off_min_charge'] : '',
                     ],
                     'pairs' => $this->quotePairs(),
                     'total_amount' => $this->pairTotals()['total'],
@@ -1311,6 +1513,8 @@ class CreateQuotation extends CreateOrder
     /** The blocks as kept on the quotation (no picked files). @return list<array<string, mixed>> */
     protected function quotePairs(): array
     {
+        $this->pushDropOffMinimum();
+
         return array_map(function (array $pair): array {
             unset($pair['pickup_restore'], $pair['pickup_from_location_id']);
             $pair['items'] = array_map(function (array $item): array {
