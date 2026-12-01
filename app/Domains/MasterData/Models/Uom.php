@@ -22,6 +22,24 @@ class Uom extends Model
      * "10 FT Lorry (5,000 kg)" - from the Weight (kg) of Master Data → Chartered Lorries; the name alone without one.
      * The product's name itself (what an order and its documents print) is unchanged.
      */
+    /**
+     * Where a chartered lorry stands in a dropdown (user, 2 Dec 2026): the lorries named by their tonnage first
+     * ("3 Ton Lorry"), then the others by their length in feet - 10 FT, 15 FT, 20 FT, 24 FT, 30 FT, 40 FT. A name
+     * without a number comes last, by its name.
+     *
+     * @return array{0: int, 1: float, 2: string}
+     */
+    public static function lorryOrder(?string $name): array
+    {
+        $name = trim((string) $name);
+
+        if (preg_match('/(\d+(?:\.\d+)?)\s*(TON|T|FT|FEET|FOOT)\b/i', $name, $m)) {
+            return [in_array(strtoupper($m[2]), ['TON', 'T'], true) ? 0 : 1, (float) $m[1], mb_strtolower($name)];
+        }
+
+        return [2, 0.0, mb_strtolower($name)];
+    }
+
     public static function lorryLabel(?string $name, mixed $weight): string
     {
         $name = trim((string) $name);

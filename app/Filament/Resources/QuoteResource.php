@@ -57,6 +57,21 @@ class QuoteResource extends Resource
             ->when(CurrentCompany::id(), fn (Builder $q, $id) => $q->where('company_id', $id));
     }
 
+    /** @var array<string, bool> by customer code, for the rows of one page */
+    protected static array $ogSpecialPriced = [];
+
+    /** The row's customer has special prices: "Edit special price" has something to fill the new quotation with. */
+    public static function hasSpecialPrices(Quote $record): bool
+    {
+        $code = trim((string) $record->customer?->code);
+
+        if ($code === '') {
+            return false;
+        }
+
+        return static::$ogSpecialPriced[$code] ??= \App\Domains\MasterData\Models\UomRateTier::query()->where('customer_code', $code)->exists();
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -131,6 +146,16 @@ class QuoteResource extends Resource
                     ->icon('heroicon-o-pencil-square')
                     ->url(fn (Quote $record) => CreateQuotation::getUrl(['quote' => $record->id]))
                     ->visible(fn (Quote $record) => $record->isPending()),
+                // the customer's special prices as a new quotation to change (user, 2 Dec 2026): the Edit of a customer
+                // without a quotation (26 Nov), now on the row of a customer that has one too. Not the row's own Edit,
+                // which opens this quotation: this one starts another, filled with what the customer pays today
+                Tables\Actions\Action::make('special_price_edit')
+                    // told apart from Edit by its name, icon and colour, with no text to read (user, 2 Dec 2026)
+                    ->label('Edit special price')
+                    ->icon('heroicon-o-document-plus')
+                    ->color('warning')
+                    ->url(fn (Quote $record) => CreateQuotation::getUrl(['from_customer' => $record->customer_id]))
+                    ->visible(fn (Quote $record) => ! $record->isPriceList() && static::hasSpecialPrices($record)),
                 Tables\Actions\Action::make('view')
                     ->label('View')
                     ->icon('heroicon-o-eye')

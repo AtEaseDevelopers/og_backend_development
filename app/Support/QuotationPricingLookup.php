@@ -144,6 +144,8 @@ class QuotationPricingLookup
                 ->where(fn ($q) => $q->whereDoesntHave('rateTiers')->orWhereHas('rateTiers', $offered))
                 ->orderBy('name')
                 ->get()
+                // 3 Ton first, then by the feet: 10, 15, 20, 24, 30, 40 (user, 2 Dec 2026; by name "3 Ton" stood between 24 and 30)
+                ->sortBy(fn (Uom $uom) => Uom::lorryOrder($uom->name))
                 ->mapWithKeys(fn (Uom $uom) => [
                     'uom:'.$uom->id => $uom->name,
                 ])

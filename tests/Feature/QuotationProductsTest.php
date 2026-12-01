@@ -270,5 +270,22 @@ class QuotationProductsTest extends TestCase
         $quote = \App\Domains\Quotation\Models\Quote::query()->latest('id')->firstOrFail();
         $this->assertSame($customer->id, $quote->customer_id);
         $this->assertSame('15.00', (string) $quote->pairs[0]['items'][0]['special']['range_b_price']);
+
+        // the customer has a quotation now: its row has "Edit special price" too (user, 2 Dec 2026) - another new
+        // quotation from the special prices, not the row's own Edit, which opens that quotation
+        $new = CreateQuotation::getUrl(['from_customer' => $customer->id]);
+        Livewire::test(\App\Filament\Resources\QuoteResource\Pages\ListQuotes::class)
+            ->assertTableActionVisible('special_price_edit', $quote)
+            ->assertTableActionHasLabel('special_price_edit', 'Edit special price', $quote)
+            ->assertTableActionHasUrl('special_price_edit', $new, $quote)
+            ->assertTableActionHasLabel('edit', 'Edit', $quote)
+            ->assertTableActionHasUrl('edit', CreateQuotation::getUrl(['quote' => $quote->id]), $quote);
+        $this->assertNotSame($new, CreateQuotation::getUrl(['quote' => $quote->id]));
+
+        // a customer without special prices: nothing to fill it with, no button
+        \App\Domains\MasterData\Models\UomRateTier::query()->where('customer_code', 'Z-OLD2')->delete();
+        (new \ReflectionProperty(\App\Filament\Resources\QuoteResource::class, 'ogSpecialPriced'))->setValue(null, []);
+        Livewire::test(\App\Filament\Resources\QuoteResource\Pages\ListQuotes::class)
+            ->assertTableActionHidden('special_price_edit', $quote);
     }
 }

@@ -637,6 +637,12 @@ class EnquiryController extends Controller
             $catalog[$kind][$sub][] = ['id' => (int) $row->id, 'name' => $row->name, 'label' => $kind === Uom::LORRY ? Uom::lorryLabel($row->name, $row->max_weight) : $row->name];
         }
 
+        // the chartered lorries as on the admin pages: 3 Ton first, then by the feet (user, 2 Dec 2026)
+        foreach ($catalog[Uom::LORRY] ?? [] as $sub => $lorries) {
+            usort($lorries, fn (array $a, array $b) => Uom::lorryOrder($a['name']) <=> Uom::lorryOrder($b['name']));
+            $catalog[Uom::LORRY][$sub] = $lorries;
+        }
+
         return $catalog;
     }
 }

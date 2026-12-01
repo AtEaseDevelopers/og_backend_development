@@ -23,7 +23,7 @@ class OrderSizePickerTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_a_size_chosen_on_create_order_fills_the_measurement(): void
+    public function test_the_size_dropdown_is_on_create_quotation_only(): void
     {
         $this->seed();
         Permissions::flush();
@@ -43,26 +43,27 @@ class OrderSizePickerTest extends TestCase
 
         $item = 'orders.0.pairs.0.items.0';
 
-        // one value a side: the largest the size allows; the size is the row's product; the fields stay editable
+        // Create order has no size dropdown (user, 2 Dec 2026): L, W, H and the weight are typed, the band they fit is the product
         Livewire::test(CreateOrder::class)
+            ->set("{$item}.kind", Uom::MEASUREMENT)
+            ->set("{$item}.sub_category", 'Test Crate')
+            ->assertDontSee('Choose a size')
+            // a size sent anyway is ignored
+            ->set("{$item}.size_band", (string) $large->id)
+            ->assertSet("{$item}.length", '')
+            ->set("{$item}.length", '60')->set("{$item}.width", '60')->set("{$item}.height", '60')->set("{$item}.weight", '300')
+            ->assertSet("{$item}.catalog_key", 'uom:'.$small->id);
+
+        // Create quotation keeps it (client, 1 Dec 2026): the size chosen fills its L, W, H ranges and weight
+        Livewire::test(CreateQuotation::class)
             ->set("{$item}.kind", Uom::MEASUREMENT)
             ->set("{$item}.sub_category", 'Test Crate')
             ->assertSee('Choose a size (2)')
             ->set("{$item}.size_band", (string) $large->id)
-            ->assertSet("{$item}.length", '70')
-            ->assertSet("{$item}.width", '70')
-            ->assertSet("{$item}.height", '70')
+            ->assertSet("{$item}.length_max", '70')
             ->assertSet("{$item}.weight", '400')
             ->assertSet("{$item}.catalog_key", 'uom:'.$large->id)
             // the choice is not kept: the row is the sizes now
-            ->assertSet("{$item}.size_band", '')
-            ->set("{$item}.length", '60')->set("{$item}.width", '60')->set("{$item}.height", '60')->set("{$item}.weight", '300')
-            ->assertSet("{$item}.catalog_key", 'uom:'.$small->id);
-
-        // Create quotation has the size dropdown too (client, 1 Dec 2026)
-        Livewire::test(CreateQuotation::class)
-            ->set("{$item}.kind", Uom::MEASUREMENT)
-            ->set("{$item}.sub_category", 'Test Crate')
-            ->assertSee('Choose a size');
+            ->assertSet("{$item}.size_band", '');
     }
 }

@@ -517,13 +517,14 @@ class CreateOrder extends Page
     }
 
     /**
-     * The sizes (size bands) of a Measurement product, to start an order row from (user, 25 Nov 2026; back on Create
-     * order and Edit order on 30 Nov 2026, not on Create quotation): choosing one fills L, W, H and the weight, which
-     * stay editable. @return array<int, string>
+     * The sizes (size bands) of a Measurement product, to start a row from: choosing one fills L, W, H and the weight,
+     * which stay editable. **On Create quotation only** (user, 2 Dec 2026: taken off Create order and Edit order
+     * again; it was added 25 Nov, removed 26 Nov, back on the order pages 30 Nov, on the quotation 1 Dec).
+     * @return array<int, string>
      */
     public function sizeBandOptions(string $subCategory): array
     {
-        if (trim($subCategory) === '') {
+        if (trim($subCategory) === '' || ! $this->isQuote()) {
             return [];
         }
 
@@ -2013,7 +2014,7 @@ class CreateOrder extends Page
                 $band = filled($value) ? Uom::query()->whereIn('id', $this->offeredProductIds())->where('category', Uom::MEASUREMENT)->find((int) $value) : null;
                 $item['size_band'] = '';
 
-                if (! $band || $this->itemKind($item) !== Uom::MEASUREMENT) {
+                if (! $band || ! $this->isQuote() || $this->itemKind($item) !== Uom::MEASUREMENT) {
                     return;
                 }
 
