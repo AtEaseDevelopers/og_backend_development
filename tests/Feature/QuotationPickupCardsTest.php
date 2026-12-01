@@ -219,7 +219,8 @@ class QuotationPickupCardsTest extends TestCase
         app(\App\Domains\Quotation\Actions\AcceptQuote::class)->execute($quote->fresh(), 'Ms Tan');
         $saved = \App\Domains\MasterData\Models\UomRateTier::query()->where('customer_code', $customer->fresh()->code)->where('uom_id', $lorry->id)->where('location_id', $ipoh)->get();
         $this->assertEqualsCanonicalizing(['default', 'hotel'], $saved->pluck('drop_off_type')->unique()->all());
-        $this->assertSame(['Klang, Rawang'], $saved->pluck('pickup_location')->unique()->values()->all());
+        // saved once per pickup of the quotation, each with its own extra charges
+        $this->assertEqualsCanonicalizing([[$klang, 'Klang', 30.0], [$rawang, 'Rawang', 120.0]], $saved->map(fn ($tier) => [(int) $tier->pickup_location_id, $tier->pickup_location, (float) $tier->pickup_extra_charge])->unique()->values()->all());
         // and takes the minimums keyed in on the quotation
         $this->assertEquals([310], $saved->pluck('pickup_min_charge')->unique()->values()->all());
         $this->assertEquals([120], $saved->pluck('construction_min_charge')->unique()->values()->all());

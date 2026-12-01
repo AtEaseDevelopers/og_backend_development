@@ -250,7 +250,19 @@ class CreateQuotation extends CreateOrder
             $pickup = $named[0] ?? null;
 
             foreach ($named as $id) {
-                $pickups[(string) $id] = ['location_id' => (string) $id, 'extra_charge' => ''];
+                $pickups[(string) $id] ??= ['location_id' => (string) $id, 'extra_charge' => ''];
+            }
+
+            // a special price kept per pickup (client, 1 Dec 2026): that pickup with its extra charges, the product once
+            if (filled($price['pickup_location_id'] ?? null)) {
+                $pickups[(string) $price['pickup_location_id']] = ['location_id' => (string) $price['pickup_location_id'], 'extra_charge' => (string) ($price['pickup_extra_charge'] ?? '')];
+                $once = $uom->id.'|'.($price['location_id'] ?? '').'|'.(($price['drop_off_type'] ?? '') ?: DropOffType::Default->value);
+
+                if (isset($seen[$once])) {
+                    continue;
+                }
+
+                $seen[$once] = true;
             }
             $dropOff = ($price['drop_off_type'] ?? '') ?: DropOffType::Default->value;
             $item = array_merge($this->itemTemplate(), [

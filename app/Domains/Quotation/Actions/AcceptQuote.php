@@ -106,11 +106,12 @@ class AcceptQuote
         $date = $quote->quote_date?->toDateString() ?? today()->toDateString();
         $accepted = today()->toDateString();
         $rows = [];
-        // every pickup of the quotation (client, 1 Dec 2026): a special price is one row per product, destination and
-        // drop-off type, whatever the pickup, so its Pickup Location column names them all ("Rawang, Klang")
-        $pickupIds = array_values(array_filter(array_column((array) (((array) $quote->form)['pickups'] ?? []), 'location_id')));
-        $pickupNames = Location::query()->whereIn('id', $pickupIds)->pluck('name', 'id');
-        $allPickups = mb_substr(implode(', ', array_unique(array_filter(array_map(fn ($id) => trim((string) ($pickupNames[$id] ?? '')), $pickupIds)))), 0, 100) ?: null;
+        // the pickups of the quotation (client, 1 Dec 2026): the same price from each of them, each with its own
+        // minimum (its extra charges on top of the pick-up minimum); from any other pickup the normal price applies -
+        // so the special price is saved once per pickup
+        $pickups = collect((array) (((array) $quote->form)['pickups'] ?? []))->filter(fn ($p) => is_array($p) && filled($p['location_id'] ?? null))->unique('location_id')->values();
+        $pickupNames = Location::query()->whereIn('id', $pickups->pluck('location_id'))->pluck('name', 'id');
+        $printedMinimum = \App\Support\QuoteExtraCharges::notes((array) $quote->pairs, (array) $quote->form)['pickup'];
 
         // the minimums keyed in on the quotation's section 3 (client, 1 Dec 2026) are the special price's
         $form = (array) $quote->form;
@@ -123,7 +124,7 @@ class AcceptQuote
             $locationId = filled($pair['to_location_id'] ?? null) ? (int) $pair['to_location_id'] : null;
             $dropOffType = ($pair['drop_off_type'] ?? '') ?: DropOffType::Default->value;
             // the row's pickup location is the special price's (the template's Pickup Location column)
-            $pickup = $allPickups ?? (filled($pair['from_location_id'] ?? null) ? Location::query()->whereKey($pair['from_location_id'])->value('name') : null);
+            $pickup = filled($pair['from_location_id'] ?? null) ? Location::query()->whereKey($pair['from_location_id'])->value('name') : null;
 
             foreach ($pair['items'] ?? [] as $item) {
                 $uomId = $locationId ? $this->productId($item) : null;
@@ -173,7 +174,23 @@ class AcceptQuote
                 ->where('drop_off_type', $row['drop_off_type'])
                 ->delete();
 
-            UomPriceRows::create((int) $row['uom_id'], array_merge($row, ['source' => 'Quotation '.$quote->number]), $code);
+            $row['source'] = 'Quotation '.$quote->number;
+
+            if ($pickups->isEmpty()) {
+                UomPriceRows::create((int) $row['uom_id'], $row, $code);
+
+                continue;
+            }
+
+            foreach ($pickups as $from) {
+                UomPriceRows::create((int) $row['uom_id'], array_merge($row, [
+                    'pickup_location' => $pickupNames[$from['location_id']] ?? null,
+                    'pickup_location_id' => (int) $from['location_id'],
+                    // the pick-up minimum the quotation prints, when the row carries none of its own
+                    'pickup_min_charge' => is_numeric($row['pickup_min_charge'] ?? null) ? $row['pickup_min_charge'] : $printedMinimum,
+                    'pickup_extra_charge' => is_numeric($from['extra_charge'] ?? null) ? $from['extra_charge'] : null,
+                ]), $code);
+            }
         }
 
         return count($rows);

@@ -21,6 +21,43 @@ use Illuminate\Support\Collection;
  */
 class PriceListRates
 {
+    /**
+     * The pickup location of the order being priced (client, 1 Dec 2026): a special price made from a quotation
+     * applies only from the pickups that quotation lists; from another pickup the normal price applies. Null = no
+     * pickup to check (a Customer Drop Off, or a page that prices without an order): such a price applies.
+     *
+     * ponytail: one value for the request, set by each place that prices an order (pricingFrom) right before it looks
+     * prices up; pass it through the lookups as a parameter if two orders are ever priced interleaved.
+     */
+    public static ?int $pickupLocationId = null;
+
+    /** The order (its service and From location) the next lookups are for. */
+    public static function pricingFrom(mixed $serviceType, mixed $fromLocationId): void
+    {
+        $service = $serviceType instanceof \BackedEnum ? $serviceType->value : (string) ($serviceType ?: \App\Enums\ServiceType::Pickup->value);
+
+        static::$pickupLocationId = $service === \App\Enums\ServiceType::Pickup->value && filled($fromLocationId) ? (int) $fromLocationId : null;
+    }
+
+    /**
+     * Of a customer's special price rows, those that apply from the order's pickup: the rows kept for that pickup,
+     * else the rows without a pickup (any pickup, as every special price before 1 Dec 2026); none when every row is
+     * for another pickup. With no pickup to check, the rows of the first pickup stand for the price.
+     */
+    private function fromPickup(Collection $set): Collection
+    {
+        $own = $set->filter(fn ($row) => $row->pickup_location_id !== null);
+
+        if ($own->isEmpty()) {
+            return $set;
+        }
+
+        $pickup = static::$pickupLocationId ?? (int) $own->min('pickup_location_id');
+        $matched = $own->filter(fn ($row) => (int) $row->pickup_location_id === $pickup);
+
+        return $matched->isNotEmpty() ? $matched : $set->filter(fn ($row) => $row->pickup_location_id === null);
+    }
+
     /** @var array<int, ?string> */
     private array $customerCodes = [];
 
@@ -136,6 +173,10 @@ class PriceListRates
                         ? blank($row->customer_code)
                         : strcasecmp(trim((string) $row->customer_code), $customerCode) === 0)
                     && ($row->drop_off_type ?: DropOffType::Default->value) === $candidate);
+
+                if ($customerCode !== null) {
+                    $set = $this->fromPickup($set);
+                }
 
                 if ($set->isEmpty()) {
                     continue;

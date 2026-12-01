@@ -2150,6 +2150,7 @@ class CreateOrder extends Page
     protected function refreshItemPrice(int $index, int $itemIndex): void
     {
         $pair = &$this->pairs[$index];
+        PriceListRates::pricingFrom($pair['service_type'] ?? null, $pair['from_location_id'] ?? null);
         $item = &$pair['items'][$itemIndex];
         $item['unit_price'] = null;
         $item['tier'] = null;
@@ -2483,6 +2484,8 @@ class CreateOrder extends Page
         if (! $location || $lines === []) {
             return null;
         }
+
+        PriceListRates::pricingFrom($pair['service_type'] ?? null, $pair['from_location_id'] ?? null);
 
         return app(OrderMinimumCharge::class)->forDestination($this->pricingCustomerId(), $location, ($pair['drop_off_type'] ?? '') ?: null, $pair['service_type'] ?? null, $lines, $this->extraConsignees($pair));
     }

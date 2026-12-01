@@ -924,6 +924,9 @@ class UpdateOrderRecords
      */
     private function updateRecord(Quotation $order, array $pair, array $data, bool $headerEditable, ?int $ownerId, User $actor, array $oldItems, array $extraChanges = []): bool
     {
+        // where the order is picked up decides which special price applies (client, 1 Dec 2026)
+        \App\Support\PriceListRates::pricingFrom($pair['service_type'] ?? $order->service_type, $pair['from_location_id'] ?? $order->from_location_id);
+
         $toLocationId = filled($pair['to_location_id'] ?? null) ? (int) $pair['to_location_id'] : null;
         $toName = $toLocationId ? Location::query()->whereKey($toLocationId)->value('name') : null;
         $consignee = trim((string) ($pair['consignee_name'] ?? ''));

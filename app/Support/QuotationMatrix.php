@@ -135,6 +135,7 @@ class QuotationMatrix
      */
     public function sync(Quotation $quotation, array $columns, array $rows): void
     {
+        PriceListRates::pricingFrom($quotation->service_type, $quotation->from_location_id);
         // the size entered for a product (L, W, H) is kept when its lines are written again
         $sizes = $quotation->lines()->whereNotNull('dimensions')->pluck('dimensions', 'item_name');
         $quotation->destinations()->delete();

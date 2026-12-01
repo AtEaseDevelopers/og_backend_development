@@ -35,6 +35,8 @@ class UomPriceRows
                 $tier->location_id,
                 $tier->drop_off_type ?: DropOffType::Default->value,
                 $tier->pickup_location,
+                $tier->pickup_location_id,
+                $tier->pickup_extra_charge,
                 $tier->pickup_min_charge,
                 $tier->construction_min_charge,
                 $tier->drop_off_min_charge,
@@ -50,6 +52,9 @@ class UomPriceRows
                     'customer_code' => $first->customer_code,
                     'branch_id' => $first->branch_id,
                     'pickup_location' => $first->pickup_location,
+                    // a special price made from a quotation: the pickup it applies from and that pickup's extra charges
+                    'pickup_location_id' => $first->pickup_location_id,
+                    'pickup_extra_charge' => self::money($first->pickup_extra_charge),
                     'location_id' => $first->location_id,
                     'drop_off_type' => $first->drop_off_type ?: DropOffType::Default->value,
                     'pickup_min_charge' => self::money($first->pickup_min_charge),
@@ -163,6 +168,8 @@ class UomPriceRows
             'location_id' => (int) $row['location_id'],
             'drop_off_type' => ($row['drop_off_type'] ?? '') ?: DropOffType::Default->value,
             'pickup_min_charge' => is_numeric($row['pickup_min_charge'] ?? null) ? (float) $row['pickup_min_charge'] : null,
+            'pickup_location_id' => filled($row['pickup_location_id'] ?? null) ? (int) $row['pickup_location_id'] : null,
+            'pickup_extra_charge' => is_numeric($row['pickup_extra_charge'] ?? null) && (float) $row['pickup_extra_charge'] > 0 ? (float) $row['pickup_extra_charge'] : null,
             'construction_min_charge' => is_numeric($row['construction_min_charge'] ?? null) ? (float) $row['construction_min_charge'] : null,
             'drop_off_min_charge' => is_numeric($row['drop_off_min_charge'] ?? null) ? (float) $row['drop_off_min_charge'] : null,
             // charged for each consignee after the first (Multiple consignees); empty = none (user, 10 Nov 2026)

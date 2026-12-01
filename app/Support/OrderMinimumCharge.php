@@ -60,7 +60,10 @@ class OrderMinimumCharge
             }
 
             if ($pickup) {
-                $minimums['pickup'] = max($minimums['pickup'], (float) $tier->pickup_min_charge);
+                // a special price kept for a pickup (client, 1 Dec 2026): its pick-up minimum plus that pickup's extra
+                // charges - RM 250 + RM 200 = RM 450 from Air Hitam. The order is topped up to it; whether the extra
+                // charges are also added to an order above it awaits the client's answer.
+                $minimums['pickup'] = max($minimums['pickup'], (float) $tier->pickup_min_charge + (float) ($tier->pickup_extra_charge ?? 0));
             }
         }
 

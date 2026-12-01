@@ -420,6 +420,7 @@ class CreateOrderFromEnquiry
     /** @return list<array<string, mixed>> */
     private function rows(PortalEnquiry $enquiry, array $pair, string $column): array
     {
+        \App\Support\PriceListRates::pricingFrom($pair['service_type'] ?? null, $pair['from_location_id'] ?? null);
         $items = collect($pair['items'] ?? []);
 
         // nothing asked for: no line (the pricing form starts with an empty product row)

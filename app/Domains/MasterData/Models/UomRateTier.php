@@ -12,7 +12,7 @@ class UomRateTier extends Model
      * special price of the customer with that AutoCount debtor code; the minimum charges come from the price list row.
      */
     protected $fillable = [
-        'uom_id', 'location_id', 'customer_code', 'branch_id', 'drop_off_type', 'pickup_location',
+        'uom_id', 'location_id', 'customer_code', 'branch_id', 'drop_off_type', 'pickup_location', 'pickup_location_id', 'pickup_extra_charge',
         'min_qty', 'max_qty', 'price', 'fixed_charge', 'pickup_min_charge', 'construction_min_charge', 'drop_off_min_charge', 'extra_drop_charge',
         'effective_from', 'expires_on', 'source',
     ];
@@ -25,6 +25,7 @@ class UomRateTier extends Model
             'price' => 'decimal:2',
             'fixed_charge' => 'decimal:2',
             'pickup_min_charge' => 'decimal:2',
+            'pickup_extra_charge' => 'decimal:2',
             'construction_min_charge' => 'decimal:2',
             'drop_off_min_charge' => 'decimal:2',
             'extra_drop_charge' => 'decimal:2',
