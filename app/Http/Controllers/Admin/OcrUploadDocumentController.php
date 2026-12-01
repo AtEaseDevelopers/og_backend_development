@@ -23,4 +23,21 @@ class OcrUploadDocumentController extends Controller
             $ocrUpload->original_filename ?: basename($ocrUpload->file_path),
         );
     }
+
+    /** The page as the reader saw it (a PDF's first page as a picture): what the box is drawn on. */
+    public function page(\Illuminate\Http\Request $request): StreamedResponse
+    {
+        // by its id: the route's {ocrUpload} reaches this method as text, not as the record
+        $ocrUpload = $request->route('ocrUpload');
+        $ocrUpload = $ocrUpload instanceof OcrUpload ? $ocrUpload : OcrUpload::query()->findOrFail((int) $ocrUpload);
+
+        if ($companyId = CurrentCompany::id()) {
+            abort_unless((int) $ocrUpload->company_id === (int) $companyId, 404);
+        }
+
+        $path = 'ocr-uploads/read-'.$ocrUpload->id.'.jpg';
+        abort_unless(Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path, 'delivery-order-'.$ocrUpload->id.'.jpg', ['Cache-Control' => 'private, max-age=600']);
+    }
 }

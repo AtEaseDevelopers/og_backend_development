@@ -1,0 +1,120 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Domains\Integration\Services\PaddleOcrReader;
+use App\Domains\MasterData\Models\Branch;
+use App\Domains\MasterData\Models\Company;
+use App\Domains\Quotation\Models\OcrUpload;
+use App\Filament\Pages\CreateOrder;
+use App\Filament\Resources\OcrUploadResource\Pages\ListOcrUploads;
+use App\Models\User;
+use App\Support\Permissions;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+/**
+ * Upload Delivery Order with PaddleOCR (user, 2 Dec 2026): the upload is read in the background while the page waits,
+ * what was read is shown to check - with the box read again on request - and Create order opens with it.
+ */
+class UploadDeliveryOrderPaddleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_a_scanned_delivery_order_is_read_checked_and_opens_create_order(): void
+    {
+        $this->seed();
+        Permissions::flush();
+        Storage::fake('local');
+        config(['og.ocr.paddle_command' => 'reader {script} {input} {output}']);
+
+        // the reader itself is not run here: it answers with what PaddleOCR gives for a page, and for the box
+        $reader = new class extends PaddleOcrReader
+        {
+            public array $started = [];
+
+            public function start(string $input, string $output): void
+            {
+                $this->started[] = $output;
+            }
+
+            public function result(string $output): ?array
+            {
+                $line = fn (string $text, float $x, float $y, float $score = 1.0) => ['text' => $text, 'score' => $score, 'box' => [$x, $y, $x + 0.2, $y + 0.012]];
+
+                return $this->started === [] ? null : ['width' => 1000, 'height' => 1400, 'image' => 'read.jpg', 'lines' => [
+                    $line('ACME INDUSTRIES SDN BHD', 0.3, 0.05),
+                    $line('DELIVERY ORDER', 0.6, 0.15),
+                    $line('Ship To:', 0.1, 0.19),
+                    $line('ZED RECEIVER ENTERPRISE', 0.1, 0.21),
+                    $line('12 Jalan Contoh, 81100 Johor Bahru', 0.1, 0.225),
+                    $line('D/O No.', 0.6, 0.2),
+                    $line('DO-5521', 0.8, 0.2),
+                    $line('Total=12', 0.3, 0.55, 0.9),
+                ]];
+            }
+
+            public function run(string $input, string $output, int $seconds = 240): array
+            {
+                return ['width' => 300, 'height' => 100, 'image' => 'box.jpg', 'lines' => [['text' => '3 PLT', 'score' => 0.8, 'box' => [0.1, 0.1, 0.5, 0.5]]]];
+            }
+        };
+        $this->app->instance(PaddleOcrReader::class, $reader);
+
+        $kl = Branch::query()->where('code', 'KL')->firstOrFail();
+        $company = Company::query()->where('branch_id', $kl->id)->firstOrFail();
+        $this->actingAs(User::query()->where('is_hq', true)->firstOrFail(), 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setTenant($company);
+
+        $page = Livewire::test(ListOcrUploads::class)
+            ->set('uploadFile', UploadedFile::fake()->create('do.pdf', 200, 'application/pdf'))
+            ->call('processUpload')
+            ->assertHasNoErrors()
+            ->assertSee('Reading the Delivery Order');
+
+        $upload = OcrUpload::query()->latest('id')->firstOrFail();
+        $this->assertCount(1, $reader->started);
+        $page->assertSet('readingId', $upload->id)
+            // the result is there: the page shows it to check
+            ->call('pollReading')
+            ->assertSet('readingId', null)
+            ->assertSet('reviewId', $upload->id)
+            ->assertSee('Check what was read')
+            ->assertSet('review.customer_name', 'ACME INDUSTRIES SDN BHD')
+            ->assertSet('review.consignee_name', 'ZED RECEIVER ENTERPRISE')
+            ->assertSet('review.address', '12 Jalan Contoh, 81100 Johor Bahru')
+            ->assertSet('review.do_number', 'DO-5521')
+            ->assertSet('review.quantity', '12');
+
+        // "Read inside the box": the piece cut out by the browser is read, its text and quantity fill the boxes
+        $pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+        $page->call('readBox', $pixel, [0.2, 0.5, 0.3, 0.1])
+            ->assertSet('review.note', '3 PLT')
+            ->assertSet('review.quantity', '3')
+            ->assertSet('reviewArea', [0.2, 0.5, 0.3, 0.1])
+            // something that is not a picture is refused
+            ->call('readBox', 'data:image/png;base64,'.base64_encode('not a picture'), [0, 0, 1, 1])
+            ->assertSet('review.note', '3 PLT')
+            // corrected by the user, then opened
+            ->set('review.consignee_name', 'ZED RECEIVER SDN BHD')
+            ->call('openOrderFromReview')
+            ->assertRedirect(CreateOrder::getUrl(['from_do' => $upload->id]));
+
+        $data = $upload->fresh()->extracted_data;
+        $this->assertSame('ZED RECEIVER SDN BHD', $data['consignee_name']);
+        $this->assertSame('3 PLT', $data['lines'][0]['item_name']);
+        $this->assertEquals(3, $data['lines'][0]['quantity']);
+
+        // Create order: filled from it (no such customer here: named as missing)
+        Livewire::withQueryParams(['from_do' => $upload->id])->test(CreateOrder::class)
+            ->assertSet('orders.0.pairs.0.consignee_name', 'ZED RECEIVER SDN BHD')
+            ->assertSet('orders.0.pairs.0.customer_do_number', 'DO-5521')
+            ->assertSet('orders.0.pairs.0.items.0.item_name', '3 PLT')
+            ->assertSet('orders.0.pairs.0.items.0.quantity', 3);
+    }
+}

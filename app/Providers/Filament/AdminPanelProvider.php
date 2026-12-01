@@ -104,6 +104,9 @@ class AdminPanelProvider extends PanelProvider
                     ->name('order-print-set');
                 Route::get('/ocr-uploads/{ocrUpload}/document', OcrUploadDocumentController::class)
                     ->name('ocr-uploads.document');
+                // the page of an uploaded Delivery Order as a picture, for the box of the reading (user, 2 Dec 2026)
+                Route::get('/ocr-uploads/{ocrUpload}/page', [OcrUploadDocumentController::class, 'page'])
+                    ->name('ocr-uploads.page');
                 Route::get('/daily-lorry-schedule/pdf', \App\Http\Controllers\Admin\DailyLorrySchedulePdfController::class)
                     ->name('daily-lorry-schedule.pdf');
             })

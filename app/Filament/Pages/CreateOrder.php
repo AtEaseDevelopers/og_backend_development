@@ -435,6 +435,10 @@ class CreateOrder extends Page
             $missing[] = 'consignee';
         }
 
+        if (filled($data['consignee_phone'] ?? null)) {
+            $pair['consignee_pic_phone'] = (string) $data['consignee_phone'];
+        }
+
         if ($address !== '') {
             $pair['drop_off_preset'] = OrderFormOptions::NEW_ADDRESS;
             $pair['drop_off_location'] = $address;

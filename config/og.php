@@ -39,6 +39,10 @@ return [
         'mode' => env('OG_OCR_MODE', 'document'),
         'tesseract_path' => env('OG_TESSERACT_PATH', 'tesseract'),
         'tesseract_lang' => env('OG_TESSERACT_LANG', 'eng'),
+        // Upload Delivery Order read with PaddleOCR (tools/ocr/read_do.py; PaddleOcrReader has the words in braces).
+        // Empty: the earlier reader (a PDF with text; a picture with Tesseract).
+        // The server: /home/<user>/ocr-venv/bin/python {script} {input} {output}
+        'paddle_command' => env('OG_OCR_PADDLE_COMMAND'),
     ],
 
     'vehicle' => [

@@ -31,6 +31,20 @@ class ListOcrUploads extends ListRecords
 
     public ?int $awaitingExtractionId = null;
 
+    /** The upload being read with PaddleOCR (the page waits and asks every few seconds), and when it started. */
+    public ?int $readingId = null;
+
+    public ?int $readingSince = null;
+
+    /** The upload read, shown to be checked before Create order opens: its fields, and the box of the note. */
+    public ?int $reviewId = null;
+
+    /** @var array<string, string> */
+    public array $review = ['customer_name' => '', 'consignee_name' => '', 'consignee_phone' => '', 'address' => '', 'do_number' => '', 'quantity' => '', 'note' => ''];
+
+    /** @var list<float> left, top, width, height of the box as fractions of the page */
+    public array $reviewArea = [0.15, 0.45, 0.7, 0.22];
+
     public string $verifyCustomerName = '';
 
     public string $verifyDeliveryAddress = '';
@@ -130,6 +144,19 @@ class ListOcrUploads extends ListRecords
                 queue: false,
             );
 
+            // with PaddleOCR (user, 2 Dec 2026): a scan or a photo is read in the background (about a minute), the
+            // page waits, then shows what was read on the photo to check before Create order opens
+            if (\App\Domains\Integration\Services\PaddleOcrReader::enabled()) {
+                $disk = \Illuminate\Support\Facades\Storage::disk('local');
+                app(\App\Domains\Integration\Services\PaddleOcrReader::class)->start($disk->path($upload->file_path), $disk->path('ocr-uploads/read-'.$upload->id));
+                $this->uploadFile = null;
+                $this->reviewId = null;
+                $this->readingId = (int) $upload->id;
+                $this->readingSince = time();
+
+                return;
+            }
+
             // the customer's Delivery Order is read at once (user, 26 Nov 2026), then Create order opens filled with
             // what was found - the customer, the consignee and address, the DO number and the goods - to check and save
             $upload = app(\App\Domains\Quotation\Actions\RunOcrExtraction::class)->execute($upload);
@@ -139,6 +166,127 @@ class ListOcrUploads extends ListRecords
         } catch (Throwable $exception) {
             Notification::make()->title($exception->getMessage())->danger()->send();
         }
+    }
+
+    /** Asked every few seconds while a Delivery Order is being read: its result, when it is there. */
+    public function pollReading(): void
+    {
+        $upload = $this->findUpload($this->readingId);
+
+        if (! $upload) {
+            $this->readingId = null;
+
+            return;
+        }
+
+        try {
+            $result = app(\App\Domains\Integration\Services\PaddleOcrReader::class)->result(\Illuminate\Support\Facades\Storage::disk('local')->path('ocr-uploads/read-'.$upload->id));
+
+            if ($result === null) {
+                if (time() - (int) $this->readingSince > 300) {
+                    throw new \RuntimeException('The Delivery Order was not read within 5 minutes. Try again, or create the order by hand.');
+                }
+
+                return;
+            }
+
+            $data = app(\App\Domains\Integration\Services\DeliveryOrderLayout::class)->parse((array) ($result['lines'] ?? []), (string) $upload->file_path);
+            $upload->update(['extracted_data' => $data + ['progress_message' => 'Read'], 'status' => 'pending_review', 'review_notes' => null]);
+            $this->readingId = null;
+            $this->reviewId = (int) $upload->id;
+            $this->review = [
+                'customer_name' => (string) $data['customer_name'], 'consignee_name' => (string) $data['consignee_name'],
+                'consignee_phone' => (string) $data['consignee_phone'], 'address' => (string) $data['deliver_to_address'],
+                'do_number' => (string) $data['do_number'], 'quantity' => (string) $data['quantity'], 'note' => (string) $data['note'],
+            ];
+            $this->reviewArea = array_map('floatval', (array) ($data['areas']['note'] ?? $this->reviewArea));
+        } catch (Throwable $exception) {
+            $upload->update(['status' => 'failed', 'review_notes' => $exception->getMessage()]);
+            $this->readingId = null;
+            Notification::make()->title($exception->getMessage())->danger()->persistent()->send();
+        }
+    }
+
+    /**
+     * "Read inside the box": the piece of the page inside the box, cut out by the browser, is read again - the note
+     * written by hand, read better alone and larger. What is read goes in the Description, a quantity found in it in
+     * the Quantity; both stay free to type.
+     *
+     * @param  list<float>  $area
+     */
+    public function readBox(string $image, array $area): void
+    {
+        $upload = $this->findUpload($this->reviewId);
+
+        if (! $upload || ! preg_match('#^data:image/(jpeg|png);base64,#', $image)) {
+            return;
+        }
+
+        $bytes = base64_decode((string) substr($image, strpos($image, ',') + 1), true);
+
+        // a piece of a page is small: anything large is not what the page sends
+        if ($bytes === false || strlen($bytes) > 6 * 1024 * 1024 || @getimagesizefromstring($bytes) === false) {
+            Notification::make()->title('That piece of the page could not be used.')->danger()->send();
+
+            return;
+        }
+
+        try {
+            $disk = \Illuminate\Support\Facades\Storage::disk('local');
+            $disk->put('ocr-uploads/box-'.$upload->id.'.jpg', $bytes);
+            $result = app(\App\Domains\Integration\Services\PaddleOcrReader::class)->run($disk->path('ocr-uploads/box-'.$upload->id.'.jpg'), $disk->path('ocr-uploads/boxread-'.$upload->id));
+            $layout = app(\App\Domains\Integration\Services\DeliveryOrderLayout::class);
+            $text = $layout->text((array) ($result['lines'] ?? []));
+            $this->reviewArea = array_map(fn ($v) => round(max(0, min(1, (float) $v)), 4), array_slice(array_values($area), 0, 4));
+
+            if ($text === '') {
+                Notification::make()->title('Nothing could be read inside the box. Type the quantity and description.')->warning()->send();
+
+                return;
+            }
+
+            $this->review['note'] = $text;
+            $this->review['quantity'] = $layout->quantityIn($text) ?: $this->review['quantity'];
+            Notification::make()->title('Read: '.mb_substr($text, 0, 80))->success()->send();
+        } catch (Throwable $exception) {
+            Notification::make()->title($exception->getMessage())->danger()->send();
+        }
+    }
+
+    /** "Open Create order": what is in the boxes now (read, or corrected by the user) fills the order. */
+    public function openOrderFromReview(): void
+    {
+        $upload = $this->findUpload($this->reviewId);
+
+        if (! $upload) {
+            return;
+        }
+
+        $review = array_map(fn ($value) => trim((string) $value), $this->review);
+        $quantity = is_numeric($review['quantity']) && (float) $review['quantity'] > 0 ? (float) $review['quantity'] : null;
+
+        $upload->update(['extracted_data' => array_merge((array) $upload->extracted_data, [
+            'customer_name' => $review['customer_name'],
+            'consignee_name' => $review['consignee_name'],
+            'consignee_phone' => $review['consignee_phone'],
+            'deliver_to_address' => $review['address'],
+            'delivery_address' => $review['address'],
+            'do_number' => $review['do_number'],
+            'quantity' => $review['quantity'],
+            'note' => $review['note'],
+            'areas' => ['note' => $this->reviewArea],
+            'lines' => $review['note'] !== '' || $quantity !== null
+                ? [['item_name' => $review['note'] !== '' ? $review['note'] : 'Goods', 'quantity' => $quantity ?? 1, 'unit_price' => 0, 'line_total' => 0]]
+                : [],
+        ])]);
+
+        $this->redirect(\App\Filament\Pages\CreateOrder::getUrl(['from_do' => $upload->id]), navigate: false);
+    }
+
+    /** "Upload another": back to the upload box. */
+    public function cancelReview(): void
+    {
+        $this->reviewId = $this->readingId = null;
     }
 
     public function openVerification(int $uploadId): void
