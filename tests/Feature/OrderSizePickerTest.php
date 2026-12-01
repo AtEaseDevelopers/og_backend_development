@@ -59,10 +59,10 @@ class OrderSizePickerTest extends TestCase
             ->set("{$item}.length", '60')->set("{$item}.width", '60')->set("{$item}.height", '60')->set("{$item}.weight", '300')
             ->assertSet("{$item}.catalog_key", 'uom:'.$small->id);
 
-        // Create quotation has no size dropdown
+        // Create quotation has the size dropdown too (client, 1 Dec 2026)
         Livewire::test(CreateQuotation::class)
             ->set("{$item}.kind", Uom::MEASUREMENT)
             ->set("{$item}.sub_category", 'Test Crate')
-            ->assertDontSee('Choose a size');
+            ->assertSee('Choose a size');
     }
 }
