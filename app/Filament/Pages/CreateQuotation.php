@@ -645,16 +645,15 @@ class CreateQuotation extends CreateOrder
     }
 
     /*
-     * Pickup cards (user, 30 Nov 2026). Section 2 is a card per pickup location (with its optional extra charges).
-     * A card has its price rows - one per drop-off type (Default, Hospital …): quantity from / to, price, fixed
-     * charge - and under them its products, row by row; every product of the card is quoted at the card's price rows.
-     * The quotation is still kept as one row per product and drop-off type - what Accept by customer, the PDF and the
-     * special prices read - so a row carries the card (pickup_group) and the product (product_group) it belongs to,
-     * and every product of a card has the same drop-off types in the same order. The page shows the card's fields
-     * from its first row, the price rows from its first product and a product's fields from that product's first
-     * row; what is typed there is copied to the other rows (syncGroups). The price rows (and their drop-off minimum,
-     * a box again since 30 Nov 2026) are what the user types:
-     * they are not filled from the price list (a card's products have different list prices).
+     * Section 2 (client, 1 Dec 2026). The pickups are a list on top (form.pickups: location and optional extra
+     * charges). Under them a card per drop-off location; in a card the products, each chosen first (type,
+     * sub-category, size, L W H) and then priced by its own rows - one per drop-off type (Default, Hospital …):
+     * quantity from / to, price, fixed charge, drop-off minimum ("Product A: Default is how much, Hospital is how
+     * much"). The quotation is still kept as one row per product and drop-off type - what Accept by customer, the PDF
+     * and the special prices read - so a row carries the card (pickup_group) and the product (product_group) it
+     * belongs to. The page shows the card's drop-off location from its first row and a product's fields from that
+     * product's first row; what is typed there is copied to the other rows (syncGroups). The price rows are what the
+     * user types: choosing a product or a location does not replace them.
      */
 
     /** @return array<string, mixed> */
@@ -720,7 +719,7 @@ class CreateQuotation extends CreateOrder
             $first = $rows[$indexes[0]];
             $prices = array_map(fn (int $n) => [$rows[$n]['drop_off_type'], $this->rangeFields((array) ($rows[$n]['items'][0]['special'] ?? []))], $indexes);
             // a card per drop-off location (client, 1 Dec 2026; per pickup location before)
-            $cardKey = ($first['to_location_id'] ?? '').'|'.md5(json_encode($prices));
+            $cardKey = (string) ($first['to_location_id'] ?? '');
             $cards[$cardKey] ??= count($cards) + 1;
 
             foreach ($indexes as $n) {
@@ -814,82 +813,55 @@ class CreateQuotation extends CreateOrder
         return array_filter($special, fn ($value, $key) => static::isRowField((string) $key) && filled($value), ARRAY_FILTER_USE_BOTH);
     }
 
-    /** The rows of each product of the card a row belongs to, in the page's order. @return list<list<int>> */
-    private function cardProducts(int $index): array
-    {
-        $products = [];
-
-        foreach ($this->groupRowIndexes($index, 'pickup_group') as $n) {
-            $products['q'.($this->pairs[$n]['product_group'] ?? $n)][] = $n;
-        }
-
-        return array_values($products);
-    }
-
-    /** "+ Add product" in a card: an empty product picked up at the card's location, quoted at the card's price rows. */
+    /** "+ Add product" in a card: an empty product for the card's drop-off location, with one price row to fill. */
     public function addQuoteProduct(int $index): void
     {
         if (! isset($this->pairs[$index])) {
             return;
         }
 
-        $products = $this->cardProducts($index);
-        $template = array_merge($this->pairTemplate(), array_intersect_key($this->pairs[$index], array_flip(['pickup_group', 'from_location_id', 'to_location_id'])));
-        $new = array_map(function (int $n) use ($template): array {
-            $row = $template;
-            $row['drop_off_type'] = ($this->pairs[$n]['drop_off_type'] ?? '') ?: DropOffType::Default->value;
-            $row['items'][0]['special'] = array_merge(UomPriceRows::blankRow(), $this->rangeFields((array) ($this->pairs[$n]['items'][0]['special'] ?? [])));
+        // one empty price row (the Default drop-off type): a product has its own prices (client, 1 Dec 2026)
+        $new = array_merge($this->pairTemplate(), array_intersect_key($this->pairs[$index], array_flip(['pickup_group', 'from_location_id', 'to_location_id'])), ['drop_off_type' => DropOffType::Default->value]);
 
-            return $row;
-        }, $products[0]);
-
-        array_splice($this->pairs, max(array_merge(...$products)) + 1, 0, $new);
+        array_splice($this->pairs, max($this->groupRowIndexes($index, 'pickup_group')) + 1, 0, [$new]);
     }
 
-    /** "+ Add drop-off type" on a card: another price row, for every product of the card. */
+    /** "+ Add drop-off type" on a product: another price row of that product, for a drop-off type it has not yet. */
     public function addDropOffType(int $index): void
     {
         if (! isset($this->pairs[$index])) {
             return;
         }
 
-        $products = $this->cardProducts($index);
-        $used = array_map(fn (int $n) => ($this->pairs[$n]['drop_off_type'] ?? '') ?: DropOffType::Default->value, $products[0]);
+        $rows = $this->groupRowIndexes($index, 'product_group');
+        $used = array_map(fn (int $n) => ($this->pairs[$n]['drop_off_type'] ?? '') ?: DropOffType::Default->value, $rows);
         $free = array_key_first(array_diff_key($this->dropOffTypeOptions(), array_flip($used)));
 
         if ($free === null) {
             return;
         }
 
-        // from the last product up, so the rows above keep their place
-        foreach (array_reverse($products) as $rows) {
-            $new = $this->pairs[$rows[0]];
-            unset($new['record_id']);
-            $new['drop_off_type'] = (string) $free;
-            $new['items'] = [array_merge($new['items'][0] ?? $this->itemTemplate(), [
-                'special' => UomPriceRows::blankRow(), 'special_for' => null, 'ranges_shown' => 1,
-                'manual_price' => '', 'price_edited' => false, 'photos' => [], 'existing_photos' => [],
-            ])];
+        $new = $this->pairs[$rows[0]];
+        unset($new['record_id']);
+        $new['drop_off_type'] = (string) $free;
+        $new['items'] = [array_merge($new['items'][0] ?? $this->itemTemplate(), [
+            'special' => UomPriceRows::blankRow(), 'special_for' => null, 'ranges_shown' => 1,
+            'manual_price' => '', 'price_edited' => false, 'photos' => [], 'existing_photos' => [],
+        ])];
 
-            array_splice($this->pairs, max($rows) + 1, 0, [$new]);
-        }
+        array_splice($this->pairs, max($rows) + 1, 0, [$new]);
     }
 
-    /** ✕ on a price row: that drop-off type of every product of the card (a card keeps at least one). */
+    /** ✕ on a price row: that drop-off type of the product (a product keeps at least one). */
     public function removeDropOffType(int $index): void
     {
         if (! isset($this->pairs[$index])) {
             return;
         }
 
-        $products = $this->cardProducts($index);
-        $position = array_search($index, $this->groupRowIndexes($index, 'product_group'), true);
-
-        if ($position === false || count($products[0]) <= 1) {
-            return;
+        if (count($this->groupRowIndexes($index, 'product_group')) > 1) {
+            $this->dropRows([$index]);
         }
-
-        $this->dropRows(array_values(array_filter(array_map(fn (array $rows) => $rows[$position] ?? null, $products), fn ($n) => $n !== null)));
     }
 
     /** ✕ on a product: all its drop-off types (the quotation keeps at least one product). */
@@ -945,9 +917,9 @@ class CreateQuotation extends CreateOrder
     }
 
     /**
-     * What is typed on a card (pickup location, extra charges, a price row) or on a product (the product, its size and
-     * drop-off location) goes to the other rows it stands for: a card field to every row of the card, a price row to
-     * the same row of every product of the card, a product field to the product's row of each drop-off type.
+     * What is typed on a card (its drop-off location) or on a product (the product and its size) goes to the other
+     * rows it stands for: the card's location to every row of the card, a product field to the product's row of each
+     * drop-off type. A price row is its own.
      */
     protected function syncGroups(int $index, string $key): void
     {
@@ -964,27 +936,6 @@ class CreateQuotation extends CreateOrder
                 if ($n !== $index && $now !== null && $now !== ($this->pairs[$n]['items'][0]['special_for'] ?? null)) {
                     $this->prefillKeepingRows($n);
                 }
-            }
-
-            return;
-        }
-
-        // a price row: its drop-off type, quantity ranges and drop-off minimum
-        if (preg_match('/^\d+\.(drop_off_type$|items\.0\.special\.(range_|drop_off_min_charge$))/', $key)) {
-            $position = array_search($index, $this->groupRowIndexes($index, 'product_group'), true);
-            $ranges = $this->rangeFields((array) ($this->pairs[$index]['items'][0]['special'] ?? []));
-
-            foreach ($this->cardProducts($index) as $rows) {
-                $n = $position === false ? null : ($rows[$position] ?? null);
-
-                if ($n === null || $n === $index) {
-                    continue;
-                }
-
-                $this->pairs[$n]['drop_off_type'] = $this->pairs[$index]['drop_off_type'] ?? DropOffType::Default->value;
-                $special = (array) ($this->pairs[$n]['items'][0]['special'] ?? []);
-                $this->pairs[$n]['items'][0]['special'] = array_merge(UomPriceRows::blankRow(), array_filter($special, fn ($k) => ! static::isRowField((string) $k), ARRAY_FILTER_USE_KEY), $ranges);
-                $this->refreshItemPrice($n, 0);
             }
 
             return;

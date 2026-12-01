@@ -18,8 +18,8 @@ use Tests\TestCase;
 
 /**
  * Create quotation, section 2 (client, 1 Dec 2026): the pickups on top, each with its optional extra charges; then a
- * card per drop-off location with its price rows (one per drop-off type) and under them its products, all quoted at
- * those rows; a product has no drop-off location of its own. Dummy names only.
+ * card per drop-off location with its products; a product is chosen first and has its own price rows, one per
+ * drop-off type; it has no drop-off location of its own. Dummy names only.
  */
 class QuotationPickupCardsTest extends TestCase
 {
@@ -82,38 +82,44 @@ class QuotationPickupCardsTest extends TestCase
             ->set('orders.0.pairs.1.items.0.special.range_a_from', '1')
             ->set('orders.0.pairs.1.items.0.special.range_a_price', '950')
             ->set('orders.0.pairs.1.items.0.special.range_a_fixed', '50')
-            // another product in the card: at the card's drop-off location and its two price rows
+            // another product in the card: at the card's drop-off location, with one empty price row of its own
             ->call('inOrder', 0, 'addQuoteProduct', 0)
+            ->assertCount('orders.0.pairs', 3)
             ->assertSet('orders.0.pairs.2.to_location_id', (string) $johor)
             ->assertSet('orders.0.pairs.2.from_location_id', (string) $rawang)
             ->assertSet('orders.0.pairs.2.drop_off_type', 'default')
-            ->assertSet('orders.0.pairs.2.items.0.special.range_a_price', '800')
-            ->assertSet('orders.0.pairs.3.drop_off_type', 'hospital')
-            ->assertSet('orders.0.pairs.3.items.0.special.range_a_price', '950')
-            ->assertSet('orders.0.pairs.3.items.0.special.range_a_fixed', '50')
+            ->assertSet('orders.0.pairs.2.items.0.special.range_a_price', '')
+            // its own drop-off types and prices: "Product B, Default is how much, Hospital is how much"
+            ->set('orders.0.pairs.2.items.0.special.range_a_from', '1')
+            ->set('orders.0.pairs.2.items.0.special.range_a_price', '400')
+            ->call('inOrder', 0, 'addDropOffType', 2)
+            ->assertCount('orders.0.pairs', 4)
+            ->set('orders.0.pairs.3.drop_off_type', 'hospital')
+            ->set('orders.0.pairs.3.items.0.special.range_a_from', '1')
+            ->set('orders.0.pairs.3.items.0.special.range_a_price', '450')
             // the card's drop-off location changed: every row of the card, the price rows as typed
             ->set('orders.0.pairs.0.to_location_id', (string) $ipoh)
             ->assertSet('orders.0.pairs.1.to_location_id', (string) $ipoh)
             ->assertSet('orders.0.pairs.3.to_location_id', (string) $ipoh)
             ->assertSet('orders.0.pairs.0.items.0.special.range_a_price', '800')
             ->assertSet('orders.0.pairs.1.items.0.special.range_a_price', '950')
-            ->assertSet('orders.0.pairs.3.items.0.special.range_a_price', '950')
-            // a price row changed on the card changes it for every product of the card
+            ->assertSet('orders.0.pairs.3.items.0.special.range_a_price', '450')
+            // a price row changed on one product stays on that product
             ->set('orders.0.pairs.1.items.0.special.range_a_price', '960')
-            ->assertSet('orders.0.pairs.3.items.0.special.range_a_price', '960')
+            ->assertSet('orders.0.pairs.3.items.0.special.range_a_price', '450')
             ->set('orders.0.pairs.1.drop_off_type', 'hotel')
-            ->assertSet('orders.0.pairs.3.drop_off_type', 'hotel')
+            ->assertSet('orders.0.pairs.3.drop_off_type', 'hospital')
             ->set('orders.0.pairs.1.items.0.special.drop_off_min_charge', '60')
-            ->assertSet('orders.0.pairs.3.items.0.special.drop_off_min_charge', '60')
-            // choosing the second product leaves the price rows as typed
+            ->assertSet('orders.0.pairs.3.items.0.special.drop_off_min_charge', '')
+            // choosing the second product leaves its price rows as typed
             ->set('orders.0.pairs.2.items.0.kind', Uom::LORRY)
             ->set('orders.0.pairs.2.items.0.catalog_key', 'uom:'.$lorry->id)
             ->assertSet('orders.0.pairs.3.items.0.catalog_key', 'uom:'.$lorry->id)
-            ->assertSet('orders.0.pairs.2.items.0.special.range_a_price', '800')
-            ->assertSet('orders.0.pairs.3.items.0.special.range_a_price', '960')
-            // a third price row is added to both products; removing it takes it off both
+            ->assertSet('orders.0.pairs.2.items.0.special.range_a_price', '400')
+            ->assertSet('orders.0.pairs.3.items.0.special.range_a_price', '450')
+            // a third price row is added to the one product; removing it leaves the other product alone
             ->call('inOrder', 0, 'addDropOffType', 0)
-            ->assertCount('orders.0.pairs', 6)
+            ->assertCount('orders.0.pairs', 5)
             ->call('inOrder', 0, 'removeDropOffType', 2)
             ->assertCount('orders.0.pairs', 4)
             // another drop-off card: picked up at the first pickup too, its location still to choose
@@ -169,8 +175,7 @@ class QuotationPickupCardsTest extends TestCase
         $this->assertSame([[1, [2]]], $shape($again));
 
         // a quotation saved before 1 Dec 2026 (a card per pickup location): its pickup locations and extra charges
-        // become the pickups; its products are laid out by drop-off location - a card for those quoted at the same
-        // price rows, else a card each
+        // become the pickups; its products are laid out by drop-off location, each with its own price rows
         $row = fn (int $from, int $to, string $type, string $name, string $price, string $extra = '') => ['pickup_group' => $from, 'product_group' => crc32($from.$to.$name), 'from_location_id' => $from, 'to_location_id' => $to, 'drop_off_type' => $type, 'extra_charge' => $extra,
             'items' => [['item_name' => $name, 'catalog_key' => '', 'kind' => Uom::LORRY, 'special' => ['range_a_from' => '1', 'range_a_price' => $price]]]];
         $old = Quote::query()->create(array_merge($quote->only(['company_id', 'branch_id', 'customer_id', 'quote_date', 'type', 'status', 'created_by', 'total_amount']), [
@@ -179,12 +184,13 @@ class QuotationPickupCardsTest extends TestCase
         ]));
         $legacy = Livewire::withQueryParams(['quote' => $old->id])->test(CreateQuotation::class)
             ->assertSee('Pickup 2')
-            ->assertSee('Drop off 3')
+            ->assertSee('Drop off 2')
+            ->assertDontSee('Drop off 3')
             ->assertSet('orders.0.form.pickups.0.location_id', (string) $rawang)
             ->assertSet('orders.0.form.pickups.0.extra_charge', '80')
             ->assertSet('orders.0.form.pickups.1.location_id', (string) $klang)
             ->assertSet('orders.0.pairs.0.extra_charge', '');
-        $this->assertSame([[1, [2]], [1, [1]], [2, [1, 1]]], $shape($legacy));
+        $this->assertSame([[2, [2, 1]], [2, [1, 1]]], $shape($legacy));
 
         // accepted: the special price of each product, destination and drop-off type names every pickup of the quotation
         app(\App\Domains\Quotation\Actions\AcceptQuote::class)->execute($quote->fresh(), 'Ms Tan');

@@ -1,7 +1,6 @@
 {{-- Create quotation, section 2 (client, 1 Dec 2026): the pickups on top - a row each, with its optional extra
      charges - then a card per drop-off location; in the card its price rows (one per drop-off type: quantity from /
-     to, price, fixed charge) and under them its products, row by row, all quoted at those prices; a product has no
-     drop-off location of its own. The quotation is kept as one row per product and drop-off type (pricing, Accept by
+     to, price, fixed charge, drop-off minimum) of its own; a product has no drop-off location of its own. The quotation is kept as one row per product and drop-off type (pricing, Accept by
      customer and the PDF read it), each picked up at the first pickup; the pickups are kept apart (form.pickups).
      The first row of a card carries the card's fields, the first row of a product its product fields
      (CreateQuotation::syncGroups copies them to the other rows). --}}
@@ -101,77 +100,7 @@
                 @endif
             </div>
             <div class="ow-q-pickup-body">
-                {{-- the card's price rows (user, 30 Nov 2026): one per drop-off type - quantity from / to, price, fixed charge -
-                     for every product of the card; a row is kept on the card's first product and copied to the others --}}
-                @php $master = $card['products'][0]; @endphp
-                <table class="ow-ranges ow-q-rows">
-                    <thead>
-                        <tr>
-                            <th>Drop-off type</th>
-                            <th>Quantity from</th>
-                            <th>Quantity to</th>
-                            <th>Price for this range (RM)</th>
-                            <th title="Optional: a fixed amount added once on top of price × quantity, printed as (250+4.0X)">Fixed charge (RM)</th>
-                            <th title="Optional: the least charged for a drop-off of this type">Drop-off minimum (RM)</th>
-                            <th></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($master['types'] as $t)
-                            @php
-                                $typeRow = "orders.{$oi}.pairs.{$t}";
-                                $typeField = "{$typeRow}.items.0";
-                                $special = $pairs[$t]['items'][0]['special'] ?? [];
-                                // one row per drop-off type; a type whose price list row has more quantity ranges (or an
-                                // older quotation's) shows those too, under it
-                                $lastFilled = 1;
-                                foreach (\App\Support\UomPriceRows::RANGES as $n => $letter) {
-                                    if (filled($special["range_{$letter}_from"] ?? null) || filled($special["range_{$letter}_to"] ?? null) || filled($special["range_{$letter}_price"] ?? null) || filled($special["range_{$letter}_fixed"] ?? null)) {
-                                        $lastFilled = $n + 1;
-                                    }
-                                }
-                                $typeLabel = $allTypes[($pairs[$t]['drop_off_type'] ?? '') ?: 'default'] ?? '';
-                            @endphp
-                            @foreach (array_slice(\App\Support\UomPriceRows::RANGES, 0, $lastFilled) as $rn => $letter)
-                                <tr wire:key="ow-q{{ $oi }}-type-{{ $pairs[$pl]['pickup_group'] ?? $pn }}-{{ $t }}-{{ $letter }}">
-                                    <td>
-                                        @if ($rn === 0)
-                                            <select wire:model.live="{{ $typeRow }}.drop_off_type" class="ow-select" aria-label="Drop-off type">
-                                                @foreach ($this->dropOffTypesFor($pairs, $t) as $value => $label)
-                                                    <option value="{{ $value }}">{{ $label }}</option>
-                                                @endforeach
-                                            </select>
-                                        @else
-                                            <span class="ow-q-same-type">{{ $typeLabel }}</span>
-                                        @endif
-                                    </td>
-                                    <td><input type="text" inputmode="decimal" autocomplete="off" aria-label="Quantity from" wire:model.live.debounce.600ms="{{ $typeField }}.special.range_{{ $letter }}_from" class="ow-input" x-on:input="{{ $decimalOnly }}"></td>
-                                        <td><input type="text" inputmode="decimal" autocomplete="off" aria-label="Quantity to" wire:model.live.debounce.600ms="{{ $typeField }}.special.range_{{ $letter }}_to" class="ow-input" placeholder="and above" x-on:input="{{ $decimalOnly }}"></td>
-                                    <td><input type="text" inputmode="decimal" autocomplete="off" aria-label="Price for this range" wire:model.live.debounce.600ms="{{ $typeField }}.special.range_{{ $letter }}_price" class="ow-input" x-on:input="{{ $decimalOnly }}"></td>
-                                    <td><input type="text" inputmode="decimal" autocomplete="off" aria-label="Fixed charge" wire:model.live.debounce.600ms="{{ $typeField }}.special.range_{{ $letter }}_fixed" class="ow-input" placeholder="None" x-on:input="{{ $decimalOnly }}"></td>
-                                    <td>
-                                        {{-- the drop-off minimum of the type (user, 30 Nov 2026: the box is back), once per type --}}
-                                        @if ($rn === 0)
-                                            <input type="text" inputmode="decimal" autocomplete="off" aria-label="Drop-off minimum" wire:model.live.debounce.600ms="{{ $typeField }}.special.drop_off_min_charge" class="ow-input" placeholder="None" x-on:input="{{ $decimalOnly }}">
-                                        @endif
-                                    </td>
-                                    <td>
-                                        @if ($rn === 0 && count($master['types']) > 1)
-                                            <button type="button" wire:click="inOrder({{ $oi }}, 'removeDropOffType', {{ $t }})" class="ow-icon-btn" title="Remove this drop-off type" aria-label="Remove this drop-off type">✕</button>
-                                        @endif
-                                    </td>
-                                </tr>
-                            @endforeach
-                            @foreach (collect($errors->keys())->filter(fn ($k) => str_starts_with($k, $ep.'pairs.'.$t.'.items.0.special.')) as $errorKey)
-                                <tr><td colspan="7"><div class="ow-field-error">{{ $typeLabel }}: {{ $errors->first($errorKey) }}</div></td></tr>
-                            @endforeach
-                        @endforeach
-                    </tbody>
-                </table>
-                @if (count($master['types']) < count($allTypes))
-                    <div><button type="button" wire:click="inOrder({{ $oi }}, 'addDropOffType', {{ $pl }})" class="ow-btn-link">+ Add drop-off type</button></div>
-                @endif
-                <div class="ow-q-products-title">Products <span class="ow-muted">· each is quoted at the prices above</span></div>
+                <div class="ow-q-products-title">Products <span class="ow-muted">· choose the product, then its price for each drop-off type</span></div>
                 @foreach ($card['products'] as $qn => $product)
                     @php
                         $i = $product['lead'];
@@ -204,6 +133,17 @@
                                                 @endforeach
                                                 <option value="__new__">+ New product / size band…</option>
                                             </select>
+                                            {{-- the sizes the product has in Master Data → Measurements, as on Create order (client,
+                                                 1 Dec 2026): choosing one fills L, W, H (its range) and the weight, which can be edited --}}
+                                            @php $sizeBands = $new ? [] : $this->sizeBandOptions((string) ($item['sub_category'] ?? '')); @endphp
+                                            @if ($sizeBands !== [])
+                                                <select wire:model.live="{{ $field }}.size_band" class="ow-select" aria-label="Size" title="Choose one of this product's sizes: its L, W, H and weight are filled in and can be edited">
+                                                    <option value="">— Choose a size ({{ count($sizeBands) }}) to fill L, W, H —</option>
+                                                    @foreach ($sizeBands as $id => $label)
+                                                        <option value="{{ $id }}">{{ $label }}</option>
+                                                    @endforeach
+                                                </select>
+                                            @endif
                                         @elseif ($kind !== '')
                                             {{-- type, then sub-category, then the product of that sub-category (user, 25 Oct 2026) --}}
                                             @php $sub = (string) ($item['sub_category'] ?? ''); @endphp
@@ -290,6 +230,75 @@
                                     @endforeach
                                 @endif
                             @endif
+                {{-- the product's prices (client, 1 Dec 2026): a row per drop-off type - quantity from / to, price, fixed charge,
+     drop-off minimum - "Product A: Default is how much, Hospital is how much" --}}
+                <table class="ow-ranges ow-q-rows">
+                    <thead>
+                        <tr>
+                            <th>Drop-off type</th>
+                            <th>Quantity from</th>
+                            <th>Quantity to</th>
+                            <th>Price for this range (RM)</th>
+                            <th title="Optional: a fixed amount added once on top of price × quantity, printed as (250+4.0X)">Fixed charge (RM)</th>
+                            <th title="Optional: the least charged for a drop-off of this type">Drop-off minimum (RM)</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($product['types'] as $t)
+                            @php
+                                $typeRow = "orders.{$oi}.pairs.{$t}";
+                                $typeField = "{$typeRow}.items.0";
+                                $special = $pairs[$t]['items'][0]['special'] ?? [];
+                                // one row per drop-off type; a type whose price list row has more quantity ranges (or an
+                                // older quotation's) shows those too, under it
+                                $lastFilled = 1;
+                                foreach (\App\Support\UomPriceRows::RANGES as $n => $letter) {
+                                    if (filled($special["range_{$letter}_from"] ?? null) || filled($special["range_{$letter}_to"] ?? null) || filled($special["range_{$letter}_price"] ?? null) || filled($special["range_{$letter}_fixed"] ?? null)) {
+                                        $lastFilled = $n + 1;
+                                    }
+                                }
+                                $typeLabel = $allTypes[($pairs[$t]['drop_off_type'] ?? '') ?: 'default'] ?? '';
+                            @endphp
+                            @foreach (array_slice(\App\Support\UomPriceRows::RANGES, 0, $lastFilled) as $rn => $letter)
+                                <tr wire:key="ow-q{{ $oi }}-type-{{ $pair['product_group'] ?? $i }}-{{ $t }}-{{ $letter }}">
+                                    <td>
+                                        @if ($rn === 0)
+                                            <select wire:model.live="{{ $typeRow }}.drop_off_type" class="ow-select" aria-label="Drop-off type">
+                                                @foreach ($this->dropOffTypesFor($pairs, $t) as $value => $label)
+                                                    <option value="{{ $value }}">{{ $label }}</option>
+                                                @endforeach
+                                            </select>
+                                        @else
+                                            <span class="ow-q-same-type">{{ $typeLabel }}</span>
+                                        @endif
+                                    </td>
+                                    <td><input type="text" inputmode="decimal" autocomplete="off" aria-label="Quantity from" wire:model.live.debounce.600ms="{{ $typeField }}.special.range_{{ $letter }}_from" class="ow-input" x-on:input="{{ $decimalOnly }}"></td>
+                                        <td><input type="text" inputmode="decimal" autocomplete="off" aria-label="Quantity to" wire:model.live.debounce.600ms="{{ $typeField }}.special.range_{{ $letter }}_to" class="ow-input" placeholder="and above" x-on:input="{{ $decimalOnly }}"></td>
+                                    <td><input type="text" inputmode="decimal" autocomplete="off" aria-label="Price for this range" wire:model.live.debounce.600ms="{{ $typeField }}.special.range_{{ $letter }}_price" class="ow-input" x-on:input="{{ $decimalOnly }}"></td>
+                                    <td><input type="text" inputmode="decimal" autocomplete="off" aria-label="Fixed charge" wire:model.live.debounce.600ms="{{ $typeField }}.special.range_{{ $letter }}_fixed" class="ow-input" placeholder="None" x-on:input="{{ $decimalOnly }}"></td>
+                                    <td>
+                                        {{-- the drop-off minimum of the type (user, 30 Nov 2026: the box is back), once per type --}}
+                                        @if ($rn === 0)
+                                            <input type="text" inputmode="decimal" autocomplete="off" aria-label="Drop-off minimum" wire:model.live.debounce.600ms="{{ $typeField }}.special.drop_off_min_charge" class="ow-input" placeholder="None" x-on:input="{{ $decimalOnly }}">
+                                        @endif
+                                    </td>
+                                    <td>
+                                        @if ($rn === 0 && count($product['types']) > 1)
+                                            <button type="button" wire:click="inOrder({{ $oi }}, 'removeDropOffType', {{ $t }})" class="ow-icon-btn" title="Remove this drop-off type" aria-label="Remove this drop-off type">✕</button>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                            @foreach (collect($errors->keys())->filter(fn ($k) => str_starts_with($k, $ep.'pairs.'.$t.'.items.0.special.')) as $errorKey)
+                                <tr><td colspan="7"><div class="ow-field-error">{{ $typeLabel }}: {{ $errors->first($errorKey) }}</div></td></tr>
+                            @endforeach
+                        @endforeach
+                    </tbody>
+                </table>
+                @if (count($product['types']) < count($allTypes))
+                    <div><button type="button" wire:click="inOrder({{ $oi }}, 'addDropOffType', {{ $i }})" class="ow-btn-link">+ Add drop-off type</button></div>
+                @endif
                     </div>
                 @endforeach
                 <div><button type="button" wire:click="inOrder({{ $oi }}, 'addQuoteProduct', {{ $pl }})" class="ow-btn-link">+ Add product</button></div>

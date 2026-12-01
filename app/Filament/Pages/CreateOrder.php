@@ -523,7 +523,7 @@ class CreateOrder extends Page
      */
     public function sizeBandOptions(string $subCategory): array
     {
-        if (trim($subCategory) === '' || $this->isQuote()) {
+        if (trim($subCategory) === '') {
             return [];
         }
 
@@ -1993,13 +1993,14 @@ class CreateOrder extends Page
                 $band = filled($value) ? Uom::query()->whereIn('id', $this->offeredProductIds())->where('category', Uom::MEASUREMENT)->find((int) $value) : null;
                 $item['size_band'] = '';
 
-                if (! $band || $this->isQuote() || $this->itemKind($item) !== Uom::MEASUREMENT) {
+                if (! $band || $this->itemKind($item) !== Uom::MEASUREMENT) {
                     return;
                 }
 
                 $size = \App\Support\MeasurementBand::sampleSize($band);
 
-                foreach (['length', 'width', 'height'] as $dim) {
+                // an order has one value a side; a quotation keeps the size's range, min - max (client, 1 Dec 2026)
+                foreach ($this->isQuote() ? [] : ['length', 'width', 'height'] as $dim) {
                     $size[$dim] = $size[$dim.'_max'];
                     $size[$dim.'_max'] = '';
                 }

@@ -19,14 +19,14 @@ class QuotationProductsTest extends TestCase
     use RefreshDatabase;
 
     /** The L, W, H and weight of a Measurement row are optional (user, 25 Nov 2026): the price may be given first. */
-    public function test_a_measurement_product_is_quoted_without_its_size(): void
+    public function test_a_measurement_product_is_quoted_with_or_without_its_size(): void
     {
         $this->seed();
         Permissions::flush();
 
         $kl = Branch::query()->where('code', 'KL')->firstOrFail();
         $company = Company::query()->where('branch_id', $kl->id)->firstOrFail();
-        Uom::query()->create(['branch_id' => $kl->id, 'is_active' => true, 'category' => Uom::MEASUREMENT, 'sub_category' => 'Test Crate', 'code' => 'TC-S', 'name' => 'Test Crate · small', 'max_lwh' => 180, 'max_weight' => 300]);
+        $band = Uom::query()->create(['branch_id' => $kl->id, 'is_active' => true, 'category' => Uom::MEASUREMENT, 'sub_category' => 'Test Crate', 'code' => 'TC-S', 'name' => 'Test Crate · small', 'max_lwh' => 180, 'max_weight' => 300]);
         $to = \App\Domains\MasterData\Models\Location::query()->firstOrCreate(['name' => 'Klang'], ['code' => 'KLANG', 'is_active' => true])->id;
         $customer = \App\Domains\MasterData\Models\Customer::query()->where('company_id', $company->id)->firstOrFail();
 
@@ -39,8 +39,8 @@ class QuotationProductsTest extends TestCase
             ->set('orders.0.form.party', 'customer:'.$customer->id)
             ->set("{$item}.kind", Uom::MEASUREMENT)
             ->set("{$item}.sub_category", 'Test Crate')
-            // no size dropdown, and no size keyed in
-            ->assertDontSee('Choose a size')
+            // the size dropdown of Create order is offered (client, 1 Dec 2026); the size stays optional
+            ->assertSee('Choose a size')
             ->set('orders.0.pairs.0.to_location_id', (string) $to)
             ->set("{$item}.special.range_a_from", '1')
             ->set("{$item}.special.range_a_price", '55')
@@ -52,6 +52,15 @@ class QuotationProductsTest extends TestCase
         $this->assertSame('Test Crate', $saved['item_name']);
         $this->assertSame('', (string) ($saved['length'] ?? ''));
         $this->assertSame('55', (string) $saved['special']['range_a_price']);
+
+        // a size chosen fills L, W, H with the size's range (min - max) and the weight; the choice itself is not kept
+        $sized = Livewire::test(CreateQuotation::class)
+            ->set("{$item}.kind", Uom::MEASUREMENT)
+            ->set("{$item}.sub_category", 'Test Crate')
+            ->set("{$item}.size_band", (string) $band->id)
+            ->assertSet("{$item}.size_band", '');
+        $this->assertEquals([60, 60, 60], [$sized->get("{$item}.length_max"), $sized->get("{$item}.width_max"), $sized->get("{$item}.height_max")]);
+        $this->assertEquals(300, $sized->get("{$item}.weight"));
     }
 
     /** Extra charges, the Additional charges summary and Duplicate on a product (user, 25 Nov 2026). */
