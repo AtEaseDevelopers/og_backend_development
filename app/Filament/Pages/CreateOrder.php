@@ -1678,6 +1678,11 @@ class CreateOrder extends Page
                 } else {
                     $pair['pickup_from_location_id'] = $consignor['from_location_id'] ?? '';
                     $pair['pickup_restore'] = ['preset' => $consignor['pickup_location_preset'] ?? '', 'location' => $consignor['pickup_location'] ?? ''];
+                    // a Customer Drop Off has the consignor's own address too (user, 3 Nov 2026): the page opens on
+                    // Customer Drop Off, so the address of the customer picked was left empty (user, 2 Dec 2026). The
+                    // From stays the store's
+                    $pair['pickup_preset'] = $consignor['pickup_location_preset'] ?? '';
+                    $pair['pickup_location'] = $consignor['pickup_location'] ?? '';
                 }
             }
             unset($pair);
@@ -2451,7 +2456,7 @@ class CreateOrder extends Page
     }
 
     /**
-     * Section 1's PIC / contact number into each consignor (Pickup) that is blank or still holds the previous value,
+     * Section 1's PIC / contact number into each consignor that is blank or still holds the previous value,
      * so it is not typed twice.
      *
      * @param  array<string, string>  $previous  customer_pic_name / customer_pic_phone before the change
@@ -2461,8 +2466,9 @@ class CreateOrder extends Page
         $fields = ['customer_pic_name' => 'consignor_pic_name', 'customer_pic_phone' => 'consignor_pic_phone'];
 
         foreach ($this->pairs as $index => $pair) {
-            if (($pair['service_type'] ?? ServiceType::Pickup->value) === ServiceType::Store->value || $this->isPairLocked($index)) {
-                continue; // a Store block has the store's PIC
+            // a Customer Drop Off block too: it has the consignor's own PIC and contact, not the store's (user, 3 Nov 2026)
+            if ($this->isPairLocked($index)) {
+                continue;
             }
 
             foreach ($previous as $customerField => $old) {

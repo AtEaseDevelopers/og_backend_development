@@ -282,6 +282,13 @@ class QuotationProductsTest extends TestCase
             ->assertTableActionHasUrl('edit', CreateQuotation::getUrl(['quote' => $quote->id]), $quote);
         $this->assertNotSame($new, CreateQuotation::getUrl(['quote' => $quote->id]));
 
+        // a second quotation of the customer: the button is on its first row of the list only (the latest), not on both
+        $second = $quote->duplicate();
+        Livewire::test(\App\Filament\Resources\QuoteResource\Pages\ListQuotes::class)
+            ->assertTableActionVisible('special_price_edit', $second)
+            ->assertTableActionHidden('special_price_edit', $quote);
+        $second->delete();
+
         // a customer without special prices: nothing to fill it with, no button
         \App\Domains\MasterData\Models\UomRateTier::query()->where('customer_code', 'Z-OLD2')->delete();
         (new \ReflectionProperty(\App\Filament\Resources\QuoteResource::class, 'ogSpecialPriced'))->setValue(null, []);

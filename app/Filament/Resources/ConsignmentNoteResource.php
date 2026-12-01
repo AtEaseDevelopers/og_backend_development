@@ -152,11 +152,11 @@ class ConsignmentNoteResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('issued_at')
                     ->label('CSN date')
-                    ->date('d M Y')
+                    ->date('d/m/Y')
                     ->placeholder('—')
                     // the pickup date under it (client, 27 Nov 2026: one column for both); none for a Customer Drop Off
                     ->description(fn (ConsignmentNote $record) => ($record->service_type?->value ?? $record->service_type) !== \App\Enums\ServiceType::Store->value && $record->pickup_date
-                        ? 'Pickup '.$record->pickup_date->format('d M Y')
+                        ? 'Pickup '.$record->pickup_date->format('d/m/Y')
                         : null)
                     ->sortable()
                     ->toggleable(),
@@ -166,7 +166,7 @@ class ConsignmentNoteResource extends Resource
                     // a Customer Drop Off (Store) is not picked up (user, 26 Nov 2026): "—"; the day strip still lists it
                     // on the day its CSN was made
                     ->state(fn (ConsignmentNote $record) => ($record->service_type?->value ?? $record->service_type) === \App\Enums\ServiceType::Store->value ? null : $record->pickup_date)
-                    ->date('d M Y')
+                    ->date('d/m/Y')
                     ->placeholder('—')
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),

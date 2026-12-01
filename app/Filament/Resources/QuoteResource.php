@@ -72,8 +72,26 @@ class QuoteResource extends Resource
         return static::$ogSpecialPriced[$code] ??= \App\Domains\MasterData\Models\UomRateTier::query()->where('customer_code', $code)->exists();
     }
 
+    /** @var array<int, int> customer id => the first of its rows on the list shown */
+    protected static array $ogFirstRow = [];
+
+    /**
+     * "Edit special price" is on a customer's first row of the list shown only (user, 2 Dec 2026), not repeated on
+     * each of its quotations: the rows come in the list's order, so the first one asked for is the top one.
+     */
+    public static function isFirstRowOfCustomer(Quote $record): bool
+    {
+        if (! $record->customer_id) {
+            return false;
+        }
+
+        return (static::$ogFirstRow[$record->customer_id] ??= $record->id) === $record->id;
+    }
+
     public static function table(Table $table): Table
     {
+        static::$ogFirstRow = [];
+
         return $table
             ->columns([
                 Tables\Columns\TextColumn::make('number')->label('Quotation no.')->weight('semibold')->sortable(),
@@ -102,6 +120,21 @@ class QuoteResource extends Resource
             // opened the customer's page before; the customer's special prices are 'Special price' in the row's menu
             ->recordUrl(fn (Quote $record) => CreateQuotation::getUrl(['quote' => $record->id]))
             ->actions([
+                // the customer's special prices as a new quotation to change (user, 2 Dec 2026): the Edit of a customer
+                // without a quotation (26 Nov), now on the row of a customer that has one too. Not the row's own Edit,
+                // which opens this quotation: this one starts another, filled with what the customer pays today
+                Tables\Actions\Action::make('special_price_edit')
+                    // told apart from Edit by its name, icon and colour, with no text to read (user, 2 Dec 2026)
+                    ->label('Edit special price')
+                    ->icon('heroicon-o-document-plus')
+                    ->color('warning')
+                    // on the row itself, not in the three-dots menu, so it is always noticed (user, 2 Dec 2026)
+                    ->button()
+                    ->size('xs')
+                    ->url(fn (Quote $record) => CreateQuotation::getUrl(['from_customer' => $record->customer_id]))
+                    ->visible(fn (Quote $record) => ! $record->isPriceList() && static::hasSpecialPrices($record) && static::isFirstRowOfCustomer($record)),
+                // the rest behind the three dots, as on every table (GroupedActionsTable leaves a table that groups its own)
+                Tables\Actions\ActionGroup::make([
                 // the customer agreed: who accepted it; its prices become the customer's special prices (no order:
                 // the order is created afterwards and takes these prices)
                 Tables\Actions\Action::make('accept')
@@ -146,16 +179,6 @@ class QuoteResource extends Resource
                     ->icon('heroicon-o-pencil-square')
                     ->url(fn (Quote $record) => CreateQuotation::getUrl(['quote' => $record->id]))
                     ->visible(fn (Quote $record) => $record->isPending()),
-                // the customer's special prices as a new quotation to change (user, 2 Dec 2026): the Edit of a customer
-                // without a quotation (26 Nov), now on the row of a customer that has one too. Not the row's own Edit,
-                // which opens this quotation: this one starts another, filled with what the customer pays today
-                Tables\Actions\Action::make('special_price_edit')
-                    // told apart from Edit by its name, icon and colour, with no text to read (user, 2 Dec 2026)
-                    ->label('Edit special price')
-                    ->icon('heroicon-o-document-plus')
-                    ->color('warning')
-                    ->url(fn (Quote $record) => CreateQuotation::getUrl(['from_customer' => $record->customer_id]))
-                    ->visible(fn (Quote $record) => ! $record->isPriceList() && static::hasSpecialPrices($record)),
                 Tables\Actions\Action::make('view')
                     ->label('View')
                     ->icon('heroicon-o-eye')
@@ -169,6 +192,7 @@ class QuoteResource extends Resource
                     ->url(fn (Quote $record) => $record->customer ? CustomerResource::specialPriceUrl($record->customer) : null)
                     ->visible(fn (Quote $record) => ! $record->isPending() && $record->customer !== null),
                 Tables\Actions\DeleteAction::make()->visible(fn (Quote $record) => $record->isPending()),
+                ])->icon('heroicon-m-ellipsis-vertical')->tooltip('Actions')->dropdownPlacement('bottom-end'),
             ])
             ->checkIfRecordIsSelectableUsing(fn (Quote $record) => $record->isPending() && ! $record->isPriceList())
             ->bulkActions([

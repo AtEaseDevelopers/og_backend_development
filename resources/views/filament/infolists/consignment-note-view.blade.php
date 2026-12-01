@@ -18,6 +18,9 @@
     /* an icon beside a label / title (client, 26 Nov 2026), so a field is found without reading */
     .csn-view .csn-ico { display: inline-block; width: .95rem; height: .95rem; vertical-align: -.15rem; margin-right: .3rem; color: rgb(100 116 139); }
     .csn-view .csn-ico-title { width: 1.1rem; height: 1.1rem; color: rgb(37 99 235); }
+    /* the driver and the attendant a bit bigger than the rest of the row (user, 2 Dec 2026) */
+    .fi-resource-consignment-notes.fi-resource-view-record-page .csn-view .csn-table td.csn-people { font-size: 1.05rem; font-weight: 600; }
+    .fi-resource-consignment-notes.fi-resource-view-record-page .csn-view .csn-table td.csn-people .csn-label { font-size: .95rem; }
 </style>
 <div class="csn-view space-y-4 text-sm">
     <div class="csn-card csn-card-compact">
@@ -85,8 +88,8 @@
                             <tr>
                                 <td>{{ $row['leg'] }}</td>
                                 <td class="font-semibold">{{ $display($row['lorry']) }}</td>
-                                <td><x-filament::icon icon="heroicon-m-user" class="csn-ico" />{{ $display($row['driver']) }}@if (filled($row['driver_phone']))<div class="csn-label" style="text-transform:none">{{ $row['driver_phone'] }}</div>@endif</td>
-                                <td><x-filament::icon icon="heroicon-m-user-plus" class="csn-ico" />{{ $display($row['attendant']) }}@if (filled($row['attendant_phone']))<div class="csn-label" style="text-transform:none">{{ $row['attendant_phone'] }}</div>@endif</td>
+                                <td class="csn-people"><x-filament::icon icon="heroicon-m-user" class="csn-ico" />{{ $display($row['driver']) }}@if (filled($row['driver_phone']))<div class="csn-label" style="text-transform:none">{{ $row['driver_phone'] }}</div>@endif</td>
+                                <td class="csn-people"><x-filament::icon icon="heroicon-m-user-plus" class="csn-ico" />{{ $display($row['attendant']) }}@if (filled($row['attendant_phone']))<div class="csn-label" style="text-transform:none">{{ $row['attendant_phone'] }}</div>@endif</td>
                                 <td>{{ $display($row['job_sheet']) }}</td>
                                 <td>{{ $display($row['status']) }}</td>
                             </tr>
