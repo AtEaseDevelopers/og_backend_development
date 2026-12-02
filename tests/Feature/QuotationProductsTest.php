@@ -221,7 +221,10 @@ class QuotationProductsTest extends TestCase
         Livewire::test(\App\Filament\Resources\QuoteResource\Pages\ListQuotes::class)
             ->set('search', 'zebra old')
             ->assertSee('ZEBRA OLD SYSTEM SDN BHD has no quotation')
+            // the customer's row above the empty list, with the two buttons of a customer that has quotations
+            ->assertSee('Z-OLD1 — ZEBRA OLD SYSTEM SDN BHD')
             ->assertSee('View special price')
+            ->assertSee('Edit special price')
             ->assertDontSee('Open in new tab')
             ->assertSeeHtml(e($url))
             // Edit: a new quotation filled with its special prices (user, 26 Nov 2026)

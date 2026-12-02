@@ -74,7 +74,7 @@ class ListQuotes extends ListRecords
                 default => count($found).' customers found, none has a quotation',
             })
             ->emptyStateDescription(fn () => $this->customersWithoutQuotation() !== []
-                ? 'This customer has no quotation in the system.'
+                ? (count($this->customersWithoutQuotation()) === 1 ? 'This customer has no quotation in the system. Use the buttons above for its special prices.' : 'These customers have no quotation in the system.')
                 : null)
             // the actions are fixed (Filament takes an array): one per customer found, up to 5, shown when there is one
             ->emptyStateActions([
@@ -84,15 +84,7 @@ class ListQuotes extends ListRecords
                         : 'View special price')
                     ->icon('heroicon-o-tag')
                     ->url(fn () => isset($this->customersWithoutQuotation()[$n]) ? CustomerResource::specialPriceUrl($this->customersWithoutQuotation()[$n]) : null)
-                    ->visible(fn () => isset($this->customersWithoutQuotation()[$n])), range(0, 4)),
-                // make up the quotation from the customer's special prices (user, 26 Nov 2026), in place of a new tab
-                Tables\Actions\Action::make('special_price_edit')
-                    ->label('Edit')
-                    ->icon('heroicon-o-pencil-square')
-                    ->color('gray')
-                    ->tooltip('A new quotation for this customer, filled with its special prices: change what is needed and save')
-                    ->url(fn () => count($this->customersWithoutQuotation()) === 1 ? \App\Filament\Pages\CreateQuotation::getUrl(['from_customer' => $this->customersWithoutQuotation()[0]->id]) : null)
-                    ->visible(fn () => count($this->customersWithoutQuotation()) === 1),
+                    ->visible(fn () => count($this->customersWithoutQuotation()) > 1 && isset($this->customersWithoutQuotation()[$n])), range(0, 4)),
             ]);
     }
 
@@ -103,6 +95,13 @@ class ListQuotes extends ListRecords
     public function specialPriceCustomer(): ?Customer
     {
         $ids = $this->getFilteredTableQuery()->reorder()->distinct()->limit(2)->pluck('customer_id');
+
+        // an empty list and the search names one customer, which has no quotation yet (user, 2 Dec 2026): the same
+        // row with the same two buttons, in place of the buttons in the middle of the empty list
+        if ($ids->isEmpty()) {
+            return count($found = $this->customersWithoutQuotation()) === 1 ? $found[0] : null;
+        }
+
         $customer = $ids->count() === 1 && $ids[0] ? Customer::query()->find($ids[0]) : null;
 
         return $customer && QuoteResource::hasSpecialPrices($customer) ? $customer : null;
