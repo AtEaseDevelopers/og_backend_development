@@ -551,6 +551,20 @@ class ListConsignmentNotes extends ListRecords
      *
      * @param  bool  $withCsnDate  false for the date strip, which counts every day of its window
      */
+    /**
+     * The date of the day strip and of the date box beside the search: the pickup date, or - the list filtered by
+     * Store (client's sheet, 2 Dec 2026: a Store CSN is listed by its CSN date) - the CSN date.
+     */
+    public function stripColumn(): string
+    {
+        return $this->serviceType === ServiceType::Store->value ? 'issued_at' : 'pickup_date';
+    }
+
+    public function stripLabel(): string
+    {
+        return $this->stripColumn() === 'issued_at' ? 'CSN date' : 'Pickup date';
+    }
+
     protected function applyFilterBar(Builder $query, bool $withCsnDate = true): Builder
     {
         if (filled($search = trim($this->search))) {
@@ -567,7 +581,7 @@ class ListConsignmentNotes extends ListRecords
         }
 
         $dateRanges = [
-            ['pickup_date', $withCsnDate ? $this->csnFrom : '', $withCsnDate ? $this->csnTo : ''],
+            [$this->stripColumn(), $withCsnDate ? $this->csnFrom : '', $withCsnDate ? $this->csnTo : ''],
             ['issued_at', $this->issuedFrom, $this->issuedTo],
             ['job_date', $this->jobFrom, $this->jobTo],
             ['created_at', $this->createdFrom, $this->createdTo],
@@ -927,10 +941,11 @@ class ListConsignmentNotes extends ListRecords
         $end = $start->copy()->addDays(6);
 
         $counts = $this->modifyQueryWithActiveTab($this->applyFilterBar(ConsignmentNoteResource::getEloquentQuery(), withCsnDate: false))
-            ->whereBetween('pickup_date', [$start->toDateString(), $end->toDateString()])
+            ->whereDate($column = $this->stripColumn(), '>=', $start->toDateString())
+            ->whereDate($column, '<=', $end->toDateString())
             ->toBase()
-            ->selectRaw('DATE(pickup_date) as day, COUNT(*) as total')
-            ->groupByRaw('DATE(pickup_date)')
+            ->selectRaw("DATE({$column}) as day, COUNT(*) as total")
+            ->groupByRaw("DATE({$column})")
             ->pluck('total', 'day');
 
         $from = $this->dateOrNull($this->csnFrom);

@@ -124,21 +124,49 @@ class ConsignmentNoteResource extends Resource
         return $from === null && $to === null ? null : ($from ?? '—').' → '.($to ?? '—');
     }
 
+    /**
+     * The CSN list filtered by Pick Up or by Store shows the columns of the client's sheet "CSN Pick Up & Store"
+     * (user, 2 Dec 2026): branch, CSN no. with its lorries, billing customer with the payment type, consignor,
+     * consignee, route, items, transport charges and remarks. "pickup" / "store", or '' for the list as it was.
+     */
+    public static function serviceView($livewire): string
+    {
+        $service = (string) ($livewire->serviceType ?? '');
+
+        return in_array($service, [\App\Enums\ServiceType::Pickup->value, \App\Enums\ServiceType::Store->value], true) ? $service : '';
+    }
+
+    /** The CASH / COD / CREDIT tag of a CSN: how this order is paid. */
+    public static function paymentTypeTag(ConsignmentNote $record): string
+    {
+        $type = $record->order_type instanceof \App\Enums\OrderType ? $record->order_type : \App\Enums\OrderType::tryFrom((string) $record->order_type);
+
+        return $type ? ' <span class="csn-ctype csn-ctype-'.e($type->value).'" title="Payment term of this order">'.e($type->shortLabel()).'</span>' : '';
+    }
+
     public static function table(Table $table): Table
     {
+        $sheet = fn ($livewire): bool => static::serviceView($livewire) !== '';
+        $notSheet = fn ($livewire): bool => static::serviceView($livewire) === '';
+
         return $table
             ->columns([
-                // Every column sorts. Filtering is only in the filter card above the table
+                // Pick Up / Store view only: the CSN's branch first, a company transfer under it
+                Tables\Columns\TextColumn::make('sa_prefix')
+                    ->label('Branch / company')
+                    ->badge()
+                    ->color('gray')
+                    ->description(fn (ConsignmentNote $record) => $record->movedLabel())
+                    ->placeholder('—')
+                    ->sortable()
+                    ->visible($sheet),                // Every column sorts. Filtering is only in the filter card above the table
                 // (ListConsignmentNotes::applyFilterBar), so no column is searchable and there is no table search box.
                 Tables\Columns\TextColumn::make('number')
                     ->sortable()
                     // a payment tag beside the CSN number (user, 30 Nov 2026): how THIS order is paid - CASH / COD /
                     // CREDIT, the CSN's own payment term - not the customer's type (a Credit customer may order by Cash)
-                    ->formatStateUsing(function ($state, ConsignmentNote $record) {
-                        $type = $record->order_type instanceof \App\Enums\OrderType ? $record->order_type : \App\Enums\OrderType::tryFrom((string) $record->order_type);
-
-                        return new HtmlString('<span style="white-space:nowrap">'.e((string) $state).($type ? ' <span class="csn-ctype csn-ctype-'.e($type->value).'" title="Payment term of this order">'.e($type->shortLabel()).'</span>' : '').'</span>');
-                    })
+                    // (in the Pick Up / Store view the tag is beside the billing customer, as on the client's sheet)
+                    ->formatStateUsing(fn ($state, ConsignmentNote $record, $livewire) => new HtmlString('<span style="white-space:nowrap">'.e((string) $state).(static::serviceView($livewire) === '' ? static::paymentTypeTag($record) : '').'</span>'))
                     ->description(fn (ConsignmentNote $record) => static::numberColumnNotes($record))
                     ->toggleable(),
                 // the CSN's branch code as a coloured tag (user, 27 Oct 2026): the same colour for the same branch
@@ -168,6 +196,7 @@ class ConsignmentNoteResource extends Resource
                         ? 'Pickup '.$record->pickup_date->format('d/m/Y')
                         : null)
                     ->sortable()
+                    ->visible($notSheet)
                     ->toggleable(),
                 // the day the goods are picked up (client, 18 Nov 2026); changed on the order page
                 Tables\Columns\TextColumn::make('pickup_date')
@@ -180,6 +209,8 @@ class ConsignmentNoteResource extends Resource
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('customer_name')
+                    ->label(fn ($livewire) => static::serviceView($livewire) !== '' ? 'Billing customer' : 'Customer name')
+                    ->formatStateUsing(fn ($state, ConsignmentNote $record, $livewire) => new HtmlString(e((string) $state).(static::serviceView($livewire) !== '' ? static::paymentTypeTag($record) : '')))
                     ->sortable()
                     ->wrap()
                     ->description(fn (ConsignmentNote $record) => $record->salesperson?->name)
@@ -224,6 +255,7 @@ class ConsignmentNoteResource extends Resource
                     ->placeholder('—')
                     ->description(fn (ConsignmentNote $record) => $record->invoice_number)
                     ->sortable()
+                    ->visible($notSheet)
                     ->toggleable(),
                 Tables\Columns\TextColumn::make('order_type')
                     ->label('Order type')
@@ -234,6 +266,7 @@ class ConsignmentNoteResource extends Resource
                         : (filled($record->payment_status) ? ucfirst((string) $record->payment_status) : null))
                     ->placeholder('—')
                     ->sortable(['order_type'])
+                    ->visible($notSheet)
                     ->toggleable(),
                 // no Transfer code column (client, 11 Nov 2026: no transfer code shown on the CSN list); the Transfer code
                 // filter under "Filters +" and the Transfer code status tag still find the CSNs by code
@@ -257,6 +290,7 @@ class ConsignmentNoteResource extends Resource
                         .'<br><span class="text-xs text-gray-500">'.e($record->service_type instanceof \BackedEnum ? (method_exists($record->service_type, 'getLabel') ? $record->service_type->getLabel() : $record->service_type->value) : ($record->service_type ?: '—')).'</span>'
                     ))
                     ->sortable()
+                    ->visible($notSheet)
                     ->toggleable(),
                 // delivery progress of the latest main DO, including a failed delivery and its reason
                 Tables\Columns\TextColumn::make('delivery_status')
@@ -267,6 +301,7 @@ class ConsignmentNoteResource extends Resource
                     ->description(fn (ConsignmentNote $record) => static::deliveryState($record)['note'])
                     // a failed delivery: the full reason and the driver's remarks on hover
                     ->tooltip(fn (ConsignmentNote $record) => static::deliveryState($record)['tooltip'] ?? null)
+                    ->visible($notSheet)
                     ->toggleable(),
                 // is the original CSN back from the driver (scanned with "Scan returned CSN")
                 Tables\Columns\TextColumn::make('return_status')
@@ -295,10 +330,16 @@ class ConsignmentNoteResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 // before tax (user, 2 Dec 2026): the tax is on the documents only
                 Tables\Columns\TextColumn::make('total_amount')
-                    ->label('Total')
+                    ->label(fn ($livewire) => static::serviceView($livewire) !== '' ? 'Transport charges (RM)' : 'Total')
                     ->state(fn (ConsignmentNote $record) => $record->amountBeforeTax())
                     ->money('MYR')
                     ->sortable()
+                    ->toggleable(),
+                // Pick Up / Store view only: the remarks keyed on the order
+                Tables\Columns\TextColumn::make('remarks')
+                    ->wrap()
+                    ->placeholder('—')
+                    ->visible($sheet)
                     ->toggleable(),
                 Tables\Columns\TextColumn::make('delivery_orders_count')
                     ->counts('deliveryOrders')

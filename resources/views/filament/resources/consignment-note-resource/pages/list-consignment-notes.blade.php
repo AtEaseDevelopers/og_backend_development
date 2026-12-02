@@ -164,8 +164,8 @@
                         </div>
                         <div class="ow-field">
                             {{-- the pickup date (client, 18 Nov 2026); the CSN date is under "Filters +" --}}
-                            <label>Pickup date</label>
-                            <x-og.date-range from="csnFrom" to="csnTo" :from-value="$csnFrom" :to-value="$csnTo" label="Pickup date" />
+                            <label>{{ $this->stripLabel() }}</label>
+                            <x-og.date-range from="csnFrom" to="csnTo" :from-value="$csnFrom" :to-value="$csnTo" :label="$this->stripLabel()" />
                         </div>
                         <div class="ow-actions">
                             <button type="button" wire:click="toggleFilters" @class(['ow-btn', 'ow-pill-dark' => $filtersOpen])>
@@ -304,15 +304,15 @@
             </div>
 
             {{-- CSN date strip: one card per day with its CSN count (other filters and the tab apply); click a day to show only that day --}}
-            <section aria-label="Pickup date">
+            <section aria-label="{{ $this->stripLabel() }}">
                 <div class="ow-strip-head">
-                    <span class="ow-strip-title">Pickup date <span class="ow-strip-range">· {{ $this->stripRangeLabel() }}</span></span>
+                    <span class="ow-strip-title">{{ $this->stripLabel() }} <span class="ow-strip-range">· {{ $this->stripRangeLabel() }}</span></span>
                     <span class="ow-strip-links">
                         @unless ($this->stripShowsToday())
                             <button type="button" wire:click="stripToday" class="ow-btn-link">Today</button>
                         @endunless
                         @if ($hasCsnDate)
-                            <button type="button" wire:click="clearCsnDate" class="ow-btn-link">Clear pickup date</button>
+                            <button type="button" wire:click="clearCsnDate" class="ow-btn-link">Clear {{ strtolower($this->stripLabel()) === "csn date" ? "CSN date" : "pickup date" }}</button>
                         @endif
                     </span>
                 </div>
