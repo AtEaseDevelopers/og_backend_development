@@ -18,10 +18,10 @@ use InvalidArgumentException;
  * (JS-KL-261000019J), with no lorry and no driver — together with every other code-J subsheet from lorry A's CSNs.
  * Lorry B's code-J subsheets make lorry B's own code-J job sheet.
  *
- * The transfer job sheet starts on lorry A and its driver (user, 2 Dec 2026: KL0072J is KL0072's own subsheet, and the
- * same job number normally has the same lorry and driver - it waited without a lorry before), so each leg put on it
- * goes to that driver at once. "Change lorry" gives the whole sheet (every leg on it) to another lorry and driver.
- * A sheet opened before this, or from a main job without a lorry, still waits to be assigned.
+ * A transfer job sheet waits until someone picks it up: "Assign job" gives the whole sheet (every leg on it) to a
+ * lorry and its driver - the main lorry too - and "Change lorry" moves it afterwards. For one day (2 Dec 2026) it
+ * started on lorry A and its driver by itself; that automatic step was taken back (user, 3 Dec 2026): the CSNs
+ * themselves now go on lorry A's job of the code (forCode), and a subsheet is assigned by the admin.
  */
 class TransferJobSheets
 {
@@ -61,7 +61,7 @@ class TransferJobSheets
             $sheet = $this->forMain($main, $code);
             $subsheet->forceFill(['job_sheet_id' => $sheet->id])->save();
 
-            // the sheet is on a lorry already (its main job's, or the one it was changed to): the leg goes on it now
+            // a sheet already picked up by a lorry: the leg goes on that lorry too (a waiting sheet has none)
             if ($sheet->lorry_id && ($lorry = Lorry::query()->find($sheet->lorry_id)) && $lorry->is_active) {
                 $this->subsheets->assignToLorry($subsheet->fresh(), $lorry, [
                     'sub_driver_id' => $sheet->driver_id,
@@ -119,16 +119,67 @@ class TransferJobSheets
             'transfer_code' => $code,
             'company_id' => $main->company_id,
             'operating_branch_id' => $main->operating_branch_id,
-            // the main job's lorry, driver and trip (user, 2 Dec 2026); changed with "Change lorry"
-            'lorry_id' => $main->lorry_id,
-            'driver_id' => $main->lorry_id ? $main->driver_id : null,
+            // no lorry and no driver: it waits to be assigned (the automatic "main job's lorry" of 2 Dec 2026 was
+            // taken back, user 3 Dec 2026)
+            'lorry_id' => null,
+            'driver_id' => null,
             'operating_date' => $main->operating_date,
-            // a lorry's sheets of a day each have their own trip number (unique in the database): the next one
-            'trip_no' => $main->lorry_id
-                ? (int) JobSheet::query()->where('lorry_id', $main->lorry_id)->whereDate('operating_date', $main->operating_date?->toDateString() ?? now()->toDateString())->max('trip_no') + 1
-                : 0,
+            'trip_no' => 0,
             'status' => JobSheetStatus::Draft,
             'is_shared_dispatch' => false,
+        ]);
+    }
+
+    /**
+     * The job of a lorry for the CSNs of one transfer code (user, 3 Dec 2026): the lorry's own job number with the
+     * code behind - KL0001J for code J, KL0001A for code A; a CSN without a code stays on KL0001. Another CSN with
+     * the same code on the same lorry joins the job that is open; the job is the lorry's and its driver's.
+     */
+    public function forCode(JobSheet $main, string $code): JobSheet
+    {
+        $code = strtoupper(trim($code));
+
+        if ($code === '' || $main->isTransfer() || ! $main->lorry_id) {
+            return $main;
+        }
+
+        $open = JobSheet::query()
+            ->where('kind', self::KIND_TRANSFER)
+            ->where('parent_job_sheet_id', $main->id)
+            ->where('transfer_code', $code)
+            ->where('lorry_id', $main->lorry_id)
+            ->where('status', '!=', JobSheetStatus::Completed->value)
+            ->orderByDesc('id')
+            ->first();
+
+        if ($open) {
+            return $open;
+        }
+
+        $base = $main->number.$code;
+        $number = $base;
+        $n = 1;
+
+        while (JobSheet::query()->withoutGlobalScopes()->where('number', $number)->exists()) {
+            $number = $base.'-'.(++$n);
+        }
+
+        $date = $main->operating_date?->toDateString() ?? now()->toDateString();
+
+        return JobSheet::query()->create([
+            'number' => $number,
+            'kind' => self::KIND_TRANSFER,
+            'parent_job_sheet_id' => $main->id,
+            'transfer_code' => $code,
+            'company_id' => $main->company_id,
+            'operating_branch_id' => $main->operating_branch_id,
+            'lorry_id' => $main->lorry_id,
+            'driver_id' => $main->driver_id,
+            'operating_date' => $main->operating_date,
+            // a lorry's jobs of a day each have their own trip number (unique in the database)
+            'trip_no' => (int) JobSheet::query()->where('lorry_id', $main->lorry_id)->whereDate('operating_date', $date)->max('trip_no') + 1,
+            'status' => JobSheetStatus::Draft,
+            'is_shared_dispatch' => (bool) $main->is_shared_dispatch,
         ]);
     }
 

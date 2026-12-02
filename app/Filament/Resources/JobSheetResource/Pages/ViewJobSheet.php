@@ -127,7 +127,9 @@ class ViewJobSheet extends ViewRecord
                 ->label('Change lorry')
                 ->icon('heroicon-o-truck')
                 ->color('gray')
-                ->visible(fn (): bool => $record->isTransfer() && $record->lorry_id !== null && $record->status === JobSheetStatus::Draft)
+                // not on a lorry's own job of a code (KL0001J with the CSNs themselves, user 3 Dec 2026): it moves legs only
+                ->visible(fn (): bool => $record->isTransfer() && $record->lorry_id !== null && $record->status === JobSheetStatus::Draft
+                    && ! $record->deliveryOrders()->whereNull('subsheet_id')->exists())
                 ->modalHeading(fn () => 'Change the lorry of '.$record->number)
                 ->form([
                     \Filament\Forms\Components\Select::make('lorry_id')->label('Lorry')->options(fn () => \App\Filament\Resources\ConsignmentNoteResource::lorryOptions())->default($record->lorry_id)->required()->searchable(),

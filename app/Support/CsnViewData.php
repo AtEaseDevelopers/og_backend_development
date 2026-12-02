@@ -75,6 +75,8 @@ class CsnViewData
                 $csn->status ? ['label' => $csn->status->getLabel(), 'color' => $csn->status->getColor() ?? 'gray', 'title' => 'CSN status'] : null,
                 $csn->order_type ? ['label' => $csn->order_type->getLabel(), 'color' => $csn->order_type->getColor() ?? 'gray', 'title' => 'Payment term'] : null,
                 $csn->payment_status ? ['label' => $csn->payment_status->getLabel(), 'color' => $csn->payment_status->getColor() ?? 'gray', 'title' => 'Payment'] : null,
+                // the CSN's own transfer code (user, 3 Dec 2026: given on Assign to lorry)
+                $csn->transferCode ? ['label' => $csn->transferCode->code, 'color' => 'info', 'title' => 'Transfer code'] : null,
             ])),
             'issued_at' => $csn->issued_at?->format('d/m/Y'),
             'pickup_date' => ($csn->service_type?->value ?? $csn->service_type) === \App\Enums\ServiceType::Store->value ? null : $csn->pickup_date?->format('d/m/Y'), // a Customer Drop Off is not picked up

@@ -86,6 +86,12 @@ class AssignCsnToLorry
                 $isShared,
             );
 
+            // a CSN with a transfer code goes on the lorry's job of that code - KL0001J - opened when there is none;
+            // without a code on the lorry's own job KL0001 (user, 3 Dec 2026)
+            if ($csn->transfer_code_id && ($code = $csn->transferCode?->code)) {
+                $jobSheet = app(TransferJobSheets::class)->forCode($jobSheet, (string) $code);
+            }
+
             $do = DeliveryOrder::query()->create([
                 'number' => $this->numbering->next($csn->sourceBranch, DocumentType::Do),
                 'company_id' => $csn->moved_to_company_id ?: $csn->company_id,

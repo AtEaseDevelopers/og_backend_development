@@ -166,7 +166,9 @@ class ConsignmentNoteResource extends Resource
                     // a payment tag beside the CSN number (user, 30 Nov 2026): how THIS order is paid - CASH / COD /
                     // CREDIT, the CSN's own payment term - not the customer's type (a Credit customer may order by Cash)
                     // (in the Pick Up / Store view the tag is beside the billing customer, as on the client's sheet)
-                    ->formatStateUsing(fn ($state, ConsignmentNote $record, $livewire) => new HtmlString('<span style="white-space:nowrap">'.e((string) $state).(static::serviceView($livewire) === '' ? static::paymentTypeTag($record) : '').'</span>'))
+                    ->formatStateUsing(fn ($state, ConsignmentNote $record, $livewire) => new HtmlString('<span style="white-space:nowrap">'.e((string) $state).(static::serviceView($livewire) === '' ? static::paymentTypeTag($record) : '')
+                        // and the CSN's own transfer code (user, 3 Dec 2026: given on Assign to lorry, no subsheet)
+                        .(filled($code = $record->transferCode?->code) ? ' <span class="csn-ctype csn-ctype-code" title="Transfer code of this CSN">'.e($code).'</span>' : '').'</span>'))
                     ->description(fn (ConsignmentNote $record) => static::numberColumnNotes($record))
                     ->toggleable(),
                 // the CSN's branch code as a coloured tag (user, 27 Oct 2026): the same colour for the same branch
@@ -416,7 +418,7 @@ class ConsignmentNoteResource extends Resource
                     // the ticked CSNs listed above the lorry (user, 10 Nov 2026)
                     ->form(fn (Collection $records, $livewire) => [static::selectedCsnsPlaceholder($records), ...static::assignLorryFormSchema($livewire->selectedSubsheetRecords(), $records), static::csnTransferCodeField()])
                     ->action(function (Collection $records, array $data, $livewire): void {
-                        // a transfer code picked: each CSN gets a subsheet with that code and the subsheet goes on the lorry
+                        // a transfer code picked: kept on the CSN, which goes on the lorry itself (user, 3 Dec 2026)
                         [$csns, $subsheets] = static::withTransferCode($records, $data['csn_transfer_code'] ?? null);
                         static::assignSelection($csns, $livewire->selectedSubsheetRecords()->merge($subsheets)->values(), $data, $livewire);
                     })
@@ -1007,25 +1009,26 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
     }
 
     /**
-     * Transfer code on Assign to lorry (user, 10 Nov 2026), optional: with one picked each CSN gets a transfer subsheet
-     * with that code and the subsheet goes on the lorry (as Bulk order processing); without one the CSN itself goes.
+     * Transfer code on Assign to lorry (user, 10 Nov 2026), optional: with one picked the CSN keeps that code and goes
+     * on the lorry itself - no subsheet is made (user, 3 Dec 2026; it was a transfer subsheet in place of the CSN).
      */
     public static function csnTransferCodeField(): Forms\Components\Select
     {
         return Forms\Components\Select::make('csn_transfer_code')
             ->label('Transfer code')
             ->placeholder('None · the CSN goes on the lorry')
-            ->helperText('Optional · with a code each CSN gets a transfer subsheet with it, and the subsheet goes on the lorry')
+            ->helperText('Optional · the code is saved on the CSN, and the CSN goes on the lorry')
             ->options(fn () => static::transferCodeOptions('transfer'))
             ->searchable()
             ->columnSpanFull();
     }
 
     /**
-     * The CSNs to put on the lorry and the subsheets made for a transfer code: no code, the CSNs as they are; a
-     * code, a transfer subsheet with it for each CSN (a cancelled one skipped) in place of the CSN.
+     * A transfer code picked on Assign to lorry (user, 3 Dec 2026): the code is kept on the CSN itself and the CSN goes
+     * on the lorry - the main sheet. No subsheet is made any more (it was: a transfer subsheet per CSN, put on the lorry
+     * in place of the CSN): the subsheets come later, where the goods are handed over. No code: the CSNs as they are.
      *
-     * @return array{0: Collection, 1: Collection}
+     * @return array{0: Collection, 1: Collection} the CSNs to put on the lorry, and no subsheets
      */
     public static function withTransferCode(Collection $csns, ?string $code): array
     {
@@ -1035,27 +1038,21 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
             return [$csns, collect()];
         }
 
-        [$subsheets, $failed] = [collect(), []];
+        $transferCode = TransferCode::query()->where('code', $code)->first();
+
+        if (! $transferCode) {
+            Notification::make()->title('Transfer code '.$code.' was not found: the CSNs are assigned without it.')->warning()->send();
+
+            return [$csns, collect()];
+        }
 
         foreach ($csns as $csn) {
-            if ($csn->status === CsnStatus::Cancelled) {
-                $failed[] = $csn->number.' (cancelled)';
-
-                continue;
-            }
-
-            try {
-                $subsheets->push(app(CreateSubsheet::class)->forCsn($csn, ['transfer_code' => $code, 'task_type' => 'transfer', 'notes' => 'Assign to lorry']));
-            } catch (Throwable $e) {
-                $failed[] = $csn->number.' ('.$e->getMessage().')';
+            if ($csn->status !== CsnStatus::Cancelled && (int) $csn->transfer_code_id !== (int) $transferCode->id) {
+                $csn->forceFill(['transfer_code_id' => $transferCode->id])->save();
             }
         }
 
-        if ($failed !== []) {
-            Notification::make()->title('No subsheet for '.count($failed).' CSN(s)')->body(implode('; ', $failed))->warning()->send();
-        }
-
-        return [collect(), $subsheets];
+        return [$csns, collect()];
     }
 
     public static function assignLorryFormSchema(?Collection $subsheets = null, ?Collection $csns = null): array

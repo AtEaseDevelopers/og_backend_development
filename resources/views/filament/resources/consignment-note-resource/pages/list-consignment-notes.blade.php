@@ -15,6 +15,8 @@
         /* the order's payment term beside the CSN number, styled as the tag of Order management (user, 30 Nov 2026); the table is outside .csn-list */
         .fi-resource-consignment-notes .csn-ctype { display: inline-block; margin-left: .3rem; padding: 0 .35rem; border-radius: .25rem; border: 1px solid; font-size: .62rem; font-weight: 700; line-height: 1.5; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; vertical-align: middle; }
         .fi-resource-consignment-notes .csn-ctype-cash { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
+        .fi-resource-consignment-notes .csn-ctype-code { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
+        .dark .fi-resource-consignment-notes .csn-ctype-code { background: rgb(91 33 182 / .3); color: #c4b5fd; border-color: rgb(139 92 246 / .35); }
         .fi-resource-consignment-notes .csn-ctype-cod { background: #fffbeb; color: #b45309; border-color: #fde68a; }
         .fi-resource-consignment-notes .csn-ctype-term { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
         .dark .fi-resource-consignment-notes .csn-ctype-cash { background: rgb(22 101 52 / .3); color: #86efac; border-color: rgb(34 197 94 / .35); }

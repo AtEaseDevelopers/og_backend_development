@@ -26,7 +26,8 @@ use Tests\TestCase;
 
 /**
  * KL commission by the client's sheet (user, 2 Dec 2026): the transfer code's share of the amount before tax, then
- * the goods rate on the main lorry's share. RM 1,000, code A, 20 FT = 1,000 x 80% x 81% = 648.
+ * the general 73% on the main lorry's share (RM 1,000, code A = 1,000 x 80% x 73% = 584). Without a code: each item
+ * by its own goods rate.
  */
 class KlTransferCodeCommissionTest extends TestCase
 {
@@ -84,12 +85,20 @@ class KlTransferCodeCommissionTest extends TestCase
         $this->assertSame(872.0, $main($csn('40 FT Lorry', $lorryUom))['amount']);
         $this->assertSame(730.0, $main($csn('10 FT Lorry', $lorryUom))['amount']);
 
-        // code A (80 / -), a 20 FT lorry: 1,000 x 80% x 81% = 648
+        // code A (80 / -): with a transfer code the items are not looked at - even a 20 FT lorry is the general 73%
+        // (user, 3 Dec 2026): 1,000 x 80% x 73% = 584
         $a = $csn('20 FT Lorry', $lorryUom);
         app(CreateSubsheet::class)->forCsn($a, ['transfer_code' => 'ZA', 'task_type' => 'transfer']);
         $split = $main($a);
-        $this->assertSame(648.0, $split['amount']);
-        $this->assertStringContainsString('× 80% × 81% (20 FT) = RM 648.00', $split['formula']);
+        $this->assertSame(584.0, $split['amount']);
+        $this->assertStringContainsString('× 80% × 73% (general) = RM 584.00', $split['formula']);
+
+        // no code, two kinds of goods: each item by its own rate - RM 400 general + RM 600 a 20 FT lorry = 292 + 486
+        $mixed = $csn();
+        $second = $mixed->lines()->first()->replicate();
+        $second->fill(['item_name' => '20 FT Lorry', 'uom' => $lorryUom, 'line_total' => 600, 'unit_price' => 600])->save();
+        $mixed->lines()->where('id', '!=', $second->id)->update(['line_total' => 400, 'unit_price' => 400]);
+        $this->assertSame(778.0, $main($mixed)['amount']);
 
         // code L (80 / -, no goods rate): 800; code T (50 / 50, no goods rate): 500
         $l = $csn();
@@ -105,7 +114,8 @@ class KlTransferCodeCommissionTest extends TestCase
         $j = $csn();
         $leg = app(CreateSubsheet::class)->forCsn($j, ['transfer_code' => 'ZJ', 'task_type' => 'transfer']);
         $this->assertSame(292.0, $main($j)['amount']);
-        // the transfer job is still on the main lorry and driver: the sub share is not paid
+        // the subsheet given to the main lorry and its driver: the sub share is not paid (one part only)
+        app(TransferJobSheets::class)->assign(JobSheet::query()->findOrFail($leg->job_sheet_id), $lorryA);
         $legSplit = $shares->splitFor($leg->fresh()->deliveryOrder);
         $this->assertSame(0.0, $legSplit['amount']);
         $this->assertSame(292.0, $legSplit['base']);
@@ -128,5 +138,57 @@ class KlTransferCodeCommissionTest extends TestCase
         app(TransferJobSheets::class)->assign(JobSheet::query()->findOrFail($tLeg->job_sheet_id), $lorryB);
         $this->assertSame(500.0, $main($t)['amount']);
         $this->assertSame(500.0, $shares->splitFor($tLeg->fresh()->deliveryOrder)['amount']);
+
+        // Assign to lorry with a transfer code (user, 3 Dec 2026): the code is kept on the CSN and the CSN itself goes on
+        // the lorry - no subsheet is made
+        $pair = ['order_type' => 'term', 'consignor_name' => 'A', 'consignee_name' => 'B', 'consignee_address' => 'Somewhere', 'service_type' => 'store', 'items' => [['item_name' => 'Box', 'uom' => 'Carton', 'quantity' => 1, 'unit_price' => 1000]]];
+        $records = app(CreateAdminOrder::class)->execute(['customer_id' => $customer->id, 'salesperson_id' => $sales->id, 'pairs' => [$pair]], $admin, $kl, $company)['orders'];
+        app(ExpressCounterOrder::class)->execute($records, $admin);
+        $own = ConsignmentNote::query()->withoutGlobalScopes()->where('quotation_id', $records->first()->id)->firstOrFail();
+        [$toAssign, $made] = ConsignmentNoteResource::withTransferCode(collect([$own]), 'ZJ');
+        $this->assertCount(1, $toAssign);
+        $this->assertCount(0, $made);
+        ConsignmentNoteResource::runAssignAndSubsheets($toAssign->first(), ['lorry_id' => $lorryA->id], notify: false);
+        $own = $own->fresh();
+        $this->assertSame('ZJ', $own->transferCode->code);
+        $this->assertSame(0, $own->subsheets()->count());
+        $this->assertSame((int) $lorryA->id, (int) $own->deliveryOrder->lorry_id);
+
+        // the job is the lorry's own number with the code behind (user, 3 Dec 2026): KL0001J - on lorry A, its driver
+        $plain = JobSheet::query()->where('lorry_id', $lorryA->id)->where('kind', 'main')->latest('id')->firstOrFail();
+        $jJob = $own->deliveryOrder->jobSheet;
+        // ("-2" here only because a subsheet's ZJ job of this lorry's plain job has the number already)
+        $this->assertStringStartsWith($plain->number.'ZJ', $jJob->number);
+        $this->assertTrue($jJob->isTransfer());
+        $this->assertSame((int) $plain->id, (int) $jJob->parent_job_sheet_id);
+        $this->assertSame((int) $lorryA->id, (int) $jJob->lorry_id);
+        $this->assertSame((int) $plain->driver_id, (int) $jJob->driver_id);
+
+        // another CSN, the same lorry and code: the same job; another code: its own job; no code: the lorry's plain job
+        $new = function (?string $code) use ($customer, $sales, $admin, $kl, $company, $lorryA, $pair): ConsignmentNote {
+            $records = app(CreateAdminOrder::class)->execute(['customer_id' => $customer->id, 'salesperson_id' => $sales->id, 'pairs' => [$pair]], $admin, $kl, $company)['orders'];
+            app(ExpressCounterOrder::class)->execute($records, $admin);
+            $csn = ConsignmentNote::query()->withoutGlobalScopes()->where('quotation_id', $records->first()->id)->firstOrFail();
+            [$toAssign] = ConsignmentNoteResource::withTransferCode(collect([$csn]), $code);
+            ConsignmentNoteResource::runAssignAndSubsheets($toAssign->first(), ['lorry_id' => $lorryA->id], notify: false);
+
+            return $csn->fresh();
+        };
+        $this->assertSame($jJob->id, $new('ZJ')->deliveryOrder->job_sheet_id);
+        $aJob = $new('ZA')->deliveryOrder->jobSheet;
+        $this->assertStringStartsWith($plain->number.'ZA', $aJob->number);
+        $this->assertNotSame($jJob->id, $aJob->id);
+        $this->assertSame((int) $lorryA->id, (int) $aJob->lorry_id);
+        $this->assertSame($plain->id, $new(null)->deliveryOrder->job_sheet_id);
+
+        // its commission follows the CSN's own code: 1,000 x 40% x 73% = 292 for the main lorry; a subsheet made
+        // later at the other store, on another lorry, has the sub share 400
+        $own->lines()->update(['line_total' => 1000]);
+        $own->forceFill(['subtotal' => 1000, 'tax_amount' => 0, 'total_amount' => 1000])->saveQuietly();
+        $this->assertSame(292.0, $main($own)['amount']);
+        $later = app(CreateSubsheet::class)->forCsn($own->fresh(), ['task_type' => 'transfer']);
+        app(CreateSubsheet::class)->assignToLorry($later, $lorryB);
+        $this->assertSame(400.0, $shares->splitFor($later->fresh()->deliveryOrder)['amount']);
+        $this->assertSame(292.0, $main($own)['amount']);
     }
 }

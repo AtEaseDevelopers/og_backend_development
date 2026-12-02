@@ -22,14 +22,15 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * A transfer job (KL0072J) is its main job's own subsheet: it starts on the main job's lorry and driver, and its lorry
- * can be changed afterwards (user, 2 Dec 2026; it waited without a lorry before).
+ * A transfer job (KL0072J, the job of a subsheet with a transfer code) waits without a lorry; it may be assigned to
+ * the main lorry, and its lorry can be changed afterwards (user, 2 and 3 Dec 2026: the automatic "starts on the main
+ * job's lorry" of 2 Dec was taken back on 3 Dec).
  */
 class TransferJobFollowsMainLorryTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_a_transfer_job_starts_on_its_main_jobs_lorry_and_can_change(): void
+    public function test_a_transfer_job_waits_may_take_the_main_lorry_and_can_change(): void
     {
         $this->seed();
         Permissions::flush();
@@ -59,17 +60,21 @@ class TransferJobFollowsMainLorryTest extends TestCase
         ConsignmentNoteResource::runAssignAndSubsheets($csn, ['lorry_id' => $lorryA->id], notify: false);
         $main = $csn->fresh()->deliveryOrder->jobSheet;
 
-        // a subsheet with a transfer code: the transfer job "main number + code", on the main job's lorry and driver
+        // a subsheet with a transfer code: the transfer job "main number + code" waits without a lorry (the automatic
+        // "main job's lorry and driver" of 2 Dec was taken back, user 3 Dec 2026)
         $subsheet = app(CreateSubsheet::class)->forCsn($csn->fresh(), ['transfer_code' => 'ZJ', 'task_type' => 'transfer']);
         $transfer = JobSheet::query()->findOrFail($subsheet->job_sheet_id);
 
         $this->assertSame($main->number.'ZJ', $transfer->number);
         $this->assertTrue($transfer->isTransfer());
-        $this->assertSame((int) $main->lorry_id, (int) $transfer->lorry_id);
-        $this->assertSame((int) $main->driver_id, (int) $transfer->driver_id);
-        $this->assertFalse($transfer->isUnassigned());
-        // the leg is on that lorry at once, on the transfer job
-        $this->assertNotNull($subsheet->delivery_order_id);
+        $this->assertTrue($transfer->isUnassigned());
+        $this->assertNull($subsheet->delivery_order_id);
+
+        // "Assign job" may give it to the main lorry (not refused): the leg is on lorry A, on the transfer job
+        $this->assertSame(1, app(TransferJobSheets::class)->assign($transfer, $lorryA));
+        $transfer = $transfer->fresh();
+        $subsheet = $subsheet->fresh();
+        $this->assertSame((int) $lorryA->id, (int) $transfer->lorry_id);
         $this->assertSame((int) $lorryA->id, (int) $subsheet->deliveryOrder->lorry_id);
         $this->assertSame((int) $transfer->id, (int) $subsheet->deliveryOrder->job_sheet_id);
 

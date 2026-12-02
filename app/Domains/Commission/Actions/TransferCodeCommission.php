@@ -20,14 +20,19 @@ use App\Support\CharteredLorryFit;
  *   Step 2 - the goods rate: what the goods leave after the company's cut - general / loose goods, a 10 FT, 15 FT or
  *            3 Ton lorry 73%; 20 FT 81%; 30 FT 82.7%; 40 FT 87.2%. Fixed, not a setting.
  *
- *   main lorry = amount x main % x goods rate      (no goods rate for a code that says so: L and T)
+ *   main lorry = amount x main % x 73% (general)   (no 73% for a code that says so: L and T)
  *   sub lorry  = amount x sub %                    (never the goods rate)
- *   no code    = amount x goods rate
+ *   no code    = each item x its own goods rate
  *
- * RM 1,000, code A, 20 FT: 1,000 x 80% x 81% = 648. To 2 decimals, never rounded up.
+ * To 2 decimals, never rounded up.
+ *
+ * The goods rate by the kind of goods is for a CSN WITHOUT a transfer code only (user, 3 Dec 2026): there it is
+ * counted from each item, not from the CSN as one - cartons of RM 400 and a 20 FT lorry of RM 600 = 400 x 73% + 600 x
+ * 81% = 778. A CSN WITH a transfer code does not look at its items: step 2 is always the general 73% - RM 1,000,
+ * code A, even a 20 FT lorry = 1,000 x 80% x 73% = 584 (the user's first example gave 648 with 81%; this later rule
+ * replaces it). Commission only once the CSN is on its main lorry (a commission line comes from a lorry assignment).
  *
  * Still to be confirmed by the client - the rule used meanwhile is marked INTERIM below:
- *   - two kinds of goods on one CSN: each line by its own goods rate, in proportion to its amount;
  *   - main and sub lorry with the same driver: the sub share is not paid, the driver has the main share only;
  *   - a Pickup leg: its driver is paid the fixed amount entered for it; it is not taken off the others' commission.
  *
@@ -78,11 +83,12 @@ class TransferCodeCommission
         $pickups = $legs->where('task_type', 'incoming_psi');
         $transfers = $legs->reject(fn (Subsheet $leg) => $leg->task_type === 'incoming_psi');
 
-        // the code of the CSN: the first of its transfer legs that has percentages (a code without them - C, S -
-        // is paid like no code)
-        $code = null;
+        // the code of the CSN: its own (given on Assign to lorry, user 3 Dec 2026), else the first of its transfer
+        // legs that has percentages (a code without them - C, S - is paid like no code)
+        $own = $csn->transfer_code_id ? TransferCode::query()->withoutGlobalScopes()->whereKey($csn->transfer_code_id)->whereNotNull('main_lorry_percent')->first() : null;
+        $code = $own;
 
-        foreach ($csn->subsheets()->whereNotNull('transfer_code')->where('task_type', '!=', 'incoming_psi')->orderBy('id')->pluck('transfer_code')->unique() as $letter) {
+        foreach ($own ? [] : $csn->subsheets()->whereNotNull('transfer_code')->where('task_type', '!=', 'incoming_psi')->orderBy('id')->pluck('transfer_code')->unique() as $letter) {
             $found = TransferCode::query()->withoutGlobalScopes()->where('company_id', $csn->company_id)->where('code', $letter)->whereNotNull('main_lorry_percent')->first();
 
             if ($found) {
@@ -94,6 +100,12 @@ class TransferCodeCommission
         $mainPercent = $code ? (float) $code->main_lorry_percent : 100.0;
         $subPercent = $code ? (float) $code->sub_lorry_percent : 0.0;
         $withGoods = ! $code || $code->goods_rate_applies;
+
+        // with a transfer code the items are not looked at: the general rate (user, 3 Dec 2026)
+        if ($code) {
+            $goods = ['rate' => self::GENERAL_RATE, 'label' => 'general'];
+        }
+
         $mainTotal = round($amount * $mainPercent / 100 * ($withGoods ? $goods['rate'] / 100 : 1), 2);
         $subTotal = round($amount * $subPercent / 100, 2);
 
@@ -101,7 +113,7 @@ class TransferCodeCommission
         $mainDriver = $main?->driver_id;
         // INTERIM: the sub share is paid to the legs of the code driven by someone else than the main driver
         $subLegs = $code && $subPercent > 0
-            ? $transfers->filter(fn (Subsheet $leg) => $leg->transfer_code === $code->code && (int) $leg->deliveryOrder?->driver_id !== (int) $mainDriver)->values()
+            ? $transfers->filter(fn (Subsheet $leg) => ($leg->transfer_code === $code->code || ($own && blank($leg->transfer_code))) && (int) $leg->deliveryOrder?->driver_id !== (int) $mainDriver)->values()
             : collect();
         $subPaid = $subLegs->isNotEmpty() ? $subTotal : 0.0;
 
@@ -152,8 +164,8 @@ class TransferCodeCommission
     }
 
     /**
-     * The goods rate of a CSN: a chartered lorry by its size, everything else general goods. INTERIM for a CSN with
-     * two kinds of goods: each line by its own rate, in proportion to its amount.
+     * The goods rate of a CSN: a chartered lorry by its size, everything else general goods. A CSN with two kinds of
+     * goods (client, 3 Dec 2026: counted from each item): each line by its own rate, in proportion to its amount.
      *
      * @return array{rate: float, label: string}
      */
