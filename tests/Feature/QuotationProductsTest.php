@@ -278,6 +278,9 @@ class QuotationProductsTest extends TestCase
         Livewire::test($list)
             ->assertSee('Edit special price')
             ->assertSeeHtml('href="'.e($new).'"')
+            // and a button to the customer's profile, on its Special price tab
+            ->assertSee('View special price')
+            ->assertSeeHtml('href="'.e(\App\Filament\Resources\CustomerResource::specialPriceUrl($customer)).'"')
             ->assertTableActionDoesNotExist('special_price_edit')
             ->assertTableActionHasUrl('edit', CreateQuotation::getUrl(['quote' => $quote->id]), $quote);
         $this->assertNotSame($new, CreateQuotation::getUrl(['quote' => $quote->id]));

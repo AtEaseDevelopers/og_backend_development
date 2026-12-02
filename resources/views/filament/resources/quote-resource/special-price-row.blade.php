@@ -5,7 +5,13 @@
         <span class="font-semibold">{{ trim(($customer->code ? $customer->code.' — ' : '').$customer->company_name) }}</span>
         <span class="text-gray-500 dark:text-gray-400">· special prices</span>
     </div>
-    <x-filament::button tag="a" :href="$url" color="warning" size="xs" icon="heroicon-o-document-plus">
-        Edit special price
-    </x-filament::button>
+    <div class="flex flex-wrap items-center gap-2">
+        {{-- the customer's profile, on its Special price tab (user, 2 Dec 2026) --}}
+        <x-filament::button tag="a" :href="\App\Filament\Resources\CustomerResource::specialPriceUrl($customer)" color="gray" size="xs" icon="heroicon-o-tag">
+            View special price
+        </x-filament::button>
+        <x-filament::button tag="a" :href="$url" color="warning" size="xs" icon="heroicon-o-document-plus">
+            Edit special price
+        </x-filament::button>
+    </div>
 </div>
