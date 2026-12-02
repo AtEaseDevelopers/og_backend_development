@@ -146,12 +146,11 @@ class ConsignmentNoteResource extends Resource
 
     public static function table(Table $table): Table
     {
-        $sheet = fn ($livewire): bool => static::serviceView($livewire) !== '';
         $notSheet = fn ($livewire): bool => static::serviceView($livewire) === '';
 
         return $table
             ->columns([
-                // Pick Up / Store view only: the CSN's branch first, a company transfer under it
+                // the CSN's branch first, a company transfer under it (the client's sheet; on All too: user, 2 Dec 2026)
                 Tables\Columns\TextColumn::make('sa_prefix')
                     ->label('Branch / company')
                     ->badge()
@@ -159,7 +158,8 @@ class ConsignmentNoteResource extends Resource
                     ->description(fn (ConsignmentNote $record) => $record->movedLabel())
                     ->placeholder('—')
                     ->sortable()
-                    ->visible($sheet),                // Every column sorts. Filtering is only in the filter card above the table
+                    ->toggleable(),
+                // Every column sorts. Filtering is only in the filter card above the table
                 // (ListConsignmentNotes::applyFilterBar), so no column is searchable and there is no table search box.
                 Tables\Columns\TextColumn::make('number')
                     ->sortable()
@@ -335,11 +335,10 @@ class ConsignmentNoteResource extends Resource
                     ->money('MYR')
                     ->sortable()
                     ->toggleable(),
-                // Pick Up / Store view only: the remarks keyed on the order
+                // the remarks keyed on the order (the client's sheet; on All too: user, 2 Dec 2026)
                 Tables\Columns\TextColumn::make('remarks')
                     ->wrap()
                     ->placeholder('—')
-                    ->visible($sheet)
                     ->toggleable(),
                 Tables\Columns\TextColumn::make('delivery_orders_count')
                     ->counts('deliveryOrders')

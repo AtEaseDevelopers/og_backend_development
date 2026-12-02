@@ -31,10 +31,10 @@ class CsnListServiceColumnsTest extends TestCase
         Filament::setTenant($company);
 
         $page = Livewire::test(ListConsignmentNotes::class);
-        foreach (['issued_at', 'quotation.number', 'order_type', 'status', 'delivery_status', 'customer_name', 'total_amount'] as $column) {
+        foreach (['sa_prefix', 'issued_at', 'quotation.number', 'order_type', 'status', 'delivery_status', 'customer_name', 'total_amount', 'remarks'] as $column) {
             $page->assertTableColumnVisible($column);
         }
-        $page->assertTableColumnHidden('sa_prefix')->assertTableColumnHidden('remarks')->assertSee('Pickup date');
+        $page->assertSee('Pickup date');
         $this->assertSame('pickup_date', $page->instance()->stripColumn());
 
         foreach (['pickup' => 'pickup_date', 'store' => 'issued_at'] as $service => $date) {
@@ -51,6 +51,6 @@ class CsnListServiceColumnsTest extends TestCase
             $this->assertSame($date, $page->instance()->stripColumn());
         }
 
-        $page->set('serviceType', '')->assertTableColumnVisible('status')->assertTableColumnHidden('remarks');
+        $page->set('serviceType', '')->assertTableColumnVisible('status')->assertTableColumnVisible('remarks');
     }
 }
