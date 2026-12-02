@@ -352,12 +352,16 @@
 
     /** The toolbar above a Filament table is hidden while nothing in it is shown (search, filters, bulk actions…). */
     function syncToolbar(toolbar) {
-        const shown = [...toolbar.querySelectorAll('input, button, select, h2, h3, [role="button"]')].filter((n) => {
+        const shown = [...toolbar.querySelectorAll('input, button, select, h2, h3, a[href], [role="button"]')].filter((n) => {
             const hidden = n.closest('[style*="display: none"], [x-cloak], .og-native-toggle');
             return !hidden || !toolbar.contains(hidden);
         });
         const empty = shown.length === 0;
         if (toolbar.classList.contains('og-toolbar-empty') !== empty) toolbar.classList.toggle('og-toolbar-empty', empty);
+        // a header of the table's own above it (a link row): the toolbar under it is hidden by itself while it is empty
+        const inner = toolbar.querySelector('.fi-ta-header-toolbar');
+        const innerEmpty = inner ? !shown.some((n) => inner.contains(n)) : false;
+        if (inner && inner.classList.contains('og-toolbar-empty') !== innerEmpty) inner.classList.toggle('og-toolbar-empty', innerEmpty);
     }
 
     /**

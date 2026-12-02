@@ -48,5 +48,5 @@
     /* Filament's own column toggle above the table is replaced by the one in the header row */
     .fi-ta-col-toggle.og-native-toggle { display: none !important; }
     /* a toolbar left with nothing in it (its only item was the column toggle) is hidden */
-    .fi-ta-header-ctn.og-toolbar-empty { display: none !important; }
+    .fi-ta-header-ctn.og-toolbar-empty, .fi-ta-header-toolbar.og-toolbar-empty { display: none !important; }
 </style>

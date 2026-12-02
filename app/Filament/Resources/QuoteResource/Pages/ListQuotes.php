@@ -61,6 +61,11 @@ class ListQuotes extends ListRecords
     {
         return parent::table($table)
             ->modifyQueryUsing(fn (Builder $query) => $this->applyFilterBar($query))
+            // "Edit special price" in a row of its own above the quotations (user, 2 Dec 2026), when the list is of
+            // one customer only: a search that matches more than one customer has none
+            ->header(fn () => ($customer = $this->specialPriceCustomer())
+                ? view('filament.resources.quote-resource.special-price-row', ['customer' => $customer, 'url' => CreateQuotation::getUrl(['from_customer' => $customer->id])])
+                : null)
             // a customer searched for without any quotation (user, 26 Nov 2026 - e.g. one from the old system, whose
             // prices came in with the special price list): say so, and lead to its special prices
             ->emptyStateHeading(fn () => match (count($found = $this->customersWithoutQuotation())) {
@@ -89,6 +94,18 @@ class ListQuotes extends ListRecords
                     ->url(fn () => count($this->customersWithoutQuotation()) === 1 ? \App\Filament\Pages\CreateQuotation::getUrl(['from_customer' => $this->customersWithoutQuotation()[0]->id]) : null)
                     ->visible(fn () => count($this->customersWithoutQuotation()) === 1),
             ]);
+    }
+
+    /**
+     * The one customer every quotation of the list (as searched and filtered) is of, when it has special prices to
+     * fill a new quotation with: null when the list has another customer, a lead or a price list in it.
+     */
+    public function specialPriceCustomer(): ?Customer
+    {
+        $ids = $this->getFilteredTableQuery()->reorder()->distinct()->limit(2)->pluck('customer_id');
+        $customer = $ids->count() === 1 && $ids[0] ? Customer::query()->find($ids[0]) : null;
+
+        return $customer && QuoteResource::hasSpecialPrices($customer) ? $customer : null;
     }
 
     /** @var list<Customer>|null */
