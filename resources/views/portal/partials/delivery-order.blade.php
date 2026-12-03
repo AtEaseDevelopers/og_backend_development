@@ -5,7 +5,8 @@
             <strong>{{ $do['number'] }}</strong> <span class="muted">· {{ $do['kind'] }}</span>
             <div class="muted" style="font-size:.85rem">
                 @if ($do['lorry'])Lorry {{ $do['lorry'] }}@endif
-                @if ($do['driver']) · Driver {{ $do['driver'] }}@endif
+                @if ($do['driver']) · Driver {{ $do['driver'] }}@if ($do['driver_phone'] ?? null) · <a href="tel:{{ preg_replace('/[^0-9+]/', '', $do['driver_phone']) }}">{{ $do['driver_phone'] }}</a>@endif @endif
+                @if ($do['attendant'] ?? null) · Attendant {{ $do['attendant'] }}@if ($do['attendant_phone'] ?? null) · <a href="tel:{{ preg_replace('/[^0-9+]/', '', $do['attendant_phone']) }}">{{ $do['attendant_phone'] }}</a>@endif @endif
             </div>
         </div>
         {!! \App\Support\PortalBadge::html(['label' => $do['status'], 'tone' => $do['tone']]) !!}

@@ -99,6 +99,11 @@ class PortalDeliveryView
             },
             'lorry' => $do->lorry?->registration_no,
             'driver' => $do->driver?->name,
+            // the driver's own number, for the receiver to call (user, 3 Dec 2026)
+            'driver_phone' => filled($do->driver?->phone) ? trim((string) $do->driver->phone) : null,
+            // the attendant who goes with the driver, as the admin's CSN page shows them (user, 3 Dec 2026)
+            'attendant' => filled($do->driver?->attendant_name) ? trim((string) $do->driver->attendant_name) : null,
+            'attendant_phone' => filled($do->driver?->attendant_phone) ? trim((string) $do->driver->attendant_phone) : null,
             'pod' => $pod ? [
                 'recipient' => $pod->recipient_name,
                 'delivered_at' => $this->fmt($pod->delivered_at),

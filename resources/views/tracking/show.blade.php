@@ -27,7 +27,16 @@
         <div><span class="muted">From</span><br>{{ $deliveryOrder->sourceBranch?->name ?? '—' }}</div>
         <div><span class="muted">Deliver to</span><br>{{ $csn?->consignee_name ?: '—' }}<br><span class="muted" style="font-size:.88rem">{{ $csn?->delivery_address }}</span></div>
         <div><span class="muted">Lorry</span><br>{{ $leg['lorry'] ?: 'Not assigned yet' }}</div>
-        <div><span class="muted">Driver</span><br>{{ $leg['driver'] ?: 'Not assigned yet' }}</div>
+        <div><span class="muted">Driver</span><br>{{ $leg['driver'] ?: 'Not assigned yet' }}
+            {{-- the driver's contact number, to call from a phone (user, 3 Dec 2026) --}}
+            @if ($leg['driver'] && $leg['driver_phone'])<br><a href="tel:{{ preg_replace('/[^0-9+]/', '', $leg['driver_phone']) }}" style="font-weight:700;text-decoration:none">{{ $leg['driver_phone'] }}</a>@endif
+        </div>
+        {{-- the attendant with the driver, and their number (user, 3 Dec 2026); left out when the driver has none --}}
+        @if ($leg['attendant'])
+            <div><span class="muted">Attendant</span><br>{{ $leg['attendant'] }}
+                @if ($leg['attendant_phone'])<br><a href="tel:{{ preg_replace('/[^0-9+]/', '', $leg['attendant_phone']) }}" style="font-weight:700;text-decoration:none">{{ $leg['attendant_phone'] }}</a>@endif
+            </div>
+        @endif
     </div>
 
     @if ($leg['pod'])
