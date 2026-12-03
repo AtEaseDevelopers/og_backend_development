@@ -53,6 +53,5 @@
         @include('portal.partials.order-rows', ['rows' => $orders, 'empty' => 'No orders match.'])
     </div>
 </div>
-<div class="list-foot"><span>{{ $orders->total() }} {{ \Illuminate\Support\Str::plural('order', $orders->total()) }}</span></div>
-<div class="pagination">{{ $orders->links() }}</div>
+<div class="list-foot"><span>{{ $orders->total() }} {{ \Illuminate\Support\Str::plural('order', $orders->total()) }}</span>{{ $orders->links('portal.partials.pager') }}</div>
 @endsection

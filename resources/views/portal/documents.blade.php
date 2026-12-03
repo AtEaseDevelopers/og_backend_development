@@ -92,6 +92,6 @@
         @endif
     </table>
     </div>
-    {{ $records->links('pagination::simple-default') }}
 </div>
+<div class="list-foot"><span></span>{{ $records->links('portal.partials.pager') }}</div>
 @endsection

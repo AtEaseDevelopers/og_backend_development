@@ -46,7 +46,11 @@
         .pt-main { flex: 1; min-width: 0; padding: 1.6rem 1.9rem 5rem; }
         /* signed out (login, register, reset) and choosing a company: no menu, the page in the middle */
         .pt-main.pt-guest { max-width: 46rem; margin: 0 auto; }
-        .wrap { max-width: 1180px; }
+        /* a signed-out page that shows more than a form (the tracking page) */
+        .pt-main.pt-guest.pt-wide { max-width: 64rem; }
+        /* the content takes the whole width beside the menu, whatever the screen (user, 3 Dec 2026: it stopped at
+           1180px and left the right side empty) */
+        .wrap { max-width: none; }
         @media (max-width: 860px) {
             .pt-shell { flex-direction: column; }
             .pt-side { width: auto; height: auto; position: static; flex-direction: row; overflow-x: auto; padding: .5rem .75rem; border-right: 0; border-bottom: 1px solid var(--line); }
@@ -79,7 +83,15 @@
         .card.card-table tr:last-child td { border-bottom: 0; }
         .card.card-table .og-table-tools { margin: .8rem 1.25rem; }
         .card.card-table .pagination { margin: .8rem 1.25rem; }
-        .list-foot { color: var(--muted); font-size: .85rem; margin: -.4rem 0 1rem; display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+        .list-foot { color: var(--muted); font-size: .85rem; margin: 0 0 1rem; display: flex; justify-content: space-between; align-items: center; gap: .75rem 1rem; flex-wrap: wrap; }
+        /* the pager of a list: Previous, the page, Next - on one line (user, 3 Dec 2026) */
+        .pager { display: flex; align-items: center; gap: .5rem; margin-left: auto; }
+        .pager-btn { display: inline-block; padding: .4rem .8rem; border: 1px solid var(--line); border-radius: .5rem; background: #fff; color: var(--ink); font-weight: 700; font-size: .85rem; text-decoration: none; white-space: nowrap; }
+        a.pager-btn:hover { border-color: var(--accent); color: var(--accent); }
+        .pager-btn.is-off { color: #b8bec9; background: transparent; }
+        .pager-now { color: var(--muted); font-size: .85rem; white-space: nowrap; }
+        /* a list of Laravel's own pager, should a page still use one: never bullets */
+        ul.pagination, .pagination ul { list-style: none; display: flex; gap: .5rem; padding: 0; margin: 0; }
         .card h3 { margin-top: 0; }
         label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: .35rem; }
         input, select, textarea { width: 100%; padding: .65rem .75rem; border: 1px solid #d0d5dd; border-radius: .5rem; margin-bottom: .9rem; box-sizing: border-box; background: white; font: inherit; color: var(--ink); }
@@ -205,7 +217,7 @@
         @endif
     @endauth
 
-    <main class="pt-main {{ auth()->check() && $portalCustomer ? '' : 'pt-guest' }}">
+    <main class="pt-main {{ auth()->check() && $portalCustomer ? '' : 'pt-guest' }} {{ trim($__env->yieldContent('wide')) !== '' ? 'pt-wide' : '' }}">
         <div class="wrap">
             @guest
                 <p style="margin:0 0 1rem"><a href="{{ route('portal.login') }}">Login</a> · <a href="{{ route('portal.register') }}">Register</a></p>

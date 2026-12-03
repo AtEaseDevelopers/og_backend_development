@@ -9,7 +9,21 @@
 @endphp
 
 @section('content')
-<h1>Company profile</h1>
+{{-- The Company profile as the place to manage the account (the client's portal design, and the user's list of 3 Dec
+     2026): the company and its billing address, the login and its password, the consignors / consignees with their own
+     location and person in charge, the contacts and addresses, the notifications and the history - a tab each. --}}
+<div class="page-head">
+    <div>
+        <h1>Company profile</h1>
+        <p class="page-sub">Manage your company details, login, consignors / consignees, contacts and saved addresses.</p>
+    </div>
+</div>
+
+<div class="tabs">
+    @foreach ($tabs as $key => $label)
+        <a class="{{ $tab === $key ? 'active' : '' }}" href="{{ route('portal.profile', ['tab' => $key]) }}">{{ $label }}</a>
+    @endforeach
+</div>
 
 @if ($errors->any())
     <div class="card errors">@foreach ($errors->all() as $error)<div class="error" style="margin:0">{{ $error }}</div>@endforeach</div>
@@ -22,8 +36,9 @@
     </div>
 @endif
 
+@if ($tab === 'company')
 <div class="card">
-    <h3>Company details</h3>
+    <h3>Company details &amp; billing address</h3>
     <p class="muted" style="margin-top:-.5rem">Changes to the company name, BRN, TIN or SST number apply after O&amp;G verifies them. Address, phone and email change at once.</p>
     <form method="POST" action="{{ route('portal.profile.company') }}">
         @csrf
@@ -48,8 +63,81 @@
     </form>
 </div>
 
-{{-- no E-invoice details card (client, 23 Nov 2026): the e-invoice uses the company details above --}}
 
+@elseif ($tab === 'login')
+<div class="card">
+    <h3>Your login</h3>
+    <p class="muted" style="margin-top:-.5rem">The name and the email you sign in to this portal with.</p>
+    <form method="POST" action="{{ route('portal.profile.login') }}">
+        @csrf
+        <div class="grid-form">
+            <div><label>Your name *</label><input name="name" value="{{ old('name', auth()->user()->name) }}" required maxlength="255"></div>
+            <div><label>Login email *</label><input type="email" name="email" value="{{ old('email', auth()->user()->email) }}" required maxlength="255"></div>
+        </div>
+        <div class="actions"><button type="submit">Save login details</button></div>
+    </form>
+</div>
+
+<div class="card">
+    <h3>Change password</h3>
+    <form method="POST" action="{{ route('portal.profile.password') }}" autocomplete="off">
+        @csrf
+        <div class="grid-form">
+            <div><label>Current password *</label><input type="password" name="current_password" required autocomplete="current-password"></div>
+            <div><label>New password * <span class="muted">(at least 8 characters)</span></label><input type="password" name="password" required minlength="8" autocomplete="new-password"></div>
+            <div><label>New password again *</label><input type="password" name="password_confirmation" required minlength="8" autocomplete="new-password"></div>
+        </div>
+        <div class="actions"><button type="submit">Change password</button></div>
+    </form>
+</div>
+
+<div class="card">
+    <h3>Forgot your current password?</h3>
+    <form method="POST" action="{{ route('portal.profile.password-link') }}" class="actions" style="justify-content:space-between">
+        @csrf
+        <span class="muted">We email a link to <strong>{{ auth()->user()->email }}</strong> to choose a new password.</span>
+        <button type="submit" class="secondary">Email me a reset link</button>
+    </form>
+</div>
+
+@elseif ($tab === 'parties')
+<div class="card">
+    <h3>Consignors &amp; consignees</h3>
+    <p class="muted" style="margin-top:-.5rem">The senders and receivers you ship from and to. Each has its own address, area and person in charge, and can be chosen as the consignee on a new order.</p>
+    @foreach ($parties as $party)
+        @if ($party->customer_id)
+            {{-- the company's own row: it follows the company details --}}
+            <div style="border:1px solid var(--line);border-radius:.5rem;padding:.6rem .8rem;margin-bottom:.5rem">
+                <strong>{{ $party->name }}</strong> <span class="badge" style="background:var(--accent-soft);color:var(--accent)">Your company</span>
+                <div class="muted" style="font-size:.88rem;margin-top:.2rem">{{ collect([$party->address, $party->location?->name, $party->pic_name, $party->phone])->filter()->implode(' · ') ?: '—' }}</div>
+                <div class="muted" style="font-size:.8rem;margin-top:.2rem">Change it under <a href="{{ route('portal.profile', ['tab' => 'company']) }}">Company &amp; billing address</a>.</div>
+            </div>
+            @continue
+        @endif
+        <details style="border:1px solid var(--line);border-radius:.5rem;padding:.6rem .8rem;margin-bottom:.5rem">
+            <summary style="cursor:pointer"><strong>{{ $party->name }}</strong>@if ($party->location) <span class="muted">· {{ $party->location->name }}</span>@endif — <span class="muted">{{ \Illuminate\Support\Str::limit((string) $party->address, 80) }}</span></summary>
+            <form method="POST" action="{{ route('portal.profile.parties.update', $party->id) }}" style="margin-top:.75rem">
+                @csrf @method('PUT')
+                @include('portal.partials.party-fields', ['party' => $party])
+                <div class="actions">
+                    <button type="submit" class="danger small" form="del-party-{{ $party->id }}" onclick="return confirm('Remove {{ addslashes($party->name) }} from your list?')">Remove</button>
+                    <button type="submit" class="small">Save</button>
+                </div>
+            </form>
+            <form id="del-party-{{ $party->id }}" method="POST" action="{{ route('portal.profile.parties.destroy', $party->id) }}" style="display:none">@csrf @method('DELETE')</form>
+        </details>
+    @endforeach
+    <details @if ($parties->whereNull('customer_id')->isEmpty() || $errors->any()) open @endif style="border:1px dashed var(--line);border-radius:.5rem;padding:.6rem .8rem">
+        <summary style="cursor:pointer;color:var(--accent);font-weight:600">+ Add consignor / consignee</summary>
+        <form method="POST" action="{{ route('portal.profile.parties.store') }}" style="margin-top:.75rem">
+            @csrf
+            @include('portal.partials.party-fields', ['party' => null])
+            <div class="actions"><button type="submit" class="small">Add</button></div>
+        </form>
+    </details>
+</div>
+
+@elseif ($tab === 'contacts')
 <div class="card">
     <h3>Persons in charge</h3>
     <div class="table-scroll">
@@ -86,6 +174,7 @@
     @endforeach
 </div>
 
+
 @foreach (['pickup' => ['Pickup addresses', $pickup], 'delivery' => ['Delivery addresses', $delivery]] as $type => [$title, $addresses])
     <div class="card">
         <h3>{{ $title }}</h3>
@@ -114,6 +203,8 @@
     </div>
 @endforeach
 
+
+@else
 <div class="card">
     <h3>Email notifications</h3>
     <form method="POST" action="{{ route('portal.profile.notifications') }}" class="actions" style="justify-content:space-between">
@@ -126,6 +217,7 @@
     </form>
     <p class="muted" style="margin:.5rem 0 0;font-size:.85rem">Account emails (email verification, password reset) are always sent.</p>
 </div>
+
 
 <div class="card">
     <h3>Change history</h3>
@@ -155,4 +247,5 @@
     </table>
     </div>
 </div>
+@endif
 @endsection

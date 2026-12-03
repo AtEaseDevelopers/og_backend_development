@@ -15,6 +15,17 @@ class TrackingController extends Controller
             ->where('tracking_token', $token)
             ->firstOrFail();
 
-        return view('tracking.show', compact('deliveryOrder'));
+        // the steps of its consignment and where it is now (user, 3 Dec 2026); a delivery without a consignment (an old
+        // one) shows its own details only
+        $csn = $deliveryOrder->consignmentNote;
+        $csn?->load(\App\Support\PortalDeliveryView::RELATIONS);
+        $view = app(\App\Support\PortalDeliveryView::class);
+
+        return view('tracking.show', [
+            'deliveryOrder' => $deliveryOrder,
+            'csn' => $csn,
+            'timeline' => $csn ? $view->timeline($csn) : [],
+            'leg' => $view->deliveryOrder($deliveryOrder, false),
+        ]);
     }
 }

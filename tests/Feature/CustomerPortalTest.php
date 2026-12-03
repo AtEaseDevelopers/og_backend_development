@@ -250,6 +250,29 @@ class CustomerPortalTest extends TestCase
         foreach (['', 'attention', 'progress', 'done'] as $tab) {
             $this->get('/portal/orders'.($tab ? '?tab='.$tab : ''))->assertOk()->assertSee('Needs attention', false)->assertSee('More filters', false);
         }
+        // the Company profile is the place to manage the account (user, 3 Dec 2026): a tab each for the company and its
+        // billing address, the login and password, the consignors / consignees, the contacts and addresses
+        $this->get('/portal/profile?tab=login')->assertOk()->assertSee('Change password', false)->assertSee('Email me a reset link', false);
+        $this->get('/portal/profile?tab=contacts')->assertOk()->assertSee('Persons in charge', false)->assertSee('Pickup addresses', false);
+        $this->from('/portal/profile?tab=login')->post('/portal/profile/password', ['current_password' => 'not-it', 'password' => 'newpassword1', 'password_confirmation' => 'newpassword1'])
+            ->assertRedirect('/portal/profile?tab=login')->assertSessionHasErrors(['current_password' => 'The current password is not correct.']);
+        $this->from('/portal/profile?tab=login')->post('/portal/profile/password', ['current_password' => 'x', 'password' => 'short', 'password_confirmation' => 'other'])
+            ->assertSessionHasErrors(['password']);
+        $this->from('/portal/profile?tab=parties')->post('/portal/profile/parties', ['name' => '', 'address' => ''])->assertSessionHasErrors(['name' => 'Enter the consignor / consignee name.', 'address' => 'Enter its address.']);
+        $this->from('/portal/profile?tab=parties')->post('/portal/profile/parties', ['name' => 'NEW PORTAL RECEIVER', 'address' => 'Lot 1, Jalan Baru, 81750 Masai, Johor', 'pic_name' => 'Mr New', 'phone' => '0711111111'])
+            ->assertRedirect('/portal/profile?tab=parties')->assertSessionHasNoErrors();
+        $added = \App\Domains\MasterData\Models\ConsignorConsignee::query()->where('name', 'NEW PORTAL RECEIVER')->firstOrFail();
+        $this->assertTrue($added->customers()->whereKey($customer->id)->exists());
+        $this->get('/portal/profile?tab=parties')->assertOk()->assertSee('NEW PORTAL RECEIVER', false)->assertDontSee('NOT MINE RECEIVER', false);
+        // it is on the new order form's consignee list at once
+        $this->get('/portal/enquiry/create')->assertOk()->assertSee('NEW PORTAL RECEIVER', false);
+        // another customer's consignee cannot be changed or removed from here
+        $foreign = \App\Domains\MasterData\Models\ConsignorConsignee::query()->where('name', 'NOT MINE RECEIVER')->firstOrFail();
+        $this->put('/portal/profile/parties/'.$foreign->id, ['name' => 'X', 'address' => 'Y'])->assertNotFound();
+        $this->delete('/portal/profile/parties/'.$foreign->id)->assertNotFound();
+        $this->delete('/portal/profile/parties/'.$added->id)->assertSessionHasNoErrors();
+        $this->assertNull(\App\Domains\MasterData\Models\ConsignorConsignee::query()->find($added->id));
+
         // the search looks at the number, the customer's reference and the destination (an error page on 3 Dec 2026:
         // it named a column the orders do not have)
         $this->get('/portal/orders?search=melaka')->assertOk();

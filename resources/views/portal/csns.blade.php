@@ -68,6 +68,5 @@
     </table>
     </div>
 </div>
-<div class="list-foot"><span>{{ $csns->total() }} {{ \Illuminate\Support\Str::plural('consignment', $csns->total()) }}</span></div>
-<div class="pagination">{{ $csns->links('pagination::simple-default') }}</div>
+<div class="list-foot"><span>{{ $csns->total() }} {{ \Illuminate\Support\Str::plural('consignment', $csns->total()) }}</span>{{ $csns->links('portal.partials.pager') }}</div>
 @endsection

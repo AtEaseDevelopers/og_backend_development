@@ -89,6 +89,13 @@ Route::prefix('portal')->name('portal.')->middleware('portal.guard')->group(func
             Route::post('profile/addresses', [ProfileController::class, 'storeAddress'])->name('profile.addresses.store');
             Route::put('profile/addresses/{address}', [ProfileController::class, 'updateAddress'])->name('profile.addresses.update');
             Route::delete('profile/addresses/{address}', [ProfileController::class, 'destroyAddress'])->name('profile.addresses.destroy');
+            // the customer's own login, and its consignors / consignees (user, 3 Dec 2026)
+            Route::post('profile/login', [ProfileController::class, 'updateLogin'])->name('profile.login');
+            Route::post('profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
+            Route::post('profile/password-link', [ProfileController::class, 'sendPasswordLink'])->middleware('throttle:5,1')->name('profile.password-link');
+            Route::post('profile/parties', [ProfileController::class, 'storeParty'])->name('profile.parties.store');
+            Route::put('profile/parties/{party}', [ProfileController::class, 'updateParty'])->name('profile.parties.update');
+            Route::delete('profile/parties/{party}', [ProfileController::class, 'destroyParty'])->name('profile.parties.destroy');
         });
     });
 });

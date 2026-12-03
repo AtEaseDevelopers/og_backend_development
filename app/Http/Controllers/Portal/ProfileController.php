@@ -24,12 +24,31 @@ class ProfileController extends Controller
 
     public const ID_TYPES = ['BRN' => 'BRN', 'NRIC' => 'NRIC', 'PASSPORT' => 'Passport', 'ARMY' => 'Army ID'];
 
+    /** The tabs of the Company profile (the client's portal design, and the user's list of 3 Dec 2026). */
+    public const TABS = [
+        'company' => 'Company & billing address',
+        'login' => 'Login & password',
+        'parties' => 'Consignors & consignees',
+        'contacts' => 'Contacts & addresses',
+        'notifications' => 'Notifications & history',
+    ];
+
     public function show(): View
     {
         $customer = $this->portalCustomer()->load(['pics', 'addresses']);
 
+        $tab = array_key_exists((string) request()->query('tab'), self::TABS) ? (string) request()->query('tab') : 'company';
+
         return view('portal.profile', [
             'customer' => $customer,
+            'tab' => $tab,
+            'tabs' => self::TABS,
+            // the consignors / consignees of this customer (Master Data -> Consignor / Consignee, tagged to it): its
+            // own company first, read only - it follows the company details
+            'parties' => \App\Domains\MasterData\Models\ConsignorConsignee::query()
+                ->whereHas('customers', fn ($q) => $q->where('customers.id', $customer->id))
+                ->with('location:id,name')->orderByRaw('customer_id = ? desc', [$customer->id])->orderBy('name')->get(),
+            'areas' => \App\Domains\MasterData\Models\Location::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all(),
             'pending' => $customer->profileChanges()->where('status', CustomerProfileChange::STATUS_PENDING)->latest()->get(),
             'history' => $customer->profileChanges()->with(['user', 'reviewer'])->latest()->limit(50)->get(),
             'idTypes' => self::ID_TYPES,
@@ -145,6 +164,127 @@ class ProfileController extends Controller
         $address->delete();
 
         return back()->with('status', 'Address removed.');
+    }
+
+    /** The signed-in person's own name and login email (user, 3 Dec 2026). */
+    public function updateLogin(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users', 'email')->ignore($user->id)],
+        ], ['email.unique' => 'That email is already used by another login.']);
+
+        if ($user->name === $data['name'] && mb_strtolower((string) $user->email) === mb_strtolower($data['email'])) {
+            return back()->with('status', 'Nothing changed.');
+        }
+
+        $user->forceFill(['name' => $data['name'], 'email' => mb_strtolower($data['email'])])->save();
+
+        return back()->with('status', 'Login details saved. Sign in with '.$user->email.' from now on.');
+    }
+
+    /** A new password, with the present one to prove who is asking. */
+    public function updatePassword(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        $data = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:8', 'confirmed', 'different:current_password'],
+        ], [
+            'current_password.required' => 'Enter your current password.',
+            'password.required' => 'Enter the new password.',
+            'password.min' => 'The new password must be at least 8 characters.',
+            'password.confirmed' => 'The new password and its confirmation do not match.',
+            'password.different' => 'The new password must be different from the current one.',
+        ]);
+
+        if (! \Illuminate\Support\Facades\Hash::check($data['current_password'], (string) $user->password)) {
+            return back()->withErrors(['current_password' => 'The current password is not correct.']);
+        }
+
+        $user->forceFill(['password' => \Illuminate\Support\Facades\Hash::make($data['password'])])->save();
+
+        return back()->with('status', 'Password changed.');
+    }
+
+    /** "Forgot your current password?": the reset link, sent to the login's own email. */
+    public function sendPasswordLink(Request $request): RedirectResponse
+    {
+        $request->merge(['email' => $request->user()->email]);
+        app(PasswordResetController::class)->sendLink($request);
+
+        return back()->with('status', 'A password reset link was sent to '.$request->user()->email.'.');
+    }
+
+    /** A consignor / consignee of this customer, with its own location and person in charge. */
+    public function storeParty(Request $request): RedirectResponse
+    {
+        $customer = $this->portalCustomer();
+        $party = \App\Domains\MasterData\Models\ConsignorConsignee::query()->create($this->validateParty($request) + [
+            'company_id' => $customer->company_id,
+            'type' => 'both',
+            'is_active' => true,
+        ]);
+        $party->customers()->syncWithoutDetaching([$customer->id]);
+
+        return back()->with('status', $party->name.' added.');
+    }
+
+    public function updateParty(Request $request, int $party): RedirectResponse
+    {
+        $record = $this->partyOfCustomer($party);
+        $record->update($this->validateParty($request));
+
+        return back()->with('status', $record->name.' saved.');
+    }
+
+    /** Removed from this customer's list; the record goes too when no other customer uses it. */
+    public function destroyParty(int $party): RedirectResponse
+    {
+        $customer = $this->portalCustomer();
+        $record = $this->partyOfCustomer($party);
+        $record->customers()->detach($customer->id);
+
+        if (! $record->customers()->exists()) {
+            $record->delete();
+        }
+
+        return back()->with('status', $record->name.' removed.');
+    }
+
+    /** One of this customer's own consignors / consignees; never its company's own row, never another customer's. */
+    private function partyOfCustomer(int $id): \App\Domains\MasterData\Models\ConsignorConsignee
+    {
+        $customer = $this->portalCustomer();
+
+        return \App\Domains\MasterData\Models\ConsignorConsignee::query()
+            ->whereNull('customer_id')
+            ->whereHas('customers', fn ($q) => $q->where('customers.id', $customer->id))
+            ->findOrFail($id);
+    }
+
+    /** @return array{name: string, address: ?string, location_id: ?int, pic_name: ?string, phone: ?string} */
+    private function validateParty(Request $request): array
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'address' => ['required', 'string', 'max:1000'],
+            'location_id' => ['nullable', 'integer', 'exists:locations,id'],
+            'pic_name' => ['nullable', 'string', 'max:150'],
+            'phone' => ['nullable', 'string', 'max:50'],
+        ], [
+            'name.required' => 'Enter the consignor / consignee name.',
+            'address.required' => 'Enter its address.',
+        ]);
+
+        return [
+            'name' => trim($data['name']),
+            'address' => trim($data['address']),
+            'location_id' => filled($data['location_id'] ?? null) ? (int) $data['location_id'] : null,
+            'pic_name' => filled($data['pic_name'] ?? null) ? trim($data['pic_name']) : null,
+            'phone' => filled($data['phone'] ?? null) ? trim($data['phone']) : null,
+        ];
     }
 
     /** Minor fields apply at once; major ones (company name, BRN, TIN, e-invoice) wait for Admin. */
