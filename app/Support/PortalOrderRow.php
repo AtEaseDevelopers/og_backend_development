@@ -1,0 +1,117 @@
+<?php
+
+namespace App\Support;
+
+use App\Domains\Quotation\Models\PortalEnquiry;
+use App\Domains\Quotation\Models\Quotation;
+use App\Enums\CsnStatus;
+use App\Enums\OrderType;
+use App\Enums\QuotationStatus;
+
+/**
+ * An order as one row of the customer portal's lists (the client's design "O&G Customer Portal UI", user 3 Dec 2026):
+ * the order with the customer's own reference, its route, ONE status in the customer's words, the amount, and the one
+ * thing to do next. The earlier lists showed the type, the stage and the payment as three tags.
+ *
+ *   Awaiting quotation      an order form O&G has not priced yet            -> View request
+ *   Review quotation        the quotation waits for the customer            -> Review quote
+ *   Payment needed          accepted, a cash order not paid in full         -> Payment details
+ *   Delivery being arranged accepted (and paid, or COD / credit)            -> Track delivery
+ *   On the way              a consignment is on a lorry / in transit        -> Track delivery
+ *   Delivered               every consignment delivered                     -> View details
+ *
+ * group: attention (the customer has something to do), progress, done - the tabs of My Orders.
+ */
+class PortalOrderRow
+{
+    public const GROUPS = ['attention' => 'Needs attention', 'progress' => 'In progress', 'done' => 'Completed'];
+
+    /** @return array<string, mixed> */
+    public static function forQuotation(Quotation $q): array
+    {
+        $status = $q->status instanceof QuotationStatus ? $q->status : QuotationStatus::tryFrom((string) $q->status);
+        $csns = $q->relationLoaded('consignmentNotes') ? $q->consignmentNotes : $q->consignmentNotes()->get(['id', 'quotation_id', 'number', 'status']);
+        $live = $csns->filter(fn ($csn) => static::value($csn->status) !== CsnStatus::Cancelled->value);
+        $show = route('portal.quotations.show', $q);
+        // one consignment: Track goes straight to it; several: the order page lists them
+        $track = $live->count() === 1 ? route('portal.csns.show', $live->first()) : $show;
+
+        [$label, $tone, $group, $action, $url] = match (true) {
+            in_array($status, [QuotationStatus::Sent, QuotationStatus::PendingReview], true) => ['Review quotation', 'amber', 'attention', 'Review quote', $show],
+            in_array($status, [QuotationStatus::Draft, QuotationStatus::Negotiation], true) => ['Preparing quotation', 'stone', 'progress', 'View details', $show],
+            $status === QuotationStatus::PendingApproval => ['Awaiting approval', 'stone', 'progress', 'View details', $show],
+            $status === QuotationStatus::Rejected => ['Rejected', 'stone', 'done', 'View details', $show],
+            $status === QuotationStatus::Expired => ['Expired', 'stone', 'done', 'View details', $show],
+            $status === QuotationStatus::Cancelled => ['Cancelled', 'stone', 'done', 'View details', $show],
+            in_array($status, [QuotationStatus::Superseded, QuotationStatus::Closed], true) => ['Earlier version', 'stone', 'done', 'View details', $show],
+            default => static::afterAcceptance($q, $live, $show, $track),
+        };
+
+        $from = $q->fromLocation?->name ?? $q->branch?->name;
+        $to = $q->toLocation?->name ?? ($q->consignee_name ?: null);
+
+        return [
+            'number' => (string) $q->number,
+            'version' => (int) $q->version,
+            'reference' => filled($q->customer_do_number) ? (string) $q->customer_do_number : null,
+            'date' => $q->created_at,
+            'from' => $from,
+            'to' => $to,
+            'status' => ['label' => $label, 'tone' => $tone],
+            'group' => $group,
+            'amount' => (float) $q->total_amount > 0 ? 'RM '.number_format((float) $q->total_amount, 2) : null,
+            'action' => ['label' => $action, 'url' => $url, 'new_tab' => false],
+            'old' => PortalBadge::isOld($q->status),
+        ];
+    }
+
+    /** An order form not priced yet: no order record of its own. @return array<string, mixed> */
+    public static function forEnquiry(PortalEnquiry $enquiry): array
+    {
+        return [
+            'number' => (string) ($enquiry->order_number ?: $enquiry->reference_no),
+            'version' => null,
+            'reference' => null,
+            'date' => $enquiry->created_at,
+            'from' => null,
+            'to' => null,
+            'status' => ['label' => 'Awaiting quotation', 'tone' => 'stone'],
+            'group' => 'progress',
+            'amount' => null,
+            'action' => ['label' => 'View request', 'url' => route('portal.enquiry.pdf', $enquiry), 'new_tab' => true],
+            'old' => false,
+        ];
+    }
+
+    /** @return array{0: string, 1: string, 2: string, 3: string, 4: string} label, tone, group, action, url */
+    protected static function afterAcceptance(Quotation $q, $live, string $show, string $track): array
+    {
+        $statuses = $live->map(fn ($csn) => static::value($csn->status));
+
+        if ($statuses->isNotEmpty() && $statuses->every(fn ($s) => $s === CsnStatus::Delivered->value)) {
+            return ['Delivered', 'green', 'done', 'View details', $show];
+        }
+
+        if ($statuses->contains(fn ($s) => in_array($s, [CsnStatus::InTransit->value, CsnStatus::Assigned->value], true))) {
+            return ['On the way', 'blue', 'progress', 'Track delivery', $track];
+        }
+
+        // a cash order is paid before it is delivered; COD is paid on delivery, credit on its invoice
+        $payment = PortalPaymentStatus::for($q);
+
+        if ($q->orderType() === OrderType::Cash && ! in_array($payment['label'], ['Paid', 'Counter payment', 'Pending verification'], true)) {
+            return ['Payment needed', 'amber', 'attention', 'Payment details', $show];
+        }
+
+        if ($payment['tone'] === 'red') {
+            return [$payment['label'], 'red', 'attention', 'View details', $show];
+        }
+
+        return ['Delivery being arranged', 'stone', 'progress', $statuses->isNotEmpty() ? 'Track delivery' : 'View details', $statuses->isNotEmpty() ? $track : $show];
+    }
+
+    protected static function value(mixed $status): string
+    {
+        return (string) ($status instanceof \BackedEnum ? $status->value : $status);
+    }
+}

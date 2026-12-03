@@ -1,63 +1,58 @@
 @extends('layouts.portal')
 
-@section('title', 'Orders')
+@section('title', 'My Orders')
 
 @section('content')
+{{-- "My Orders" of the client's portal design (user, 3 Dec 2026): a search box with More filters, the tabs, and one
+     row an order with one status and the next thing to do. The list follows the filters by itself (2 Dec 2026). --}}
+@php
+    $more = filled($filters['from'] ?? null) || filled($filters['to'] ?? null) || filled($filters['type'] ?? null);
+    $tabUrl = fn (string $key) => route('portal.orders', array_filter(array_merge(request()->except(['page', 'tab']), ['tab' => $key])));
+@endphp
 <div class="page-head">
-    <h1>Orders &amp; quotations</h1>
+    <div>
+        <h1>My Orders</h1>
+        <p class="page-sub">Find quotations, payment requests and your order history.</p>
+    </div>
+    <a class="btn" href="{{ route('portal.enquiry.create') }}">+ New order</a>
 </div>
 
-<form class="card filters" method="GET">
-    <div><label>Search</label><input name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Quotation / DO number"></div>
-    <div><label>Stage</label>
-        <select name="status">
-            <option value="">All</option>
-            @foreach ($statuses as $value => $label)
-                <option value="{{ $value }}" @selected(($filters['status'] ?? '') === $value)>{{ $label }}</option>
-            @endforeach
-        </select>
+<form class="filters og-order-filters" method="GET" style="display:block">
+    @if ($tab !== '')<input type="hidden" name="tab" value="{{ $tab }}">@endif
+    <div style="display:flex;gap:.75rem;align-items:center;margin-bottom:.9rem">
+        <input type="search" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Search order number, DO reference or destination" style="margin:0;flex:1;min-width:0" aria-label="Search orders">
+        <button type="button" class="secondary" onclick="const box = document.getElementById('og-more-filters'); box.hidden = ! box.hidden;" style="flex:none">More filters</button>
     </div>
-    <div><label>Type</label>
-        <select name="type">
-            <option value="">All</option>
-            @foreach ($types as $value => $label)
-                <option value="{{ $value }}" @selected(($filters['type'] ?? '') === $value)>{{ $label }}</option>
-            @endforeach
-        </select>
+    <div class="card" id="og-more-filters" @if (! $more) hidden @endif>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 1rem;align-items:end">
+            <div><label>From date</label><input type="date" name="from" value="{{ $filters['from'] ?? '' }}"></div>
+            <div><label>To date</label><input type="date" name="to" value="{{ $filters['to'] ?? '' }}"></div>
+            <div><label>Payment type</label>
+                <select name="type">
+                    <option value="">All payment types</option>
+                    @foreach ($types as $value => $label)
+                        <option value="{{ $value }}" @selected(($filters['type'] ?? '') === $value)>{{ $label }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div style="margin-bottom:.9rem"><a class="btn secondary" href="{{ route('portal.orders', array_filter(['tab' => $tab])) }}">Clear filters</a></div>
+        </div>
     </div>
-    <div><label>From</label><input type="date" name="from" value="{{ $filters['from'] ?? '' }}"></div>
-    <div><label>To</label><input type="date" name="to" value="{{ $filters['to'] ?? '' }}"></div>
-    <div class="actions" style="margin-bottom:.9rem"><a href="{{ route('portal.orders') }}">Reset</a><noscript><button type="submit">Filter</button></noscript></div>
+    <noscript><button type="submit">Filter</button></noscript>
 </form>
 
-<div class="card">
-    <div class="table-scroll">
-    <table>
-        <thead><tr><th>Number</th><th>Date</th><th>Your DO</th><th>Type</th><th>Stage</th><th>Payment</th><th>CSN</th><th style="text-align:right">Total</th><th></th></tr></thead>
-        <tbody>
-        @forelse ($quotations as $quotation)
-            {{-- tags and colours as on the dashboard (user, 1 Dec 2026) --}}
-            <tr @if (\App\Support\PortalBadge::isOld($quotation->status)) style="opacity:.55" @endif>
-                <td><strong>{{ $quotation->number }}</strong> <span class="muted">v{{ $quotation->version }}</span></td>
-                <td>{{ $quotation->created_at->format('d/m/Y') }}</td>
-                <td>{{ $quotation->customer_do_number ?: '—' }}</td>
-                <td>{!! \App\Support\PortalBadge::orderType($quotation->orderType()) !!}</td>
-                <td>{!! \App\Support\PortalBadge::stage($quotation->status) !!}</td>
-                <td>{!! \App\Support\PortalBadge::html(\App\Support\PortalPaymentStatus::for($quotation)) !!}</td>
-                <td>
-                    @foreach ($quotation->consignmentNotes as $csn)
-                        <a href="{{ route('portal.csns.show', $csn) }}">{{ $csn->number }}</a><br>
-                    @endforeach
-                </td>
-                <td style="text-align:right;white-space:nowrap"><strong>RM {{ number_format($quotation->total_amount, 2) }}</strong></td>
-                <td><a href="{{ route('portal.quotations.show', $quotation) }}">View</a></td>
-            </tr>
-        @empty
-            <tr><td colspan="9" class="muted">No orders match.</td></tr>
-        @endforelse
-        </tbody>
-    </table>
-    </div>
-    {{ $quotations->links('pagination::simple-default') }}
+<div class="tabs">
+    <a href="{{ $tabUrl('') }}" @class(['active' => $tab === ''])>All orders</a>
+    @foreach (\App\Support\PortalOrderRow::GROUPS as $key => $label)
+        <a href="{{ $tabUrl($key) }}" @class(['active' => $tab === $key])>{{ $label }}@if ($key === 'attention' && ($counts[$key] ?? 0) > 0) ({{ $counts[$key] }})@endif</a>
+    @endforeach
 </div>
+
+<div class="card card-table">
+    <div class="table-scroll">
+        @include('portal.partials.order-rows', ['rows' => $orders, 'empty' => 'No orders match.'])
+    </div>
+</div>
+<div class="list-foot"><span>{{ $orders->total() }} {{ \Illuminate\Support\Str::plural('order', $orders->total()) }}</span></div>
+<div class="pagination">{{ $orders->links() }}</div>
 @endsection

@@ -240,7 +240,24 @@ class CustomerPortalTest extends TestCase
             ->assertDontSee('NOT MINE RECEIVER', false);
         // lists answer by themselves: no Filter button outside <noscript>, and a payment type filter on the orders
         $this->get('/portal/orders?type=cash')->assertOk()->assertSee('name="type"', false)->assertSee('<noscript><button type="submit">Filter</button></noscript>', false);
-        $this->get('/portal')->assertOk()->assertSee('data-og-filter', false);
+        // the client's portal design (user, 3 Dec 2026): the menu on the left, the Overview, My Orders with its tabs,
+        // Deliveries, and the statement as a tab of Billing & Documents
+        $this->get('/portal')->assertOk()
+            ->assertSee('class="pt-side"', false)
+            ->assertSee('Your overview', false)->assertSee('Needs your attention', false)->assertSee('Payment to complete', false)
+            ->assertSee('Order / your reference', false)
+            ->assertSee('Company profile', false)->assertSee('Billing &amp; Documents', false);
+        foreach (['', 'attention', 'progress', 'done'] as $tab) {
+            $this->get('/portal/orders'.($tab ? '?tab='.$tab : ''))->assertOk()->assertSee('Needs attention', false)->assertSee('More filters', false);
+        }
+        // the search looks at the number, the customer's reference and the destination (an error page on 3 Dec 2026:
+        // it named a column the orders do not have)
+        $this->get('/portal/orders?search=melaka')->assertOk();
+        $this->get('/portal/orders?search=QKL&type=cash&from=2026-01-01&to=2026-12-31')->assertOk();
+        $this->get('/portal/deliveries?search=melaka&status=delivered')->assertOk();
+        $this->get('/portal/deliveries')->assertOk()->assertSee('Track your consignments', false)->assertSee('Receiver / destination', false);
+        $this->get('/portal/documents')->assertOk()->assertSee('Invoices / Cash Bills', false)->assertSee(route('portal.statement'), false);
+        $this->get('/portal/statement')->assertOk()->assertSee('Account statement', false)->assertSee('Invoices / Cash Bills', false);
 
         $this->get('/portal/enquiry/create')->assertOk()
             ->assertSee('+ Add another order', false)

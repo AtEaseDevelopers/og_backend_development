@@ -32,9 +32,12 @@ use App\Support\CharteredLorryFit;
  * code A, even a 20 FT lorry = 1,000 x 80% x 73% = 584 (the user's first example gave 648 with 81%; this later rule
  * replaces it). Commission only once the CSN is on its main lorry (a commission line comes from a lorry assignment).
  *
- * Still to be confirmed by the client - the rule used meanwhile is marked INTERIM below:
- *   - main and sub lorry with the same driver: the sub share is not paid, the driver has the main share only;
- *   - a Pickup leg: its driver is paid the fixed amount entered for it; it is not taken off the others' commission.
+ * A Pickup leg (client, 3 Dec 2026 - answer C): its driver is paid the fixed amount entered for it, and that amount is
+ * taken out of the other drivers' commission - they share what is left, each in proportion to its share. RM 1,000,
+ * code J, a pickup of RM 50: main 292 and sub 400 = 692; less 50 = 642; main 270.90, sub 371.10, pickup 50.
+ *
+ * Main and sub lorry with the same driver (user, 3 Dec 2026): not blocked; the sub share is then not paid - the driver
+ * has the main share only.
  *
  * Other companies keep the earlier rule (ResolveCommissionShares): one rate by the number of drivers.
  */
@@ -117,9 +120,25 @@ class TransferCodeCommission
             : collect();
         $subPaid = $subLegs->isNotEmpty() ? $subTotal : 0.0;
 
-        // INTERIM: a Pickup leg's fixed amount is paid on top
-        $pickupAmounts = $pickups->mapWithKeys(fn (Subsheet $leg) => [(int) $leg->delivery_order_id => round(max(0, (float) $leg->psi_amount), 2)]);
+        // a Pickup leg's fixed amount comes out of the others' commission (client, 3 Dec 2026): never more than there
+        // is, and the main and the sub lorry each give in proportion to their share
+        $left = round($mainTotal + $subPaid, 2);
+        $pickupAmounts = collect();
+
+        foreach ($pickups as $leg) {
+            $fixed = round(min(max(0, (float) $leg->psi_amount), $left), 2);
+            $pickupAmounts[(int) $leg->delivery_order_id] = $fixed;
+            $left = round($left - $fixed, 2);
+        }
+
         $pickupTotal = round((float) $pickupAmounts->sum(), 2);
+        $before = round($mainTotal + $subPaid, 2);
+
+        if ($pickupTotal > 0 && $before > 0) {
+            // the sub share first, to the cent; the main share is the rest, so the three add up exactly
+            $subPaid = round($subPaid * $left / $before, 2);
+            $mainTotal = round($left - $subPaid, 2);
+        }
 
         $isPickup = $pickupAmounts->has((int) $do->id);
         $subLeg = $subLegs->firstWhere('delivery_order_id', $do->id);
@@ -135,13 +154,16 @@ class TransferCodeCommission
         };
 
         $base = round($mainTotal + $subPaid + $pickupTotal, 2);
+        $less = $pickupTotal > 0 ? ' · less pickup RM '.number_format($pickupTotal, 2).', shared in proportion' : '';
         $n = fn (float $v) => rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
         $what = $code ? 'Code '.$code->code : 'No transfer code';
-        $mainFormula = sprintf('RM %s%s%s = RM %s', number_format($amount, 2), $code ? ' × '.$n($mainPercent).'%' : '', $withGoods ? ' × '.$n($goods['rate']).'% ('.$goods['label'].')' : '', number_format($mainTotal, 2));
+        $mainBefore = round($amount * $mainPercent / 100 * ($withGoods ? $goods['rate'] / 100 : 1), 2);
+        $mainFormula = sprintf('RM %s%s%s = RM %s', number_format($amount, 2), $code ? ' × '.$n($mainPercent).'%' : '', $withGoods ? ' × '.$n($goods['rate']).'% ('.$goods['label'].')' : '', number_format($mainBefore, 2))
+            .($less !== '' ? $less.' = RM '.number_format($mainTotal, 2) : '');
 
         $formula = match (true) {
-            $isPickup => sprintf('Pickup · fixed RM %s', number_format($mine, 2)),
-            $subLeg !== null => sprintf('%s · sub lorry · RM %s × %s%% = RM %s%s', $what, number_format($amount, 2), $n($subPercent), number_format($subPaid, 2), $subLegs->count() > 1 ? ' · shared by '.$subLegs->count().' sub lorries' : ''),
+            $isPickup => sprintf('Pickup · fixed RM %s, taken out of the CSN\'s commission', number_format($mine, 2)),
+            $subLeg !== null => sprintf('%s · sub lorry · RM %s × %s%% = RM %s%s', $what, number_format($amount, 2), $n($subPercent), number_format($subTotal, 2).($less !== '' ? $less.' = RM '.number_format($subPaid, 2) : ''), $subLegs->count() > 1 ? ' · shared by '.$subLegs->count().' sub lorries' : ''),
             $mine > 0 => $what.' · main lorry · '.$mainFormula.($code && $subPercent > 0 && $subLegs->isEmpty() ? ' · sub lorry '.$n($subPercent).'% not paid (same driver or no sub lorry yet)' : ''),
             default => $what.' · paid on the main delivery ('.$mainFormula.')',
         };

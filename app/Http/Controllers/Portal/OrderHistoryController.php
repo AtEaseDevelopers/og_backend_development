@@ -2,14 +2,22 @@
 
 namespace App\Http\Controllers\Portal;
 
+use App\Domains\Quotation\Models\PortalEnquiry;
 use App\Domains\Quotation\Models\Quotation;
-use App\Enums\QuotationStatus;
+use App\Enums\OrderType;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Portal\Concerns\UsesPortalCustomer;
+use App\Support\PortalBadge;
+use App\Support\PortalOrderRow;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\View\View;
 
-/** Section P: history of the customer's quotations / orders with their payment status. */
+/**
+ * Section P: the customer's orders - "My Orders" of the client's portal design (user, 3 Dec 2026): one row an order
+ * with one status and the next thing to do (PortalOrderRow), a search box, More filters (dates, payment type) and the
+ * tabs All orders / Needs attention / In progress / Completed. An order form not priced yet is listed too.
+ */
 class OrderHistoryController extends Controller
 {
     use UsesPortalCustomer;
@@ -23,28 +31,57 @@ class OrderHistoryController extends Controller
             'type' => ['nullable', 'string', 'max:20'],
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date'],
+            'tab' => ['nullable', 'string', 'max:20'],
         ]);
+        $search = trim((string) ($filters['search'] ?? ''));
+        $tab = array_key_exists((string) ($filters['tab'] ?? ''), PortalOrderRow::GROUPS) ? (string) $filters['tab'] : '';
 
         $quotations = Quotation::query()
-            ->with(['branch', 'paymentSubmissions', 'onlinePayments', 'creditApprovalRequests', 'consignmentNotes:id,quotation_id,number,status'])
+            ->with(['branch', 'fromLocation:id,name', 'toLocation:id,name', 'paymentSubmissions', 'onlinePayments', 'creditApprovalRequests', 'consignmentNotes:id,quotation_id,number,status'])
             ->where('customer_id', $customer->id)
-            ->when($filters['search'] ?? null, fn ($q, $s) => $q->where(fn ($w) => $w
-                ->where('number', 'like', "%{$s}%")
-                ->orWhere('customer_do_number', 'like', "%{$s}%")))
+            ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w
+                ->where('number', 'like', "%{$search}%")
+                ->orWhere('customer_do_number', 'like', "%{$search}%")
+                // the destination: the receiver, the address, or the area
+                ->orWhere('consignee_name', 'like', "%{$search}%")
+                ->orWhere('drop_off_location', 'like', "%{$search}%")
+                ->orWhereHas('toLocation', fn ($l) => $l->where('name', 'like', "%{$search}%"))))
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', $s))
             // the payment type of the order (user, 2 Dec 2026)
             ->when($filters['type'] ?? null, fn ($q, $t) => $q->where('order_type', $t))
             ->when($filters['from'] ?? null, fn ($q, $d) => $q->whereDate('created_at', '>=', $d))
             ->when($filters['to'] ?? null, fn ($q, $d) => $q->whereDate('created_at', '<=', $d))
             ->latest()
-            ->paginate(20)
-            ->withQueryString();
+            ->limit(1000)
+            ->get();
+
+        // the order forms O&G has not priced yet: no order record of their own
+        $enquiries = filled($filters['status'] ?? null) ? collect() : PortalEnquiry::query()
+            ->where('customer_id', $customer->id)
+            ->whereDoesntHave('quotations')
+            ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('reference_no', 'like', "%{$search}%")->orWhere('order_number', 'like', "%{$search}%")))
+            ->when($filters['type'] ?? null, fn ($q, $t) => $q->where('order_type', $t))
+            ->when($filters['from'] ?? null, fn ($q, $d) => $q->whereDate('created_at', '>=', $d))
+            ->when($filters['to'] ?? null, fn ($q, $d) => $q->whereDate('created_at', '<=', $d))
+            ->latest()
+            ->limit(200)
+            ->get();
+
+        $rows = $quotations->map(fn (Quotation $q) => PortalOrderRow::forQuotation($q))
+            ->concat($enquiries->map(fn (PortalEnquiry $e) => PortalOrderRow::forEnquiry($e)))
+            ->sortByDesc('date')
+            ->values();
+        $counts = ['' => $rows->count()] + collect(PortalOrderRow::GROUPS)->map(fn ($label, $group) => $rows->where('group', $group)->count())->all();
+        $shown = $tab === '' ? $rows : $rows->where('group', $tab)->values();
+        $page = LengthAwarePaginator::resolveCurrentPage();
+        $perPage = 20;
 
         return view('portal.orders', [
-            'quotations' => $quotations,
+            'orders' => new LengthAwarePaginator($shown->forPage($page, $perPage)->values(), $shown->count(), $perPage, $page, ['path' => $request->url(), 'query' => $request->query()]),
             'filters' => $filters,
-            'types' => collect(\App\Enums\OrderType::cases())->mapWithKeys(fn (\App\Enums\OrderType $t) => [$t->value => trim(strip_tags(\App\Support\PortalBadge::orderType($t)))])->all(),
-            'statuses' => collect(QuotationStatus::cases())->mapWithKeys(fn (QuotationStatus $s) => [$s->value => $s->label()])->all(),
+            'tab' => $tab,
+            'counts' => $counts,
+            'types' => collect(OrderType::cases())->mapWithKeys(fn (OrderType $t) => [$t->value => trim(strip_tags(PortalBadge::orderType($t)))])->all(),
         ]);
     }
 }

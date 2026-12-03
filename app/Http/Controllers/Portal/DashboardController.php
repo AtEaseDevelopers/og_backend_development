@@ -28,11 +28,22 @@ class DashboardController extends Controller
         }
 
         $quotations = Quotation::query()
-            ->with(['branch', 'paymentSubmissions', 'onlinePayments', 'creditApprovalRequests'])
+            ->with(['branch', 'fromLocation:id,name', 'toLocation:id,name', 'paymentSubmissions', 'onlinePayments', 'creditApprovalRequests', 'consignmentNotes:id,quotation_id,number,status'])
             ->where('customer_id', $customer->id)
             ->latest()
             ->limit(10)
             ->get();
+
+        // "Needs your attention" and "Payment to complete" of the Overview (the client's portal design, user 3 Dec
+        // 2026): the orders with a quotation to review or a cash payment to make - worked out as the lists do
+        $open = Quotation::query()
+            ->with(['branch', 'paymentSubmissions', 'onlinePayments', 'creditApprovalRequests', 'consignmentNotes:id,quotation_id,number,status'])
+            ->where('customer_id', $customer->id)
+            ->whereIn('status', [QuotationStatus::Sent->value, QuotationStatus::PendingReview->value, QuotationStatus::Accepted->value, QuotationStatus::Confirmed->value, QuotationStatus::Converted->value])
+            ->latest()
+            ->limit(500)
+            ->get()
+            ->map(fn (Quotation $q) => ['row' => \App\Support\PortalOrderRow::forQuotation($q), 'due' => max(0, (float) $q->total_amount - (float) $q->paid_amount)]);
 
         $csns = ConsignmentNote::query()
             ->with('deliveryOrder')
@@ -51,6 +62,10 @@ class DashboardController extends Controller
             'submitted' => PortalEnquiry::query()->where('customer_id', $customer->id)->whereDoesntHave('quotations')->latest()->limit(10)->get(),
             'csns' => $csns,
             'enquiries' => PortalEnquiry::query()->where('customer_id', $customer->id)->latest()->limit(10)->get(),
+            'overview' => [
+                'attention' => $open->where('row.group', 'attention')->count(),
+                'to_pay' => round((float) $open->where('row.status.label', 'Payment needed')->sum('due'), 2),
+            ],
             'counts' => [
                 'awaiting_you' => Quotation::query()->where('customer_id', $customer->id)
                     ->whereIn('status', [QuotationStatus::Sent->value, QuotationStatus::PendingReview->value])->count(),

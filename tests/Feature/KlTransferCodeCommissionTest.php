@@ -127,6 +127,21 @@ class KlTransferCodeCommissionTest extends TestCase
         $this->assertSame(292.0, $main($j)['amount']);
         $this->assertSame(692.0, $main($j)['base']);
 
+        // a Pickup of RM 50 on that CSN (client, 3 Dec 2026 - answer C): its driver has the RM 50, taken out of the
+        // others' commission in proportion - 692 less 50 = 642: main 270.90, sub 371.10
+        $thirdDriver = Driver::query()->where('is_active', true)->whereNotIn('id', [$drivers[0]->id, $drivers[1]->id])->firstOrFail();
+        $lorryC = Lorry::query()->where('is_active', true)->where('company_id', $company->id)->whereNotIn('id', [$lorryA->id, $lorryB->id])->firstOrFail();
+        $lorryC->update(['default_driver_id' => $thirdDriver->id]);
+        $pickup = app(CreateSubsheet::class)->forCsn($j->fresh(), ['task_type' => 'incoming_psi', 'psi_amount' => 50]);
+        $pickup = app(CreateSubsheet::class)->assignToLorry($pickup, $lorryC, ['psi_amount' => 50]);
+        $this->assertSame(50.0, $shares->splitFor($pickup->deliveryOrder)['amount']);
+        $this->assertSame(270.9, $main($j)['amount']);
+        $this->assertSame(371.1, $shares->splitFor($leg->fresh()->deliveryOrder)['amount']);
+        $this->assertSame(692.0, $main($j)['base']);
+        $this->assertStringContainsString('less pickup RM 50.00', $main($j)['formula']);
+        // without the pickup the figures are back
+        $pickup->deliveryOrder->update(['status' => \App\Enums\DeliveryOrderStatus::Cancelled]);
+
         // the rows of a commission batch carry the formula
         $row = $shares->execute($j->fresh()->deliveryOrder()->firstOrFail())->last();
         $this->assertSame(292.0, $row['amount']);

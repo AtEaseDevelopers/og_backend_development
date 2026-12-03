@@ -1,18 +1,9 @@
 @extends('layouts.portal')
 
-@section('title', 'Documents')
+@section('title', 'Billing & Documents')
 
 @section('content')
-<div class="page-head">
-    <h1>Financial documents</h1>
-    <a class="btn secondary" href="{{ route('portal.statement') }}">Statement of account</a>
-</div>
-
-<div class="tabs">
-    @foreach ($tabs as $key => $label)
-        <a class="{{ $tab === $key ? 'active' : '' }}" href="{{ route('portal.documents.index', array_filter(['tab' => $key, 'from' => $filters['from'] ?? null, 'to' => $filters['to'] ?? null])) }}">{{ $label }}</a>
-    @endforeach
-</div>
+@include('portal.partials.billing-head', ['active' => $tab])
 
 <form class="card filters" method="GET">
     <input type="hidden" name="tab" value="{{ $tab }}">
@@ -22,7 +13,7 @@
     <div class="actions" style="margin-bottom:.9rem"><a href="{{ route('portal.documents.index', ['tab' => $tab]) }}">Reset</a><noscript><button type="submit">Filter</button></noscript></div>
 </form>
 
-<div class="card">
+<div class="card card-table">
     <div class="table-scroll">
     <table>
         @if ($tab === 'receipts')
@@ -34,7 +25,7 @@
                     <td>{{ $receipt->created_at->format('d/m/Y') }}</td>
                     <td>{{ $receipt->payment?->invoice?->number ?? $receipt->payment?->quotation?->number ?? '—' }}</td>
                     <td style="text-align:right">RM {{ number_format((float) $receipt->amount, 2) }}</td>
-                    <td style="text-align:right"><a href="{{ route('portal.documents.receipt', $receipt) }}">Download PDF</a></td>
+                    <td style="text-align:right"><a class="row-action" href="{{ route('portal.documents.receipt', $receipt) }}">View PDF</a></td>
                 </tr>
             @empty
                 <tr><td colspan="5" class="muted">No receipts in this period.</td></tr>
@@ -50,7 +41,7 @@
                     <td>@if ($proforma->quotation)<a href="{{ route('portal.quotations.show', $proforma->quotation_id) }}">{{ $proforma->quotation->number }}</a>@else — @endif</td>
                     <td style="text-align:right">RM {{ number_format((float) $proforma->total_amount, 2) }}</td>
                     <td style="text-align:right">RM {{ number_format((float) $proforma->paid_amount, 2) }}</td>
-                    <td style="text-align:right"><a href="{{ route('portal.documents.proforma', $proforma) }}">Download PDF</a></td>
+                    <td style="text-align:right"><a class="row-action" href="{{ route('portal.documents.proforma', $proforma) }}">View PDF</a></td>
                 </tr>
             @empty
                 <tr><td colspan="6" class="muted">No proforma invoices in this period.</td></tr>
@@ -90,7 +81,7 @@
                     {{-- what is still owed stands out; nothing owed is green --}}
                     <td style="text-align:right;font-weight:700;color:{{ $balance > 0 ? '#b91c1c' : '#15803d' }}">RM {{ number_format($balance, 2) }}</td>
                     <td style="text-align:right;white-space:nowrap">
-                        <a href="{{ route('portal.documents.invoice', $invoice) }}">Download PDF</a>
+                        <a class="row-action" href="{{ route('portal.documents.invoice', $invoice) }}">View PDF</a>
                         @if ($invoice->einvoiceSubmission?->uuid)<br><a href="{{ route('portal.documents.einvoice', $invoice) }}">E-invoice</a>@endif
                     </td>
                 </tr>

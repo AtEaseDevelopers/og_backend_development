@@ -1,17 +1,19 @@
 @extends('layouts.portal')
 
-@section('title', 'Statement of account')
+@section('title', 'Billing & Documents')
 
 @section('content')
-<div class="page-head">
+@include('portal.partials.billing-head', ['active' => 'statement', 'filters' => []])
+
+<div class="page-head" style="align-items:center">
     <div>
-        <h1 style="margin-bottom:.25rem">Statement of account</h1>
-        <p class="muted" style="margin:0">{{ $statement['from']->format('d M Y') }} – {{ $statement['to']->format('d M Y') }}
+        <h2 style="margin:0 0 .25rem;font-size:1.15rem">Account statement</h2>
+        <p class="page-sub">{{ $statement['from']->format('d M Y') }} – {{ $statement['to']->format('d M Y') }}
             · Credit term {{ $customer->credit_term_days ? $customer->credit_term_days.' days' : '—' }}
             @if ((float) $customer->credit_limit > 0) · Credit limit RM {{ number_format((float) $customer->credit_limit, 2) }}@endif
         </p>
     </div>
-    <a class="btn" href="{{ route('portal.statement.pdf', request()->only('month', 'from', 'to')) }}">Download PDF</a>
+    <a class="btn secondary" href="{{ route('portal.statement.pdf', request()->only('month', 'from', 'to')) }}">View statement PDF</a>
 </div>
 
 <div class="card">
