@@ -102,6 +102,13 @@
                     </select>
                     @error($ep.'pairs.'.$pl.'.to_location_id')<div class="ow-field-error">{{ $message }}</div>@enderror
                 </label>
+                {{-- the minimum charge of this drop-off location (client, 6 Dec 2026: beside the location, one per
+                     location; it was one box for the whole quotation in section 3); empty = none --}}
+                <label class="ow-dim">
+                    <span>Drop-off minimum (RM)</span>
+                    <input type="text" inputmode="decimal" autocomplete="off" style="width:9rem" wire:model.live.debounce.600ms="{{ $prow }}.drop_off_min" class="ow-input" placeholder="{{ ! empty($pairs[$pl]['drop_off_min_mixed']) ? 'As keyed per row' : 'None' }}" aria-label="Drop-off minimum of drop-off {{ $pn + 1 }}" x-on:input="{{ $decimalOnly }}">
+                    @error($ep.'pairs.'.$pl.'.drop_off_min')<div class="ow-field-error">{{ $message }}</div>@enderror
+                </label>
                 {{-- Duplicate the whole card to another drop-off location (user, 1 Dec 2026), asked in a window --}}
                 <span class="ow-actions">
                     <button type="button" wire:click="mountAction('duplicateDropOff', { order: {{ $oi }}, pair: {{ $pl }} })" class="ow-btn ow-btn-sm" title="Copy this drop-off, its products and prices, to another drop-off location">Duplicate</button>
@@ -358,22 +365,6 @@
             <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.construction_min_charge" class="ow-input" placeholder="{{ number_format($quoteNotes['construction_default'], 2, '.', '') }}" aria-label="Construction site minimum" x-on:input="{{ $decimalOnly }}">
             @error($ep.'form.construction_min_charge')<div class="ow-field-error">{{ $message }}</div>@enderror
         </label>
-        {{-- the drop-off minimum of the quotation (user, 1 Dec 2026: here beside the pick-up minimum, not on each price
-             row): it applies to every drop-off of section 2; empty = none --}}
-        <label class="ow-dim">
-            <span>Drop-off minimum (RM)</span>
-            <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.drop_off_min_charge" class="ow-input" placeholder="{{ ! empty($form['drop_off_min_mixed']) ? 'As keyed per row' : 'None' }}" x-on:input="{{ $decimalOnly }}">
-            @error($ep.'form.drop_off_min_charge')<div class="ow-field-error">{{ $message }}</div>@enderror
-        </label>
-        {{-- a drop-off type of section 2 other than Default has a minimum of its own (user, 2 Dec 2026: "Shopping
-             Centre" above, no box for it here); empty = the drop-off minimum beside it --}}
-        @foreach ($this->dropOffMinimumTypes($pairs) as $typeKey => $typeLabel)
-            <label class="ow-dim" wire:key="ow-q{{ $oi }}-type-min-{{ $typeKey }}">
-                <span>{{ $typeLabel }} minimum (RM)</span>
-                <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.drop_off_type_min.{{ $typeKey }}" class="ow-input" placeholder="{{ is_numeric($form['drop_off_min_charge'] ?? null) ? number_format((float) $form['drop_off_min_charge'], 2, '.', '') : 'None' }}" aria-label="{{ $typeLabel }} minimum" x-on:input="{{ $decimalOnly }}">
-                @error($ep.'form.drop_off_type_min.'.$typeKey)<div class="ow-field-error">{{ $message }}</div>@enderror
-            </label>
-        @endforeach
     </div>
 
     <div class="ow-q-products-title" style="margin-top:1rem">Result <span class="ow-muted">· from section 2 and the defaults above, as printed on the quotation</span></div>

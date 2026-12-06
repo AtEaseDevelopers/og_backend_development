@@ -29,7 +29,8 @@ class PaymentSubmissionController extends Controller
     {
         $this->authorizeCustomerRecord($quotation->customer_id);
 
-        $methods = collect(PaymentMethod::options(customerFacing: true))->except([PaymentMethod::Online->value, PaymentMethod::Counter->value]);
+        // the methods of a payment slip: Cash, eWallet, Online Transfer, Cheque (user, 6 Dec 2026)
+        $methods = collect(PaymentMethod::recordable());
 
         $data = $request->validate([
             'amount' => ['required', 'numeric', 'min:0.01'],

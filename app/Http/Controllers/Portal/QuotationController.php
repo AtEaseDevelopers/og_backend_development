@@ -45,7 +45,7 @@ class QuotationController extends Controller
             'versions' => $versions,
             'isLatest' => $quotation->isLatestVersion(),
             'rejectionCategories' => QuotationRejectionCategory::options(),
-            'slipMethods' => collect(PaymentMethod::options(customerFacing: true))->except([PaymentMethod::Online->value, PaymentMethod::Counter->value])->all(),
+            'slipMethods' => PaymentMethod::recordable(),
             'onlineEnabled' => OnlinePaymentFlow::enabled(),
             'paymentStatus' => PortalPaymentStatus::for($quotation),
             'credit' => PortalCredit::for($quotation),

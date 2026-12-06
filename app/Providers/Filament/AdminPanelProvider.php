@@ -82,6 +82,9 @@ class AdminPanelProvider extends PanelProvider
                 // the Quotation pages (QuoteResource, own table, 20 Oct 2026) use /quotations; the order PDF route above stays
                 Route::get('/quotes/{quote}/pdf', \App\Http\Controllers\Admin\QuotePdfController::class)
                     ->name('quotes.pdf');
+                // a customer's special prices as the PDF, in the browser (user, 6 Dec 2026)
+                Route::get('/customers/{customer}/special-price/pdf', [\App\Http\Controllers\Admin\QuotePdfController::class, 'specialPrice'])
+                    ->name('customers.special-price.pdf');
                 // Purchase Order (PO) PDF in the client's layout (user, 27 Oct 2026)
                 Route::get('/commission-slips/{slip}/pdf', \App\Http\Controllers\Admin\CommissionPoPdfController::class)
                     ->name('commission-slips.pdf');

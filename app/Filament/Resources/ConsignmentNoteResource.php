@@ -109,10 +109,38 @@ class ConsignmentNoteResource extends Resource
         return $codes === [] ? null : $codes;
     }
 
-    /** A CSN moved here from another company is only assigned to a lorry here. */
+    /** The minutes after a CSN is created in which the staff may amend it (client, 6 Dec 2026: to correct a typo). */
+    public const EDIT_MINUTES = 15;
+
+    /**
+     * A CSN is amended - every detail, and its amount - for 15 minutes after it is created (client, 6 Dec 2026); after
+     * that it is locked for everyone but a super admin. A CSN moved here from another company is only assigned to a
+     * lorry here.
+     */
     public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool
     {
-        return ! $record->isMovedIn() && \App\Support\Permissions::can(static::class, 'edit') && parent::canEdit($record);
+        return ! $record->isMovedIn()
+            && \App\Support\Permissions::can(static::class, 'edit')
+            && (static::editWindowOpen($record) || (bool) auth()->user()?->isSuperadmin())
+            && parent::canEdit($record);
+    }
+
+    /** Still within the 15 minutes of its creation. */
+    public static function editWindowOpen(ConsignmentNote $record): bool
+    {
+        return $record->created_at !== null && $record->created_at->gt(now()->subMinutes(self::EDIT_MINUTES));
+    }
+
+    /** "Edit · 9 min left" for the staff; plain "Edit" for a super admin after the 15 minutes. */
+    public static function editLabel(ConsignmentNote $record): string
+    {
+        if (! static::editWindowOpen($record)) {
+            return 'Edit';
+        }
+
+        $left = max(1, (int) ceil(now()->diffInSeconds($record->created_at->copy()->addMinutes(self::EDIT_MINUTES), false) / 60));
+
+        return 'Edit · '.$left.' min left';
     }
 
     /** "Kuala Lumpur → Batu Pahat": the CSN's From and To, else its order's (as on the View page); null when neither. */
@@ -136,6 +164,56 @@ class ConsignmentNoteResource extends Resource
         return in_array($service, [\App\Enums\ServiceType::Pickup->value, \App\Enums\ServiceType::Store->value], true) ? $service : '';
     }
 
+    /**
+     * The columns of the list when it is filtered by Store or by Pick Up, in the client's order (6 Dec 2026): only
+     * these, the others are off the list in that view. All shows the list as it was.
+     */
+    public const VIEW_COLUMNS = [
+        'store' => ['number', 'issued_at', 'consignor_name', 'consignee_name', 'route', 'items_summary', 'status', 'store_return_status', 'store_payment_status'],
+        'pickup' => ['sa_prefix', 'number', 'customer_name', 'route', 'items_summary', 'total_amount', 'remarks'],
+    ];
+
+    /** The columns of a view only (VIEW_COLUMNS); the Store view's own two columns are not on the others. */
+    protected static function forViews(array $columns): array
+    {
+        foreach ($columns as $column) {
+            $name = $column->getName();
+            $column->visible(function ($livewire) use ($name): bool {
+                $view = static::serviceView($livewire);
+
+                return $view === ''
+                    ? ! in_array($name, ['store_return_status', 'store_payment_status'], true)
+                    : in_array($name, self::VIEW_COLUMNS[$view] ?? [], true);
+            });
+        }
+
+        return $columns;
+    }
+
+    /** "CSN returned": is the original CSN back from the driver (scanned with "Scan returned CSN"). */
+    protected static function returnedColumn(string $name): Tables\Columns\TextColumn
+    {
+        return Tables\Columns\TextColumn::make($name)
+            ->label('CSN returned')
+            ->badge()
+            ->state(fn (ConsignmentNote $record) => match (true) {
+                $record->return_status === 'returned' || (bool) $record->returnedCsn => 'Returned',
+                $record->return_status === 'missing' => 'Missing',
+                $record->return_status === 'pending_return' => 'Not yet',
+                default => '—',
+            })
+            ->color(fn (string $state) => match ($state) {
+                'Returned' => 'success',
+                'Missing' => 'danger',
+                'Not yet' => 'warning',
+                default => 'gray',
+            })
+            ->description(fn (ConsignmentNote $record) => $record->returnedCsn
+                ? trim(($record->returnedCsn->returned_at?->format('d/m H:i') ?? '').($record->returnedCsn->receivedBy ? ' · '.$record->returnedCsn->receivedBy->name : ''), ' ·')
+                : null)
+            ->sortable(['return_status']);
+    }
+
     /** The CASH / COD / CREDIT tag of a CSN: how this order is paid. */
     public static function paymentTypeTag(ConsignmentNote $record): string
     {
@@ -146,13 +224,11 @@ class ConsignmentNoteResource extends Resource
 
     public static function table(Table $table): Table
     {
-        $notSheet = fn ($livewire): bool => static::serviceView($livewire) === '';
-
         return $table
-            ->columns([
+            ->columns(static::forViews([
                 // the CSN's branch first, a company transfer under it (the client's sheet; on All too: user, 2 Dec 2026)
                 Tables\Columns\TextColumn::make('sa_prefix')
-                    ->label('Branch / company')
+                    ->label(fn ($livewire) => static::serviceView($livewire) === 'pickup' ? 'Branch' : 'Branch / company')
                     ->badge()
                     ->color('gray')
                     ->description(fn (ConsignmentNote $record) => $record->movedLabel())
@@ -198,7 +274,6 @@ class ConsignmentNoteResource extends Resource
                         ? 'Pickup '.$record->pickup_date->format('d/m/Y')
                         : null)
                     ->sortable()
-                    ->visible($notSheet)
                     ->toggleable(),
                 // the day the goods are picked up (client, 18 Nov 2026); changed on the order page
                 Tables\Columns\TextColumn::make('pickup_date')
@@ -257,7 +332,6 @@ class ConsignmentNoteResource extends Resource
                     ->placeholder('—')
                     ->description(fn (ConsignmentNote $record) => $record->invoice_number)
                     ->sortable()
-                    ->visible($notSheet)
                     ->toggleable(),
                 Tables\Columns\TextColumn::make('order_type')
                     ->label('Order type')
@@ -268,7 +342,6 @@ class ConsignmentNoteResource extends Resource
                         : (filled($record->payment_status) ? ucfirst((string) $record->payment_status) : null))
                     ->placeholder('—')
                     ->sortable(['order_type'])
-                    ->visible($notSheet)
                     ->toggleable(),
                 // no Transfer code column (client, 11 Nov 2026: no transfer code shown on the CSN list); the Transfer code
                 // filter under "Filters +" and the Transfer code status tag still find the CSNs by code
@@ -292,7 +365,6 @@ class ConsignmentNoteResource extends Resource
                         .'<br><span class="text-xs text-gray-500">'.e($record->service_type instanceof \BackedEnum ? (method_exists($record->service_type, 'getLabel') ? $record->service_type->getLabel() : $record->service_type->value) : ($record->service_type ?: '—')).'</span>'
                     ))
                     ->sortable()
-                    ->visible($notSheet)
                     ->toggleable(),
                 // delivery progress of the latest main DO, including a failed delivery and its reason
                 Tables\Columns\TextColumn::make('delivery_status')
@@ -303,42 +375,31 @@ class ConsignmentNoteResource extends Resource
                     ->description(fn (ConsignmentNote $record) => static::deliveryState($record)['note'])
                     // a failed delivery: the full reason and the driver's remarks on hover
                     ->tooltip(fn (ConsignmentNote $record) => static::deliveryState($record)['tooltip'] ?? null)
-                    ->visible($notSheet)
                     ->toggleable(),
-                // is the original CSN back from the driver (scanned with "Scan returned CSN")
-                Tables\Columns\TextColumn::make('return_status')
-                    ->label('CSN returned')
-                    ->badge()
-                    ->state(fn (ConsignmentNote $record) => match (true) {
-                        $record->return_status === 'returned' || (bool) $record->returnedCsn => 'Returned',
-                        $record->return_status === 'missing' => 'Missing',
-                        $record->return_status === 'pending_return' => 'Not yet',
-                        default => '—',
-                    })
-                    ->color(fn (string $state) => match ($state) {
-                        'Returned' => 'success',
-                        'Missing' => 'danger',
-                        'Not yet' => 'warning',
-                        default => 'gray',
-                    })
-                    ->description(fn (ConsignmentNote $record) => $record->returnedCsn
-                        ? trim(($record->returnedCsn->returned_at?->format('d/m H:i') ?? '').($record->returnedCsn->receivedBy ? ' · '.$record->returnedCsn->receivedBy->name : ''), ' ·')
-                        : null)
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                static::returnedColumn('return_status')->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('payment_status')
                     ->badge()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
+                // the Store view shows these two always (client, 6 Dec 2026); on All they are the two above, hidden to
+                // start, so the Store view has columns of its own that no one's saved column choice hides
+                static::returnedColumn('store_return_status'),
+                Tables\Columns\TextColumn::make('store_payment_status')
+                    ->label('Payment status')
+                    ->badge()
+                    ->state(fn (ConsignmentNote $record) => $record->payment_status)
+                    ->sortable(['payment_status']),
                 // before tax (user, 2 Dec 2026): the tax is on the documents only
                 Tables\Columns\TextColumn::make('total_amount')
-                    ->label(fn ($livewire) => static::serviceView($livewire) !== '' ? 'Transport charges (RM)' : 'Total')
+                    ->label(fn ($livewire) => static::serviceView($livewire) !== '' ? 'Amount' : 'Total')
                     ->state(fn (ConsignmentNote $record) => $record->amountBeforeTax())
                     ->money('MYR')
                     ->sortable()
                     ->toggleable(),
                 // the remarks keyed on the order (the client's sheet; on All too: user, 2 Dec 2026)
                 Tables\Columns\TextColumn::make('remarks')
+                    // "Remark" on the Pick Up view, as the client names it (user, 6 Dec 2026)
+                    ->label(fn ($livewire) => static::serviceView($livewire) === 'pickup' ? 'Remark' : 'Remarks')
                     ->wrap()
                     ->placeholder('—')
                     ->toggleable(),
@@ -389,7 +450,7 @@ class ConsignmentNoteResource extends Resource
                     ->label('Subsheets')
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
-            ])
+            ]))
             ->defaultSort('created_at', 'desc')
             ->striped()
             // No Filament filters: the CSN list page has its own Orders-style filter card
@@ -488,7 +549,8 @@ class ConsignmentNoteResource extends Resource
             ])
             ->actions([
                 Tables\Actions\ViewAction::make(),
-                Tables\Actions\EditAction::make()->visible(fn (ConsignmentNote $record) => ! $record->isMovedIn()),
+                // within 15 minutes of its creation, or a super admin (canEdit); the label says how long is left
+                Tables\Actions\EditAction::make()->label(fn (ConsignmentNote $record) => static::editLabel($record))->visible(fn (ConsignmentNote $record) => static::canEdit($record)),
                 Tables\Actions\Action::make('previewPdf')
                     ->label('PDF')
                     ->icon('heroicon-o-document-arrow-down')

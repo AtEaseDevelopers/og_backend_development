@@ -51,7 +51,7 @@ class ListPaymentSubmissions extends ListRecords
                         ->searchable()
                         ->required(),
                     Forms\Components\TextInput::make('amount')->numeric()->prefix('RM')->required(),
-                    Forms\Components\Select::make('method')->options(PaymentMethod::options())->default(PaymentMethod::Counter->value)->required(),
+                    Forms\Components\Select::make('method')->options(PaymentMethod::recordable())->default(PaymentMethod::Cash->value)->required(),
                     Forms\Components\DatePicker::make('payment_date')->default(now()),
                     Forms\Components\TextInput::make('reference'),
                     Forms\Components\TextInput::make('bank_account')->label('Bank / account'),

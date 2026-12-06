@@ -20,7 +20,8 @@ enum PaymentMethod: string implements HasLabel
         return match ($this) {
             self::Cash => 'Cash',
             self::Counter => 'Pay at Counter',
-            self::BankTransfer => 'Bank Transfer',
+            // named Online Transfer (client, 6 Dec 2026; it was Bank Transfer)
+            self::BankTransfer => 'Online Transfer',
             self::Online => 'Online Payment',
             self::Ewallet => 'eWallet',
             self::Cheque => 'Cheque',
@@ -33,6 +34,20 @@ enum PaymentMethod: string implements HasLabel
     public function requiresTwoApprovals(): bool
     {
         return in_array($this, [self::Cash, self::Counter], true);
+    }
+
+    /**
+     * The methods a payment is recorded with on the admin side, in this order (client, 6 Dec 2026): Cash, eWallet,
+     * Online Transfer, Cheque - the others are off the list. They stay as cases: payments already recorded with them
+     * (Pay at Counter, Online Payment), the customer portal's own flows and the COD / Credit terms still name them.
+     *
+     * @return array<string, string>
+     */
+    public static function recordable(): array
+    {
+        return collect([self::Cash, self::Ewallet, self::BankTransfer, self::Cheque])
+            ->mapWithKeys(fn (self $c) => [$c->value => $c->getLabel()])
+            ->all();
     }
 
     /** @return array<string, string> */

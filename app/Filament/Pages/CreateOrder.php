@@ -1075,7 +1075,8 @@ class CreateOrder extends Page
     /** @return array<string, string> */
     public function paymentMethodOptions(): array
     {
-        return PaymentMethod::options(customerFacing: true);
+        // Cash, eWallet, Online Transfer, Cheque (client, 6 Dec 2026)
+        return PaymentMethod::recordable();
     }
 
     public function removePaymentProof(int $index): void
@@ -1572,6 +1573,8 @@ class CreateOrder extends Page
             'unit_price' => null, 'tier' => null, 'source' => null, 'available' => null,
             // the unit price box: the special / default price filled in, editable (price_edited once changed)
             'manual_price' => '', 'price_edited' => false,
+            // the line total keyed in, kept as keyed (client, 6 Dec 2026); '' = the unit price x the quantity
+            'fixed_total' => '',
             // photos of this product: picked on the page (not saved yet) / already saved on the record
             'photos' => [], 'existing_photos' => [],
         ];
@@ -1982,9 +1985,12 @@ class CreateOrder extends Page
                 $item['manual_price'] = $this->priceText(round((float) $value / $qty, 2));
                 $listed = $item['unit_price'] ?? null;
                 $item['price_edited'] = $listed === null || abs((float) $item['manual_price'] - (float) $listed) >= 0.005;
+                // the total is kept as keyed (client, 6 Dec 2026: RM 100 for 9 cartons became RM 99.99 = 9 x 11.11)
+                $item['fixed_total'] = $this->priceText(round((float) $value, 2));
             } else {
                 // cleared: the list price again
                 $item['price_edited'] = false;
+                $item['fixed_total'] = '';
                 $this->fillPriceBox($item);
             }
 
@@ -2239,8 +2245,8 @@ class CreateOrder extends Page
     /** The line total box follows the unit price × quantity (blank without a price). */
     protected function fillLineTotal(array &$item): void
     {
-        $price = $this->effectivePrice($item);
-        $item['line_total'] = $price !== null ? $this->priceText(round($price * max(1, (int) round((float) ($item['quantity'] ?: 1))), 2)) : '';
+        $amount = $this->lineAmount($item);
+        $item['line_total'] = $amount !== null ? $this->priceText($amount) : '';
     }
 
     protected function priceText(float $price): string
@@ -3066,9 +3072,8 @@ class CreateOrder extends Page
         foreach ($this->pairs as $i => $pair) {
             foreach ($pair['items'] as $j => $item) {
                 // non-UOM rows only exist when editing an order: they keep the record's quantity
-                $qty = max(0.01, (float) ($item['quantity'] ?: 1));
-                $price = $this->effectivePrice($item);
-                $lines[$i][$j] = $price !== null ? round($price * $qty, 2) : 0.0;
+                // (the total keyed in for the row, when there is one: lineAmount)
+                $lines[$i][$j] = $this->lineAmount($item) ?? 0.0;
                 $total += $lines[$i][$j];
             }
 
@@ -3088,6 +3093,32 @@ class CreateOrder extends Page
         }
 
         return ['items' => round($total, 2), 'minimum' => round($topUps, 2), 'sst' => round($tax, 2), 'total' => round($total + $topUps + $tax, 2), 'lines' => $lines, 'minimums' => $minimums, 'taxes' => $taxes];
+    }
+
+    /**
+     * A row's total: the unit price x the quantity, as always - or the total the staff keyed in, kept as keyed while it
+     * still is that unit price (client, 6 Dec 2026). A quantity or unit price changed afterwards sums up again.
+     */
+    public function lineAmount(array &$item): ?float
+    {
+        $price = $this->effectivePrice($item);
+
+        if ($price === null) {
+            $item['fixed_total'] = '';
+
+            return null;
+        }
+
+        $qty = max(0.01, (float) (($item['quantity'] ?? 1) ?: 1));
+        $fixed = is_numeric($item['fixed_total'] ?? null) ? round((float) $item['fixed_total'], 2) : null;
+
+        if (\App\Support\QuotationMatrix::fixedTotalFits($fixed, $qty, $price)) {
+            return $fixed;
+        }
+
+        $item['fixed_total'] = '';
+
+        return round($price * $qty, 2);
     }
 
     /** A row's unit price: its rate, else the price keyed in for a product without one. */
@@ -3305,6 +3336,8 @@ class CreateOrder extends Page
                 'dimensions' => \App\Support\ItemLabel::size($item),
                 // the unit price box: the special / default price, or the price changed / keyed in by hand
                 'unit_price' => $this->showPrices() ? $this->effectivePrice($item) : null,
+                // the line total keyed in, kept as keyed; null = the unit price x the quantity
+                'fixed_total' => $this->showPrices() && is_numeric($item['fixed_total'] ?? null) && $this->lineAmount($item) === round((float) $item['fixed_total'], 2) ? round((float) $item['fixed_total'], 2) : null,
             ], $pair['items'] ?? []),
         ];
     }

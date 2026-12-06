@@ -66,8 +66,11 @@ class PickupDateTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         Filament::setTenant($company);
 
-        // CSN management opens on today's pickups: this CSN is listed on its pickup day, not today
+        // CSN management, All: by CSN date (client, 6 Dec 2026; it was the pickup date) - this CSN, made today, is
+        // listed today. Filtered by Pick Up it is by pickup date: listed on its pickup day, not today
         Livewire::test(ListConsignmentNotes::class)
+            ->assertCanSeeTableRecords([$csn])
+            ->set('serviceType', 'pickup')
             ->assertCanNotSeeTableRecords([$csn])
             ->call('selectStripDay', $in5)
             ->assertCanSeeTableRecords([$csn]);

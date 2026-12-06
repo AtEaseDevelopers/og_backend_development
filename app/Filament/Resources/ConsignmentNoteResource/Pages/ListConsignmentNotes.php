@@ -552,12 +552,12 @@ class ListConsignmentNotes extends ListRecords
      * @param  bool  $withCsnDate  false for the date strip, which counts every day of its window
      */
     /**
-     * The date of the day strip and of the date box beside the search: the pickup date, or - the list filtered by
-     * Store (client's sheet, 2 Dec 2026: a Store CSN is listed by its CSN date) - the CSN date.
+     * The date of the day strip and of the date box beside the search: the CSN date - on All (client, 6 Dec 2026: it
+     * was the pickup date) and on Store (2 Dec 2026) - and the pickup date only when the list is filtered by Pick Up.
      */
     public function stripColumn(): string
     {
-        return $this->serviceType === ServiceType::Store->value ? 'issued_at' : 'pickup_date';
+        return $this->serviceType === ServiceType::Pickup->value ? 'pickup_date' : 'issued_at';
     }
 
     public function stripLabel(): string

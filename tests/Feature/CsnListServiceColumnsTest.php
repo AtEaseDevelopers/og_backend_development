@@ -13,8 +13,9 @@ use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
- * The CSN list filtered by Pick Up or by Store shows the columns of the client's sheet "CSN Pick Up & Store" (user,
- * 2 Dec 2026); a Store list is by CSN date, a Pick Up list by pickup date. Without that filter the list is as it was.
+ * The CSN list filtered by Store or by Pick Up shows the client's columns only (6 Dec 2026; the sheet's columns from
+ * 2 Dec): Store - number, CSN date, consignor, consignee, route, items, status, CSN returned, payment status; Pick Up -
+ * branch, number, billing customer, route, items, amount, remark. All and Store are by CSN date, Pick Up by pickup date.
  */
 class CsnListServiceColumnsTest extends TestCase
 {
@@ -30,26 +31,44 @@ class CsnListServiceColumnsTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         Filament::setTenant($company);
 
+        // All: the list as it was, and its day strip and date box are by CSN date (client, 6 Dec 2026; it was the
+        // pickup date)
         $page = Livewire::test(ListConsignmentNotes::class);
         foreach (['sa_prefix', 'issued_at', 'quotation.number', 'order_type', 'status', 'delivery_status', 'customer_name', 'total_amount', 'remarks'] as $column) {
             $page->assertTableColumnVisible($column);
         }
-        $page->assertSee('Pickup date');
-        $this->assertSame('pickup_date', $page->instance()->stripColumn());
+        $page->assertTableColumnHidden('store_return_status')->assertTableColumnHidden('store_payment_status');
+        $page->assertSee('CSN date');
+        $this->assertSame('issued_at', $page->instance()->stripColumn());
+        $this->assertSame('CSN date', $page->instance()->stripLabel());
 
-        foreach (['pickup' => 'pickup_date', 'store' => 'issued_at'] as $service => $date) {
+        // Store and Pick Up: the client's columns, in the client's order, and no other (6 Dec 2026)
+        $views = [
+            'store' => ['issued_at', ['number', 'issued_at', 'consignor_name', 'consignee_name', 'route', 'items_summary', 'status', 'store_return_status', 'store_payment_status']],
+            'pickup' => ['pickup_date', ['sa_prefix', 'number', 'customer_name', 'route', 'items_summary', 'total_amount', 'remarks']],
+        ];
+
+        foreach ($views as $service => [$date, $columns]) {
             $page->set('serviceType', $service)->assertHasNoErrors();
-            foreach (['sa_prefix', 'number', 'customer_name', 'consignor_name', 'consignee_name', 'route', 'items_summary', 'total_amount', 'remarks'] as $column) {
-                $page->assertTableColumnVisible($column);
-            }
-            foreach (['issued_at', 'quotation.number', 'order_type', 'status', 'delivery_status'] as $column) {
-                $page->assertTableColumnHidden($column);
-            }
-            $page->assertSee($date === 'issued_at' ? 'CSN date' : 'Pickup date');
-            $this->assertSame('Billing customer', $page->instance()->getTable()->getColumn('customer_name')->getLabel());
-            $this->assertSame('Transport charges (RM)', $page->instance()->getTable()->getColumn('total_amount')->getLabel());
+            $shown = array_values(array_map(fn ($column) => $column->getName(), $page->instance()->getTable()->getVisibleColumns()));
+            $this->assertSame($columns, $shown, $service);
             $this->assertSame($date, $page->instance()->stripColumn());
         }
+
+        // the Pick Up view's own names
+        $page->set('serviceType', 'pickup');
+        $table = $page->instance()->getTable();
+        $this->assertSame('Branch', $table->getColumn('sa_prefix')->getLabel());
+        $this->assertSame('Billing customer', $table->getColumn('customer_name')->getLabel());
+        $this->assertSame('Amount', $table->getColumn('total_amount')->getLabel());
+        $this->assertSame('Remark', $table->getColumn('remarks')->getLabel());
+        $page->assertSee('Pickup date');
+
+        // the Store view's last two
+        $page->set('serviceType', 'store');
+        $table = $page->instance()->getTable();
+        $this->assertSame('CSN returned', $table->getColumn('store_return_status')->getLabel());
+        $this->assertSame('Payment status', $table->getColumn('store_payment_status')->getLabel());
 
         $page->set('serviceType', '')->assertTableColumnVisible('status')->assertTableColumnVisible('remarks');
     }

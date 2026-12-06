@@ -9,7 +9,7 @@ class QuotationLine extends Model
 {
     protected $fillable = [
         'quotation_id', 'quotation_destination_id', 'item_name', 'uom',
-        'quantity', 'weight', 'dimensions', 'unit_price', 'line_total', 'handling_notes',
+        'quantity', 'weight', 'dimensions', 'unit_price', 'line_total', 'fixed_total', 'handling_notes',
         // 'minimum': the automatic minimum charge top-up line (OrderMinimumCharge)
         'charge_type',
     ];
@@ -21,6 +21,7 @@ class QuotationLine extends Model
             'weight' => 'decimal:3',
             'unit_price' => 'decimal:2',
             'line_total' => 'decimal:2',
+            'fixed_total' => 'decimal:2',
         ];
     }
 

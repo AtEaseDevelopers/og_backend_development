@@ -34,6 +34,24 @@ class QuotePdfController
     }
 
     /**
+     * A customer's special prices as the PDF, shown in the browser (user, 6 Dec 2026: 'View special price' on the
+     * Quotation page opens the PDF itself - no need to go to the customer and press Export special price (PDF)).
+     * The same document as that export, not saved as a file.
+     */
+    public function specialPrice(string $tenant, int|string $customer): Response
+    {
+        abort_unless(Filament::auth()->user(), 403);
+
+        $record = \App\Domains\MasterData\Models\Customer::query()->findOrFail($customer);
+        $companyId = CurrentCompany::id();
+        abort_if($companyId && (int) $record->company_id !== (int) $companyId, 404);
+
+        $name = preg_replace('/\.xlsx$/', '.pdf', \App\Support\SpecialPriceExport::filename($record));
+
+        return $this->build(\App\Support\SpecialPriceExport::asQuote($record), 'SPECIAL PRICE')->stream($name);
+    }
+
+    /**
      * The quotation document of a quotation - a saved one, or one made up from a customer's special prices (the
      * customer page's Export special price (PDF), user 30 Nov 2026: the same layout as a quotation). $title is the
      * word under the letterhead (QUOTATION).

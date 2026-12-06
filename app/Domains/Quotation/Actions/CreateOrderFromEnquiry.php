@@ -453,7 +453,8 @@ class CreateOrderFromEnquiry
                 'weight' => $weight,
                 'dimensions' => $item['dimensions'] ?? null,
                 'prices' => [$column => $price],
-            ];
+                // the line total keyed in on the admin's order page (client, 6 Dec 2026), when the form sent one
+            ] + (array_key_exists('fixed_total', $item) ? ['fixed_total' => $item['fixed_total']] : []);
         })->values()->all();
     }
 

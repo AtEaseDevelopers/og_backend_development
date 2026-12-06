@@ -76,6 +76,25 @@ class QuotationDuplicateDropOffTest extends TestCase
         $page->set('orders.0.pairs.2.items.0.special.range_a_price', '880')
             ->assertSet('orders.0.pairs.0.items.0.special.range_a_price', '800')
             ->assertSee('Drop off 2');
+
+        // each drop-off location has its own minimum, in the box beside the location (client, 6 Dec 2026): Johor Bahru
+        // RM 30, Klang RM 50 - every row of a card has its card's, the other card keeps its own
+        $page->set('orders.0.pairs.0.drop_off_min', '30')
+            ->assertSet('orders.0.pairs.0.items.0.special.drop_off_min_charge', '30')
+            ->assertSet('orders.0.pairs.1.items.0.special.drop_off_min_charge', '30')
+            ->assertSet('orders.0.pairs.2.items.0.special.drop_off_min_charge', '')
+            ->set('orders.0.pairs.2.drop_off_min', '50')
+            ->assertSet('orders.0.pairs.3.items.0.special.drop_off_min_charge', '50')
+            ->assertSet('orders.0.pairs.1.items.0.special.drop_off_min_charge', '30')
+            // a product added to the Klang card takes Klang's minimum
+            ->call('inOrder', 0, 'addQuoteProduct', 2);
+        $last = count($page->get('orders.0.pairs')) - 1;
+        $page->assertSet("orders.0.pairs.{$last}.to_location_id", (string) $klang)
+            ->assertSet("orders.0.pairs.{$last}.items.0.special.drop_off_min_charge", '50')
+            // cleared: no minimum for that location, the other still has its own
+            ->set('orders.0.pairs.2.drop_off_min', '')
+            ->assertSet('orders.0.pairs.3.items.0.special.drop_off_min_charge', '')
+            ->assertSet('orders.0.pairs.0.items.0.special.drop_off_min_charge', '30');
     }
 
     /** A box per drop-off type with its quantity rows; Duplicate on a box copies its rows to the next type (user, 2 Dec 2026). */

@@ -200,6 +200,8 @@ class CreateAdminOrder
                         'line_type' => $item['line_type'] ?? null,
                         // price keyed in on the page for a product without a rate (used only when there is none)
                         'unit_price' => $item['unit_price'] ?? null,
+                        // the line total keyed in on the page, kept as keyed (client, 6 Dec 2026); null = unit price x quantity
+                        'fixed_total' => $item['fixed_total'] ?? null,
                         'attachments' => array_values(array_filter($item['attachments'] ?? [], 'is_array')),
                     ])->filter(fn (array $item) => filled($item['item_name']))->values()->all(),
                 ];

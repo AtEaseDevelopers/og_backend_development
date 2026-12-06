@@ -33,7 +33,14 @@ class ViewConsignmentNote extends ViewRecord
                 ->icon('heroicon-o-document-arrow-down')
                 ->url(fn (): string => ConsignmentNoteResource::pdfUrl($record))
                 ->openUrlInNewTab(),
-            // no Edit on the CSN view (user, 27 Oct 2026): a CSN follows its order
+            // Edit, while the CSN may be amended (client, 6 Dec 2026: 15 minutes after it is created, to correct a typo;
+            // a super admin afterwards too). It was taken off this page on 27 Oct 2026.
+            Actions\Action::make('edit')
+                ->label(fn () => ConsignmentNoteResource::editLabel($record))
+                ->icon('heroicon-o-pencil-square')
+                ->color('gray')
+                ->url(fn (): string => ConsignmentNoteResource::getUrl('edit', ['record' => $record]))
+                ->visible(fn (): bool => ConsignmentNoteResource::canEdit($record)),
             Actions\Action::make('assignLorry')
                 ->label('Assign to Lorry')
                 ->icon('heroicon-o-truck')

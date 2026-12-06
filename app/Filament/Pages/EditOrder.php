@@ -498,6 +498,8 @@ class EditOrder extends CreateOrder
             'source' => $priced ? 'existing' : null,
             'available' => null,
             'manual_price' => '', 'price_edited' => false,
+            // the line total keyed in for this line, kept as keyed (client, 6 Dec 2026)
+            'fixed_total' => is_numeric($item['fixed_total'] ?? null) ? number_format((float) $item['fixed_total'], 2, '.', '') : '',
             // photos of this product: saved ones shown, new ones picked on the page
             'photos' => [],
             'existing_photos' => $this->photoList(array_values(array_filter($item['attachments'] ?? [], fn ($file) => is_array($file) || is_string($file)))),

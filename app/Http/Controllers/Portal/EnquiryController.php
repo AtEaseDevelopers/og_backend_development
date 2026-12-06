@@ -58,7 +58,8 @@ class EnquiryController extends Controller
             'linkedSalesperson' => $linkedSalesperson,
             'salespersons' => $salespersons,
             'orderTypes' => $this->orderTypeOptions($customer),
-            'paymentMethods' => PaymentMethod::options(customerFacing: true),
+            // Cash, eWallet, Online Transfer, Cheque - as the admin's list (user, 6 Dec 2026)
+            'paymentMethods' => PaymentMethod::recordable(),
             'serviceTypes' => \App\Enums\ServiceType::options(),
             // the O&G stores of the company: where the customer can send the goods, or the consignee can collect them
             'stores' => $this->stores()->map(fn (Store $store) => [
@@ -179,7 +180,7 @@ class EnquiryController extends Controller
             }
             $block['service_type'] = $block['service_type'] ?? \App\Enums\ServiceType::Pickup->value;
             $block['payment_method'] = $block['payment_method']
-                ?? array_key_first(PaymentMethod::options(customerFacing: true));
+                ?? array_key_first(PaymentMethod::recordable());
             $block['customer_do_number'] = $block['customer_do_number'] ?? null;
 
             return $block;
@@ -196,7 +197,7 @@ class EnquiryController extends Controller
             'orders.*.branch_id' => ['required', 'exists:branches,id'],
             'orders.*.order_type' => ['required', Rule::in($allowedOrderTypes)],
             'orders.*.service_type' => ['required', Rule::in(array_keys(\App\Enums\ServiceType::options()))],
-            'orders.*.payment_method' => ['required', Rule::in(array_keys(PaymentMethod::options(customerFacing: true)))],
+            'orders.*.payment_method' => ['required', Rule::in(array_keys(PaymentMethod::recordable()))],
             'orders.*.customer_do_number' => ['nullable', 'string', 'max:100'],
             // Pickup: the address O&G collects from; Store: the O&G store the customer sends the goods to
             'orders.*.pickup_address' => ['nullable', 'string'],

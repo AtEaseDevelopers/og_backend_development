@@ -124,25 +124,19 @@ class QuotationPickupCardsTest extends TestCase
             ->assertSet('orders.0.pairs.3.items.0.special.range_a_price', '450')
             ->set('orders.0.pairs.1.drop_off_type', 'hotel')
             ->assertSet('orders.0.pairs.3.drop_off_type', 'hospital')
-            // the drop-off minimum is one box of section 3 (user, 1 Dec 2026; a box on each price row before): it is the
-            // minimum of every row, and section 3's result lists each drop-off with it
-            ->set('orders.0.form.drop_off_min_charge', '60')
+            // each drop-off location has its own minimum, in the box beside the location (client, 6 Dec 2026; one box
+            // of section 3 from 1 Dec, a box on each price row before): it is the minimum of every row of that card,
+            // and section 3's result lists each drop-off with it
+            ->assertSee('Drop-off minimum (RM)')
+            ->set('orders.0.pairs.0.drop_off_min', '60')
+            ->assertSet('orders.0.pairs.2.drop_off_min', '60')
             ->assertSee('DROP OFF IPOH · HOTEL')
             ->assertSet('orders.0.pairs.1.items.0.special.drop_off_min_charge', '60')
             ->assertSet('orders.0.pairs.3.items.0.special.drop_off_min_charge', '60')
-            // a drop-off type of section 2 other than Default has a box of its own (user, 2 Dec 2026): its rows take
-            // it, the others keep the quotation's; cleared = the quotation's again
-            ->assertSee('Hotel minimum (RM)')
-            ->assertSee('Hospital minimum (RM)')
-            ->assertDontSee('Default minimum (RM)')
-            ->assertDontSee('Port minimum (RM)')
-            ->set('orders.0.form.drop_off_type_min.hotel', '90')
-            ->assertSet('orders.0.pairs.1.items.0.special.drop_off_min_charge', '90')
-            ->assertSet('orders.0.pairs.0.items.0.special.drop_off_min_charge', '60')
-            ->assertSet('orders.0.pairs.3.items.0.special.drop_off_min_charge', '60')
-            ->set('orders.0.form.drop_off_type_min.hotel', '')
-            ->assertSet('orders.0.pairs.1.items.0.special.drop_off_min_charge', '60')
-            ->set('orders.0.form.drop_off_type_min.hotel', '90')
+            // no minimum per drop-off type in section 3 (user, 6 Dec 2026; a box for each type from 2 Dec): the minimum
+            // is the drop-off location's, for every type of the card
+            ->assertDontSee('Hotel minimum (RM)')
+            ->assertDontSee('Hospital minimum (RM)')
             // choosing the second product leaves its price rows as typed
             ->set('orders.0.pairs.2.items.0.kind', Uom::LORRY)
             ->set('orders.0.pairs.2.items.0.catalog_key', 'uom:'.$lorry->id)
@@ -200,12 +194,14 @@ class QuotationPickupCardsTest extends TestCase
         $this->assertSame([(string) $ipoh, (string) $ipoh], array_map('strval', array_column($quote->pairs, 'to_location_id')));
         $this->assertSame(['800', '960'], array_map(fn (array $pair) => (string) $pair['items'][0]['special']['range_a_price'], $quote->pairs));
         $this->assertSame($quote->pairs[0]['product_group'], $quote->pairs[1]['product_group']);
-        $this->assertSame(['60', '90'], array_map(fn (array $pair) => (string) ($pair['items'][0]['special']['drop_off_min_charge'] ?? ''), $quote->pairs));
-        $this->assertSame(['hotel' => '90'], $quote->form['drop_off_type_min']);
-        $this->assertSame('60', $quote->form['drop_off_min_charge']);
+        $this->assertSame(['60', '60'], array_map(fn (array $pair) => (string) ($pair['items'][0]['special']['drop_off_min_charge'] ?? ''), $quote->pairs));
+        $this->assertSame([], $quote->form['drop_off_type_min']);
+        // the location's minimum is kept on its rows; the one box of section 3 is gone
+        $this->assertSame('', $quote->form['drop_off_min_charge']);
+        $this->assertSame(['60', '60'], array_map(fn (array $pair) => (string) ($pair['drop_off_min'] ?? ''), $quote->pairs));
         $this->assertSame([['location_id' => (string) $klang, 'extra_charge' => '30'], ['location_id' => (string) $rawang, 'extra_charge' => '120']], $quote->form['pickups']);
         $this->assertSame('310', $quote->form['pickup_min_charge']);
-        $this->assertSame([['label' => 'DROP OFF IPOH · DEFAULT', 'amount' => 60.0], ['label' => 'DROP OFF IPOH · HOTEL', 'amount' => 90.0]], \App\Support\QuoteExtraCharges::dropOffMinimums($quote->pairs));
+        $this->assertSame([['label' => 'DROP OFF IPOH · DEFAULT', 'amount' => 60.0], ['label' => 'DROP OFF IPOH · HOTEL', 'amount' => 60.0]], \App\Support\QuoteExtraCharges::dropOffMinimums($quote->pairs));
         $this->assertSame('120', $quote->form['construction_min_charge']);
         // the notes under the PDF: the highest pick-up minimum, the construction site minimum keyed in
         $this->assertSame(['Minimum charges per pick up RM 310.00', 'Minimum charge to construction site RM 120.00 per trip'], \App\Support\QuoteExtraCharges::notes($quote->pairs, $quote->form)['lines']);

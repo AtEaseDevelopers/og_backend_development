@@ -130,6 +130,21 @@ class QuotationMatrix
     }
 
     /**
+     * A keyed total belongs to a line only while it is that line's unit price: total / quantity, to 2 decimals. A
+     * quantity or a unit price changed afterwards makes the total the unit price x the quantity again.
+     */
+    public static function fixedTotalFits(?float $fixed, float $quantity, ?float $unitPrice): bool
+    {
+        return $fixed !== null && $fixed > 0 && $unitPrice !== null && $quantity > 0
+            && abs(round($fixed / $quantity, 2) - $unitPrice) < 0.005;
+    }
+
+    protected static function fixedKey(string $itemName, float $quantity, ?float $unitPrice): string
+    {
+        return $itemName.'|'.number_format($quantity, 2, '.', '').'|'.($unitPrice === null ? '' : number_format($unitPrice, 2, '.', ''));
+    }
+
+    /**
      * @param  list<string>  $columns
      * @param  list<array{item_name: string, line_type?: string, quantity?: mixed, prices: array<string, mixed>}>  $rows
      */
@@ -138,6 +153,11 @@ class QuotationMatrix
         PriceListRates::pricingFrom($quotation->service_type, $quotation->from_location_id);
         // the size entered for a product (L, W, H) is kept when its lines are written again
         $sizes = $quotation->lines()->whereNotNull('dimensions')->pluck('dimensions', 'item_name');
+        // a line total keyed in by the staff (client, 6 Dec 2026) stays with its line when the lines are written again
+        // by a page that does not send it: the same product, quantity and unit price keep it
+        $keptTotals = $quotation->lines()->whereNotNull('fixed_total')->get(['item_name', 'quantity', 'unit_price', 'fixed_total'])
+            ->mapWithKeys(fn ($line) => [static::fixedKey((string) $line->item_name, (float) $line->quantity, $line->unit_price !== null ? (float) $line->unit_price : null) => (float) $line->fixed_total])
+            ->all();
         $quotation->destinations()->delete();
         $quotation->lines()->delete();
 
@@ -193,6 +213,13 @@ class QuotationMatrix
                 $price = $row['prices'][$column] ?? null;
                 $unitPrice = static::isBlankPrice($price) ? null : round((float) $price, 2);
                 $lineTotal = $unitPrice !== null ? round($quantity * $unitPrice, 2) : 0.0;
+                // the total keyed in (RM 100 for 9 cartons: the unit price is 11.11, and 9 x 11.11 is 99.99): sent by
+                // the page with the row, else the one this line had; only while it still is that unit price
+                $fixed = array_key_exists('fixed_total', $row)
+                    ? (is_numeric($row['fixed_total']) ? round((float) $row['fixed_total'], 2) : null)
+                    : ($keptTotals[static::fixedKey($itemName, $quantity, $unitPrice)] ?? null);
+                $fixed = static::fixedTotalFits($fixed, $quantity, $unitPrice) ? $fixed : null;
+                $lineTotal = $fixed ?? $lineTotal;
                 $subtotal += $lineTotal;
 
                 $quotation->lines()->create([
@@ -206,6 +233,7 @@ class QuotationMatrix
                     'dimensions' => array_key_exists('dimensions', $row) ? (filled($row['dimensions']) ? (string) $row['dimensions'] : null) : ($sizes[$itemName] ?? null),
                     'unit_price' => $unitPrice,
                     'line_total' => $lineTotal,
+                    'fixed_total' => $fixed,
                 ]);
 
                 $byColumn[$column][] = ['item_name' => $itemName, 'quantity' => $quantity, 'line_total' => $lineTotal, 'priced' => $unitPrice !== null];

@@ -204,6 +204,8 @@ class CreateQuotation extends CreateOrder
 
         if ($customerId > 0) {
             $this->prefillFromSpecialPrices($customerId);
+            // the minimum of each drop-off location, from what the special price rows carry
+            $this->readDropOffMinimum();
         }
 
         $this->form['pickups'] = $this->pickupsFor(array_filter((array) ($this->form['pickups'] ?? []), fn ($pickup) => filled($pickup['location_id'] ?? null)));
@@ -396,41 +398,81 @@ class CreateQuotation extends CreateOrder
      * customer's own area).
      */
     /**
-     * A saved quotation opened: the drop-off minimum of section 3 is what its rows carry. Rows keyed with different
-     * minimums (before 1 Dec 2026 each price row had its own box) are left as they are until the box is filled.
+     * Each drop-off location has its own minimum (client, 6 Dec 2026): the box beside the Drop-off location of a card.
+     * Every row of the card keeps it ('drop_off_min'), so it survives a row being removed. A saved quotation opened
+     * that has none yet (the minimum was one box of section 3 from 1 Dec, a box on each price row before that) takes
+     * it from what its rows carry; a card whose rows carry different minimums is left as it is until its box is filled.
      */
     protected function readDropOffMinimum(): void
     {
-        $values = collect($this->pairs)->map(fn (array $pair) => $pair['items'][0]['special']['drop_off_min_charge'] ?? null)
-            ->map(fn ($value) => is_numeric($value) && (float) $value > 0 ? (string) (float) $value : '');
-        $own = $values->unique()->values();
+        // no minimum per drop-off type any more (user, 6 Dec 2026): the minimum is the drop-off location's
+        $byType = [];
 
-        if (filled($this->form['drop_off_min_charge'] ?? null) || array_filter((array) ($this->form['drop_off_type_min'] ?? []), 'is_numeric') !== []) {
-            return;
+        foreach ($this->dropOffCards() as $rows) {
+            if (array_filter($rows, fn (int $n) => array_key_exists('drop_off_min', $this->pairs[$n])) !== []) {
+                continue;
+            }
+
+            // the rows whose minimum is not their drop-off type's own (section 3) say what the location's is
+            $own = collect($rows)
+                ->reject(fn (int $n) => is_numeric($byType[(string) (($this->pairs[$n]['drop_off_type'] ?? '') ?: 'default')] ?? null))
+                ->map(fn (int $n) => $this->pairs[$n]['items'][0]['special']['drop_off_min_charge'] ?? null)
+                ->map(fn ($value) => is_numeric($value) && (float) $value > 0 ? rtrim(rtrim(number_format((float) $value, 2, '.', ''), '0'), '.') : '')
+                ->unique()->values();
+
+            foreach ($rows as $n) {
+                if ($own->count() > 1) {
+                    $this->pairs[$n]['drop_off_min_mixed'] = true;
+                }
+
+                $this->pairs[$n]['drop_off_min'] = $own->count() === 1 ? (string) $own[0] : '';
+            }
         }
 
-        if ($own->count() === 1) {
-            $this->form['drop_off_min_charge'] = $own[0] !== '' ? rtrim(rtrim(number_format((float) $own[0], 2, '.', ''), '0'), '.') : '';
-        } else {
-            $this->form['drop_off_min_mixed'] = true;
-        }
+        // the one box of section 3 is gone: its amount is on the cards now
+        $this->form['drop_off_min_charge'] = '';
     }
 
-    /** The quotation's drop-off minimum (section 3) on every row. */
-    protected function pushDropOffMinimum(): void
+    /** The rows of each drop-off card, in order. @return list<list<int>> */
+    protected function dropOffCards(): array
     {
-        if (! empty($this->form['drop_off_min_mixed'])) {
-            return;
-        }
-
-        $value = is_numeric($this->form['drop_off_min_charge'] ?? null) ? (string) $this->form['drop_off_min_charge'] : '';
-        $byType = (array) ($this->form['drop_off_type_min'] ?? []);
+        $cards = [];
 
         foreach ($this->pairs as $n => $pair) {
-            if (isset($pair['items'][0])) {
-                // the row's drop-off type has a minimum of its own in section 3, else the quotation's
-                $own = $byType[(string) (($pair['drop_off_type'] ?? '') ?: 'default')] ?? null;
-                $this->pairs[$n]['items'][0]['special']['drop_off_min_charge'] = is_numeric($own) ? (string) $own : $value;
+            $cards[(string) ($pair['pickup_group'] ?? 'row-'.$n)][] = $n;
+        }
+
+        return array_values($cards);
+    }
+
+    /**
+     * The minimum of each row: its drop-off location's (the card's box), unless its drop-off type has a minimum of
+     * its own in section 3.
+     */
+    protected function pushDropOffMinimum(): void
+    {
+        // no minimum per drop-off type any more (user, 6 Dec 2026): the minimum is the drop-off location's
+        $byType = [];
+
+        foreach ($this->dropOffCards() as $rows) {
+            // the card's amount is on its first row (the box is bound to it); a row added to the card has none yet
+            $holder = collect($rows)->first(fn (int $n) => array_key_exists('drop_off_min', $this->pairs[$n]));
+            $value = $holder !== null && is_numeric($this->pairs[$holder]['drop_off_min']) ? (string) $this->pairs[$holder]['drop_off_min'] : '';
+            $mixed = ! empty($this->pairs[$rows[0]]['drop_off_min_mixed']);
+
+            foreach ($rows as $n) {
+                $this->pairs[$n]['drop_off_min'] = $value;
+
+                if ($mixed) {
+                    $this->pairs[$n]['drop_off_min_mixed'] = true;
+
+                    continue;
+                }
+
+                if (isset($this->pairs[$n]['items'][0])) {
+                    $own = $byType[(string) (($this->pairs[$n]['drop_off_type'] ?? '') ?: 'default')] ?? null;
+                    $this->pairs[$n]['items'][0]['special']['drop_off_min_charge'] = is_numeric($own) ? (string) $own : $value;
+                }
             }
         }
     }
@@ -443,6 +485,9 @@ class CreateQuotation extends CreateOrder
      */
     public function dropOffMinimumTypes(array $pairs): array
     {
+        // off section 3 (user, 6 Dec 2026): the minimum sits beside each drop-off location, nothing per type
+        return [];
+
         $used = array_unique(array_map(fn ($pair) => (string) (($pair['drop_off_type'] ?? '') ?: 'default'), $pairs));
 
         return array_diff_key(array_intersect_key(\App\Enums\DropOffType::options(), array_flip($used)), ['default' => 1, 'construction' => 1]);
@@ -570,10 +615,6 @@ class CreateQuotation extends CreateOrder
             $this->applyFormUpdate($value, $key);
         }
 
-        // the box of section 3 was typed in: it is the minimum of every row from now on
-        if ($key === 'drop_off_min_charge' || str_starts_with($key, 'drop_off_type_min.')) {
-            unset($this->form['drop_off_min_mixed']);
-        }
 
         $this->pushPickup();
         $this->pushDropOffMinimum();
@@ -675,6 +716,7 @@ class CreateQuotation extends CreateOrder
             'form.construction_min_charge' => 'nullable|numeric|min:0|max:9999999',
             'form.drop_off_min_charge' => 'nullable|numeric|min:0|max:9999999',
             'form.drop_off_type_min.*' => 'nullable|numeric|min:0|max:9999999',
+            'pairs.*.drop_off_min' => 'nullable|numeric|min:0|max:9999999',
             // each product's drop-off location: its price list price, and its special price once accepted
             'pairs.*.to_location_id' => 'required|exists:locations,id',
             // the new product and the special price block of each row
@@ -1294,6 +1336,14 @@ class CreateQuotation extends CreateOrder
 
         $this->applyPairUpdate($value, $key);
 
+        // the minimum of a drop-off location, typed in its card's box: every row of the card has it from now on
+        if (preg_match('/^(\d+)\.drop_off_min$/', $key, $m) && isset($this->pairs[(int) $m[1]])) {
+            foreach ($this->groupRowIndexes((int) $m[1], 'pickup_group') as $n) {
+                $this->pairs[$n]['drop_off_min'] = is_numeric($value) ? (string) $value : '';
+                unset($this->pairs[$n]['drop_off_min_mixed']);
+            }
+        }
+
         if ($typed !== null) {
             foreach ($typed as $n => $ranges) {
                 if (isset($this->pairs[$n]['items'][0])) {
@@ -1503,9 +1553,9 @@ class CreateQuotation extends CreateOrder
                         'pickups' => array_values((array) ($this->form['pickups'] ?? [])),
                         'pickup_min_charge' => is_numeric($this->form['pickup_min_charge'] ?? null) ? (string) $this->form['pickup_min_charge'] : '',
                         'construction_min_charge' => is_numeric($this->form['construction_min_charge'] ?? null) ? (string) $this->form['construction_min_charge'] : '',
-                        'drop_off_min_charge' => is_numeric($this->form['drop_off_min_charge'] ?? null) ? (string) $this->form['drop_off_min_charge'] : '',
-                        // only of the types still in section 2
-                        'drop_off_type_min' => array_map('strval', array_filter(array_intersect_key((array) ($this->form['drop_off_type_min'] ?? []), $this->dropOffMinimumTypes($this->pairs)), 'is_numeric')),
+                        // each drop-off location has its own minimum, on its rows ('drop_off_min', client 6 Dec 2026)
+                        'drop_off_min_charge' => '',
+                        'drop_off_type_min' => [],
                     ],
                     'pairs' => $this->quotePairs(),
                     'total_amount' => $this->pairTotals()['total'],
@@ -1538,7 +1588,7 @@ class CreateQuotation extends CreateOrder
         $this->pushDropOffMinimum();
 
         return array_map(function (array $pair): array {
-            unset($pair['pickup_restore'], $pair['pickup_from_location_id']);
+            unset($pair['pickup_restore'], $pair['pickup_from_location_id'], $pair['drop_off_min_mixed']);
             $pair['items'] = array_map(function (array $item): array {
                 $item['photos'] = [];
                 $item['existing_photos'] = [];

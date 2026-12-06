@@ -1036,7 +1036,8 @@ class OrderDetail extends Page
                     ->visible($hasDate),
                 Forms\Components\Select::make('method')
                     ->label('Method')
-                    ->options(PaymentMethod::options())
+                    // Cash, eWallet, Online Transfer, Cheque (client, 6 Dec 2026)
+                    ->options(PaymentMethod::recordable())
                     ->required(),
                 Forms\Components\TextInput::make('reference')
                     ->label('Reference no.')

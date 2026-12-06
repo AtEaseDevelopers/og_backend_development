@@ -226,7 +226,9 @@ class QuotationProductsTest extends TestCase
             ->assertSee('View special price')
             ->assertSee('Edit special price')
             ->assertDontSee('Open in new tab')
-            ->assertSeeHtml(e($url))
+            // View special price opens the PDF of the special prices itself (user, 6 Dec 2026), not the customer's tab
+            ->assertSeeHtml(e(route('filament.admin.customers.special-price.pdf', ['tenant' => $company, 'customer' => $customer->id])))
+            ->assertDontSeeHtml(e($url))
             // Edit: a new quotation filled with its special prices (user, 26 Nov 2026)
             ->assertSeeHtml(e(CreateQuotation::getUrl(['from_customer' => $customer->id])))
             // a search that names no customer: the usual empty list
@@ -281,12 +283,18 @@ class QuotationProductsTest extends TestCase
         Livewire::test($list)
             ->assertSee('Edit special price')
             ->assertSeeHtml('href="'.e($new).'"')
-            // and a button to the customer's profile, on its Special price tab
+            // and a button that opens the PDF of the customer's special prices (user, 6 Dec 2026)
             ->assertSee('View special price')
-            ->assertSeeHtml('href="'.e(\App\Filament\Resources\CustomerResource::specialPriceUrl($customer)).'"')
+            ->assertSeeHtml('href="'.e(route('filament.admin.customers.special-price.pdf', ['tenant' => $company, 'customer' => $customer->id])).'"')
             ->assertTableActionDoesNotExist('special_price_edit')
             ->assertTableActionHasUrl('edit', CreateQuotation::getUrl(['quote' => $quote->id]), $quote);
         $this->assertNotSame($new, CreateQuotation::getUrl(['quote' => $quote->id]));
+
+        // the PDF itself: shown in the browser, the same document as Export special price (PDF)
+        $pdf = $this->get(route('filament.admin.customers.special-price.pdf', ['tenant' => $company, 'customer' => $customer->id]));
+        $pdf->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', (string) $pdf->getContent());
+        $this->assertStringContainsString('inline', (string) $pdf->headers->get('content-disposition'));
 
         // a second quotation of the customer: still one row with the button
         $second = $quote->duplicate();

@@ -6,8 +6,9 @@
         <span class="text-gray-500 dark:text-gray-400">· special prices</span>
     </div>
     <div class="flex flex-wrap items-center gap-2">
-        {{-- the customer's profile, on its Special price tab (user, 2 Dec 2026) --}}
-        <x-filament::button tag="a" :href="\App\Filament\Resources\CustomerResource::specialPriceUrl($customer)" color="gray" size="xs" icon="heroicon-o-tag">
+        {{-- the PDF of the customer's special prices, in a new tab (user, 6 Dec 2026; it opened the customer's Special
+             price tab, where Export special price (PDF) had to be pressed) --}}
+        <x-filament::button tag="a" :href="route('filament.admin.customers.special-price.pdf', ['tenant' => \Filament\Facades\Filament::getTenant(), 'customer' => $customer->id])" target="_blank" rel="noopener" color="gray" size="xs" icon="heroicon-o-tag">
             View special price
         </x-filament::button>
         <x-filament::button tag="a" :href="$url" color="warning" size="xs" icon="heroicon-o-document-plus">

@@ -365,6 +365,8 @@ class UpdateOrderRecords
                 'quantity' => max(1, (int) round((float) $line->quantity)),
                 'weight' => $line->weight !== null ? (float) $line->weight : null,
                 'unit_price' => $line->unit_price !== null ? (float) $line->unit_price : null,
+                // the line total keyed in for this line (client, 6 Dec 2026), shown again in its Line total box
+                'fixed_total' => $line->fixed_total !== null ? (float) $line->fixed_total : null,
                 'attachments' => array_values(array_filter($order->item_attachments[(string) $line->item_name] ?? [], 'is_array')),
             ];
         })->values();
@@ -1106,7 +1108,8 @@ class UpdateOrderRecords
                 // the size entered on the page, else the one the line has
                 'dimensions' => filled($item['dimensions'] ?? null) ? (string) $item['dimensions'] : $existing?->dimensions,
                 'prices' => [$column => $price !== null ? round($price, 2) : null],
-            ];
+                // the line total keyed in on the page (client, 6 Dec 2026), when the page sent one
+            ] + (array_key_exists('fixed_total', $item) ? ['fixed_total' => $item['fixed_total']] : []);
             $newItems[] = ['item_name' => $name, 'quantity' => $quantity];
         }
 
