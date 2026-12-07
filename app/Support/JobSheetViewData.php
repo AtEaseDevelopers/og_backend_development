@@ -213,7 +213,9 @@ class JobSheetViewData
     private function groupedTasks(JobSheet $jobSheet): array
     {
         // a trip can carry subsheet legs (one group each) and its own CSN deliveries (grouped by route)
+        // a pickup without a commission amount is not listed (client, 8 Dec 2026)
         $subsheetGroups = $jobSheet->subsheets
+            ->reject(fn (Subsheet $subsheet): bool => $subsheet->isPickupWithoutCommission())
             ->map(fn (Subsheet $subsheet): array => $subsheet->delivery_order_id ? $this->subsheetGroup($subsheet) : $this->waitingSubsheetGroup($subsheet))
             ->values()
             ->all();

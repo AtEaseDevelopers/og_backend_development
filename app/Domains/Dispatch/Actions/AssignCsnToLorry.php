@@ -131,6 +131,9 @@ class AssignCsnToLorry
             // subsheets with a transfer code created before the CSN was on a lorry: now on this lorry's transfer job sheets
             app(TransferJobSheets::class)->placePending($csn->fresh());
 
+            // a code ticked "Auto create subsheet": its subsheet is made now, waiting for its own lorry (client, 8 Dec 2026)
+            app(CreateSubsheet::class)->autoFor($csn);
+
             $this->notifyDriver($do->load(['consignmentNote', 'jobSheet', 'lorry', 'driver']));
 
             return $do;

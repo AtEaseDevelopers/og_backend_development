@@ -37,6 +37,13 @@ class TransferJobSheets
      */
     public function place(Subsheet $subsheet): ?JobSheet
     {
+        // no waiting job any more (client, 8 Dec 2026): a subsheet's job is made when it is put on a lorry
+        // (CreateSubsheet::assignToLorry - that lorry's job of the code). The waiting jobs made before stay and are
+        // picked up as before (assign)
+        if (! config('og.dispatch.waiting_transfer_jobs', false)) {
+            return null;
+        }
+
         $code = strtoupper(trim((string) $subsheet->transfer_code));
 
         if ($code === '' || $subsheet->delivery_order_id !== null || $subsheet->job_sheet_id !== null) {
@@ -108,7 +115,7 @@ class TransferJobSheets
         $number = $base;
         $n = 1;
 
-        while (JobSheet::query()->where('number', $number)->exists()) {
+        while (JobSheet::query()->withoutGlobalScopes()->numberedInMonth($number, $main->operating_date)->exists()) {
             $number = $base.'-'.(++$n);
         }
 
@@ -160,7 +167,7 @@ class TransferJobSheets
         $number = $base;
         $n = 1;
 
-        while (JobSheet::query()->withoutGlobalScopes()->where('number', $number)->exists()) {
+        while (JobSheet::query()->withoutGlobalScopes()->numberedInMonth($number, $main->operating_date)->exists()) {
             $number = $base.'-'.(++$n);
         }
 

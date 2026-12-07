@@ -88,6 +88,9 @@ class AdminPanelProvider extends PanelProvider
                 // Purchase Order (PO) PDF in the client's layout (user, 27 Oct 2026)
                 Route::get('/commission-slips/{slip}/pdf', \App\Http\Controllers\Admin\CommissionPoPdfController::class)
                     ->name('commission-slips.pdf');
+                // Commission by lorry: a PDF per lorry of the lorries listed (client, 8 Dec 2026)
+                Route::get('/commission-batches/{batch}/lorries/pdf', \App\Http\Controllers\Admin\CommissionLorryPdfController::class)
+                    ->name('commission-batches.lorries.pdf');
                 // Job Sheet print in the client's layout, a page per job sheet code (user, 27 Oct 2026)
                 Route::get('/job-sheets/{jobSheet}/pdf', \App\Http\Controllers\Admin\JobSheetPdfController::class)
                     ->name('job-sheets.pdf');

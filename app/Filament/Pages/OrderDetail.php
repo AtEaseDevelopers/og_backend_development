@@ -1752,8 +1752,9 @@ class OrderDetail extends Page
     /** @return array<int|string, string> */
     public function salespersonOptions(): array
     {
-        return User::query()->role('salesperson')->where('is_active', true)->orderBy('name')->get()
-            ->mapWithKeys(fn (User $u) => [$u->id => $u->name.($u->saLocation ? ' · '.$u->saLocation->code : '')])
+        // salespersons and storekeepers (client, 8 Dec 2026), the role behind the name
+        return User::query()->orderHandlers()->with(['roles', 'saLocation'])->where('is_active', true)->orderBy('name')->get()
+            ->mapWithKeys(fn (User $u) => [$u->id => $u->name.($u->saLocation ? ' · '.$u->saLocation->code : '').$u->orderHandlerRoleLabel()])
             ->all();
     }
 }

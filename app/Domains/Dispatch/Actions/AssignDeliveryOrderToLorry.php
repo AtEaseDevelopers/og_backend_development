@@ -59,6 +59,16 @@ class AssignDeliveryOrderToLorry
                 ? $trip
                 : $this->resolveJobSheet->forLorry($lorry, $date, $resolvedDriverId, $do->company_id, $isShared);
 
+            // a CSN with a transfer code stays on a job of its code on the new lorry too - KL0007J (client, 8 Dec
+            // 2026; it went on that lorry's plain job); the same for a subsheet's leg with a code
+            $code = $do->isSubDo()
+                ? (($leg = Subsheet::query()->where('delivery_order_id', $do->id)->first()) && $leg->task_type !== 'incoming_psi' ? $leg->transfer_code : null)
+                : $csn?->transferCode?->code;
+
+            if (filled($code) && ! $jobSheet->isTransfer()) {
+                $jobSheet = app(TransferJobSheets::class)->forCode($jobSheet, (string) $code);
+            }
+
             $previousJobSheetId = $do->job_sheet_id;
 
             if ($previousJobSheetId && $previousJobSheetId !== $jobSheet->id) {

@@ -17,6 +17,10 @@
     .ow-page .ow-q-pickup + .ow-q-pickup { margin-top: .9rem; }
     .ow-page .ow-q-pickups { display: grid; gap: .45rem; margin-bottom: .9rem; }
     .ow-page .ow-q-notes { display: grid; gap: .35rem; margin-top: .8rem; font-size: .85rem; }
+    .ow-page .ow-q-part { margin-top: .6rem; }
+    .ow-page .ow-q-part-line { border-top: 1px solid rgb(203 213 225); margin-top: 1rem; padding-top: .8rem; }
+    .dark .ow-page .ow-q-part-line { border-top-color: rgb(71 85 105); }
+    .ow-page .ow-q-part-title { font-weight: 700; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; margin-bottom: .4rem; }
     .ow-page .ow-q-note-edit { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .4rem 1.2rem; }
     .ow-page .ow-q-pickup-line { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem .9rem; }
     .ow-page .ow-q-pickup-line .ow-q-product-title { align-self: center; font-size: .85rem; min-width: 5rem; }
@@ -157,12 +161,17 @@
                                             </select>
                                             {{-- the sizes the product has in Master Data → Measurements, as on Create order (client,
                                                  1 Dec 2026): choosing one fills L, W, H (its range) and the weight, which can be edited --}}
-                                            @php $sizeBands = $new ? [] : $this->sizeBandOptions((string) ($item['sub_category'] ?? '')); @endphp
+                                            @php $sizeGroups = $new ? [] : $this->sizeBandGroups((string) ($item['sub_category'] ?? '')); $sizeBands = array_merge(...array_map('array_values', array_values($sizeGroups)) ?: [[]]); @endphp
                                             @if ($sizeBands !== [])
                                                 <select wire:model.live="{{ $field }}.size_band" class="ow-select" aria-label="Size" title="Choose one of this product's sizes: its L, W, H and weight are filled in and can be edited">
                                                     <option value="">— Choose a size ({{ count($sizeBands) }}) to fill L, W, H —</option>
-                                                    @foreach ($sizeBands as $id => $label)
-                                                        <option value="{{ $id }}">{{ $label }}</option>
+                                                    {{-- a heading per product, its sizes from the smallest to the biggest (client, 7 Dec 2026) --}}
+                                                    @foreach ($sizeGroups as $sizeProduct => $sizeRows)
+                                                        <optgroup label="{{ $sizeProduct }}">
+                                                            @foreach ($sizeRows as $id => $label)
+                                                                <option value="{{ $id }}">{{ $label }}</option>
+                                                            @endforeach
+                                                        </optgroup>
                                                     @endforeach
                                                 </select>
                                             @endif
@@ -353,58 +362,99 @@
 @endphp
 <div class="ow-card ow-card-pad" @if ($this->isViewOnly()) inert @endif>
     <div class="ow-card-title">3. Additional charges</div>
-    <div class="ow-q-products-title">Default charges <span class="ow-muted">· fill in to change; empty = the default shown</span></div>
+    <div class="ow-q-products-title">Default charges <span class="ow-muted">· fill in to change; empty = the default shown; tick a site minimum to print it below</span></div>
     <div class="ow-q-note-edit">
         <label class="ow-dim">
             <span>Pick-up minimum (RM)</span>
             <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.pickup_min_charge" class="ow-input" placeholder="{{ number_format($quoteNotes['pickup_default'], 2, '.', '') }}" aria-label="Pick-up minimum" x-on:input="{{ $decimalOnly }}">
             @error($ep.'form.pickup_min_charge')<div class="ow-field-error">{{ $message }}</div>@enderror
         </label>
-        <label class="ow-dim">
-            <span>Construction site minimum (RM)</span>
-            <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.construction_min_charge" class="ow-input" placeholder="{{ number_format($quoteNotes['construction_default'], 2, '.', '') }}" aria-label="Construction site minimum" x-on:input="{{ $decimalOnly }}">
-            @error($ep.'form.construction_min_charge')<div class="ow-field-error">{{ $message }}</div>@enderror
-        </label>
+        {{-- a site minimum box for each drop-off type chosen in section 2 (user, 8 Dec 2026): Construction Site its
+             own, any other type (Hospital, Hotel...) the minimum of its rows; empty = the drop-off location's --}}
+        @if ($this->usesConstructionSite($pairs))
+            <label class="ow-dim">
+                <span><input type="checkbox" wire:model.live="orders.{{ $oi }}.form.site_min_note.construction" title="Print this minimum under the quotation" aria-label="Print the construction site minimum under the quotation" style="margin-right:.3rem;vertical-align:middle">Construction site minimum (RM)</span>
+                <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.construction_min_charge" class="ow-input" placeholder="{{ number_format($quoteNotes['construction_default'], 2, '.', '') }}" aria-label="Construction site minimum" x-on:input="{{ $decimalOnly }}">
+                @error($ep.'form.construction_min_charge')<div class="ow-field-error">{{ $message }}</div>@enderror
+            </label>
+        @endif
+        @foreach ($this->dropOffMinimumTypes($pairs) as $typeKey => $typeLabel)
+            <label class="ow-dim" wire:key="ow-q{{ $oi }}-type-min-{{ $typeKey }}">
+                <span><input type="checkbox" wire:model.live="orders.{{ $oi }}.form.site_min_note.{{ $typeKey }}" title="Print this minimum under the quotation" aria-label="Print the {{ $typeLabel }} site minimum under the quotation" style="margin-right:.3rem;vertical-align:middle">{{ $typeLabel }} site minimum (RM)</span>
+                <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.drop_off_type_min.{{ $typeKey }}" class="ow-input" placeholder="None" aria-label="{{ $typeLabel }} site minimum" x-on:input="{{ $decimalOnly }}">
+                @error($ep.'form.drop_off_type_min.'.$typeKey)<div class="ow-field-error">{{ $message }}</div>@enderror
+            </label>
+        @endforeach
     </div>
 
+    {{-- the result in two parts with a line between (user, 8 Dec 2026): pickup on top, drop off under it, each with
+         its lines and its notes; the surcharge note is of the whole quotation --}}
     <div class="ow-q-products-title" style="margin-top:1rem">Result <span class="ow-muted">· from section 2 and the defaults above, as printed on the quotation</span></div>
-    @if ($extraLines === [] && $dropOffLines === [])
-        <p class="ow-muted" style="margin:0 0 .6rem">Nothing yet. Each pickup location of section 2 is listed here, and each drop-off with the drop-off minimum above.</p>
-    @else
-        <div class="ow-table-wrap">
-            <table class="ow-price-table">
-                <thead>
-                    <tr>
-                        <th>Charge</th>
-                        <th class="ow-num">Minimum (RM)</th>
-                        <th class="ow-num">Extra charges (RM)</th>
-                        <th class="ow-num">Total (RM)</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach ($extraLines as $line)
+    <div class="ow-q-part">
+        <div class="ow-q-part-title">Pickup</div>
+        @if ($extraLines !== [])
+            <div class="ow-table-wrap">
+                <table class="ow-price-table">
+                    <thead>
                         <tr>
-                            <td>{{ $line['label'] }} <span class="ow-muted">ADD(+) · per service</span></td>
-                            <td class="ow-num">{{ number_format($line['minimum'], 2) }}</td>
-                            <td class="ow-num">{{ number_format($line['extra'], 2) }}</td>
-                            <td class="ow-num"><strong>{{ number_format($line['amount'], 2) }}</strong></td>
+                            <th>Charge</th>
+                            <th class="ow-num">Minimum (RM)</th>
+                            <th class="ow-num">Extra charges (RM)</th>
+                            <th class="ow-num">Total (RM)</th>
                         </tr>
-                    @endforeach
-                    @foreach ($dropOffLines as $line)
-                        <tr>
-                            <td>{{ $line['label'] }} <span class="ow-muted">· drop-off minimum</span></td>
-                            <td class="ow-num">{{ number_format($line['amount'], 2) }}</td>
-                            <td class="ow-num">—</td>
-                            <td class="ow-num"><strong>{{ number_format($line['amount'], 2) }}</strong></td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach ($extraLines as $line)
+                            <tr>
+                                <td>{{ $line['label'] }} <span class="ow-muted">ADD(+) · per service</span></td>
+                                <td class="ow-num">{{ number_format($line['minimum'], 2) }}</td>
+                                <td class="ow-num">{{ number_format($line['extra'], 2) }}</td>
+                                <td class="ow-num"><strong>{{ number_format($line['amount'], 2) }}</strong></td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @else
+            <p class="ow-muted" style="margin:0">No pickup location yet.</p>
+        @endif
+        <div class="ow-q-notes">
+            <div>* {{ $quoteNotes['lines'][0] }}</div>
         </div>
-    @endif
-    <div class="ow-q-notes">
-        <div>* {{ $quoteNotes['lines'][0] }}</div>
-        <div>* {{ $quoteNotes['lines'][1] }}</div>
+    </div>
+    <div class="ow-q-part ow-q-part-line">
+        <div class="ow-q-part-title">Drop off</div>
+        @if ($dropOffLines !== [])
+            <div class="ow-table-wrap">
+                <table class="ow-price-table">
+                    <thead>
+                        <tr>
+                            <th>Charge</th>
+                            <th class="ow-num">Minimum (RM)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($dropOffLines as $line)
+                            <tr>
+                                <td>{{ $line['label'] }} <span class="ow-muted">· drop-off minimum</span></td>
+                                <td class="ow-num"><strong>{{ number_format($line['amount'], 2) }}</strong></td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @elseif (count($quoteNotes['lines']) < 2)
+            <p class="ow-muted" style="margin:0">No drop-off minimum.</p>
+        @endif
+        @if (count($quoteNotes['lines']) > 1)
+            <div class="ow-q-notes">
+                @foreach (array_slice($quoteNotes['lines'], 1) as $noteLine)
+                    <div>* {{ $noteLine }}</div>
+                @endforeach
+            </div>
+        @endif
+    </div>
+    <div class="ow-q-notes ow-q-part-line" style="padding-top:.8rem">
         <div>* {{ $quoteNotes['surcharge'] }}</div>
     </div>
 </div>

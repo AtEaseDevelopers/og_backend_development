@@ -26,6 +26,9 @@
     .cbl-sub { font-size: .75rem; color: rgb(100 116 139); }
     .cbl-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; margin-bottom: .6rem; font-size: .8rem; color: rgb(100 116 139); }
     .cbl-select { margin-left: .35rem; font-size: .8rem; padding: .25rem 1.75rem .25rem .5rem; border: 1px solid rgb(209 213 219); border-radius: .4rem; background-color: #fff; color: inherit; }
+    .cbl-export { margin-left: auto; display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .75rem; border: 1px solid rgb(209 213 219); border-radius: .4rem; background: #fff; color: rgb(30 41 59); font-size: .8rem; font-weight: 600; cursor: pointer; }
+    .cbl-export:hover { background: rgb(248 250 252); }
+    .dark .cbl-export { background: rgb(17 24 39); border-color: rgb(55 65 81); color: rgb(229 231 235); }
     .dark .cbl-wrap, .dark .cbl-table th, .dark .cbl-table td { border-color: rgb(55 65 81); }
     .dark .cbl-table th { background: rgb(17 24 39); color: rgb(148 163 184); }
     .dark .cbl-table tbody tr:hover td { background: rgb(31 41 55); }
@@ -37,7 +40,7 @@
 @else
     <div class="cbl-panel">
         @if ($companies->isNotEmpty() || $lorryNumbers->isNotEmpty())
-            <div class="cbl-filters">
+            <div class="cbl-filters" data-cbl-pdf="{{ route('filament.admin.commission-batches.lorries.pdf', ['tenant' => \Filament\Facades\Filament::getTenant(), 'batch' => $batch->id]) }}">
                 <label>Lorry
                     <select class="cbl-select" data-cbl-filter="lorry" aria-label="Filter by lorry">
                         <option value="">All</option>
@@ -51,6 +54,8 @@
                     </select>
                 </label>
                 <span data-cbl-count></span>
+                {{-- a PDF per lorry of the lorries shown (client, 8 Dec 2026): one lorry = its PDF, several = a zip --}}
+                <button type="button" class="cbl-export" data-cbl-export title="One PDF per lorry shown">Export PDF</button>
             </div>
         @endif
         <div class="cbl-wrap">
@@ -83,7 +88,7 @@
                             $totals['sales'] += $sales;
                             $totals['commission'] += $commission;
                         @endphp
-                        <tr data-lorry="{{ $lorry?->registration_no }}" data-company="{{ $company?->lorry_company }}" @if ($url) onclick="window.location='{{ $url }}'" title="Open lorry {{ $lorry?->registration_no }}" @endif>
+                        <tr data-lorry-id="{{ $lorryId }}" data-lorry="{{ $lorry?->registration_no }}" data-company="{{ $company?->lorry_company }}" @if ($url) onclick="window.location='{{ $url }}'" title="Open lorry {{ $lorry?->registration_no }}" @endif>
                             <td><strong>{{ $lorry?->registration_no ?? 'No lorry' }}</strong></td>
                             <td>
                                 {{ $company?->lorry_company ?: '—' }}
@@ -130,6 +135,12 @@
                 if (count) count.textContent = shown === rows.length ? '' : shown + ' of ' + rows.length + ' lorries shown';
             };
             selects.forEach((s) => s.addEventListener('change', apply));
+            // Export PDF: the lorries shown only
+            const button = panel.querySelector('[data-cbl-export]');
+            if (button) button.addEventListener('click', () => {
+                const ids = Array.from(rows).filter((row) => row.style.display !== 'none' && Number(row.dataset.lorryId) > 0).map((row) => row.dataset.lorryId);
+                if (ids.length) window.location = panel.querySelector('[data-cbl-pdf]').dataset.cblPdf + '?lorries=' + ids.join(',');
+            });
         });
     </script>
 @endif

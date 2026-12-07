@@ -62,6 +62,13 @@ class TransferCodeResource extends Resource
             Forms\Components\Toggle::make('goods_rate_applies')
                 ->label('Main lorry: then × the goods rate')
                 ->default(true),
+            // not every code needs a subsheet (client, 8 Dec 2026): ticked = a CSN given this code and put on a lorry
+            // gets one subsheet of the code by itself, waiting for its own lorry
+            Forms\Components\Toggle::make('auto_subsheet')
+                ->label('Auto create subsheet')
+                ->helperText('A CSN put on a lorry with this code gets its subsheet by itself.')
+                ->visible(fn (Forms\Get $get) => $get('type') !== 'incoming')
+                ->default(false),
             // the staff of this code: they assign its subsheets to a lorry (CSN page → Assign subsheets to lorry)
             Forms\Components\Select::make('staff')
                 ->label('Staff')
@@ -88,6 +95,7 @@ class TransferCodeResource extends Resource
                 Tables\Columns\TextColumn::make('type')->badge()->formatStateUsing(fn ($state) => \App\Domains\MasterData\Models\TransferCode::TYPES[$state] ?? ucfirst((string) $state)),
                 Tables\Columns\TextColumn::make('main_lorry_percent')->label('Main lorry %')->suffix('%')->placeholder('—'),
                 Tables\Columns\TextColumn::make('sub_lorry_percent')->label('Sub lorry %')->suffix('%')->placeholder('—'),
+                Tables\Columns\IconColumn::make('auto_subsheet')->label('Auto subsheet')->boolean()->toggleable(),
                 Tables\Columns\TextColumn::make('staff.name')->label('Staff')->listWithLineBreaks()->limitList(3)->expandableLimitedList()->placeholder('—'),
                 Tables\Columns\IconColumn::make('is_active')->boolean(),
             ])

@@ -40,6 +40,51 @@ class Uom extends Model
         return [2, 0.0, mb_strtolower($name)];
     }
 
+    /**
+     * The sizes of a measurement product from the smallest to the biggest, under a heading per product (client,
+     * 7 Dec 2026: "Carton" then its sizes, "Big Carton" then its sizes; not by the alphabet, where "31-50 kg" came
+     * before "up to 30 kg"). The products by their shortest length limit, then their smallest L+W+H; a product's
+     * sizes by L+W+H, length, width, height, then weight. A limit left empty counts as "no limit" (last). Under its
+     * heading a size is named without the product ("L+W+H ≤ 149 cm · L ≤ 60 cm · up to 30 kg").
+     *
+     * @param  iterable<self>  $sizes
+     * @return array<string, array<int, string>> product => [id => size]
+     */
+    public static function groupedSizes(iterable $sizes): array
+    {
+        $top = fn ($value) => is_numeric($value) ? (float) $value : INF;
+        $low = fn ($value) => is_numeric($value) ? (float) $value : 0.0;
+        $groups = [];
+
+        foreach ($sizes as $size) {
+            $product = trim((string) $size->base_item) ?: trim(explode('·', (string) $size->name, 2)[0]);
+            $groups[$product][] = $size;
+        }
+
+        $rank = [];
+
+        foreach ($groups as $product => $rows) {
+            usort($rows, fn (self $a, self $b) => [$top($a->max_lwh), $low($a->min_lwh), $top($a->max_length), $top($a->max_width), $top($a->max_height), $top($a->max_weight), $low($a->min_weight), mb_strtolower((string) $a->name)]
+                <=> [$top($b->max_lwh), $low($b->min_lwh), $top($b->max_length), $top($b->max_width), $top($b->max_height), $top($b->max_weight), $low($b->min_weight), mb_strtolower((string) $b->name)]);
+            $groups[$product] = $rows;
+            $rank[$product] = [min(array_map(fn (self $row) => $top($row->max_length), $rows)), min(array_map(fn (self $row) => $top($row->max_lwh), $rows)), mb_strtolower($product)];
+        }
+
+        uksort($groups, fn (string $a, string $b) => $rank[$a] <=> $rank[$b]);
+
+        $out = [];
+
+        foreach ($groups as $product => $rows) {
+            foreach ($rows as $row) {
+                $name = trim((string) $row->name);
+                $short = $product !== '' && mb_stripos($name, $product) === 0 ? (string) preg_replace('/^[\s·]+/u', '', mb_substr($name, mb_strlen($product))) : $name;
+                $out[$product][(int) $row->id] = $short !== '' ? $short : $name;
+            }
+        }
+
+        return $out;
+    }
+
     public static function lorryLabel(?string $name, mixed $weight): string
     {
         $name = trim((string) $name);

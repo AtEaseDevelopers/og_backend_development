@@ -34,6 +34,9 @@ class TransferJobFollowsMainLorryTest extends TestCase
     {
         $this->seed();
         Permissions::flush();
+        // the waiting transfer jobs made before 8 Dec 2026 (a subsheet's job is now made when it is put on a lorry):
+        // still picked up as before
+        config(['og.dispatch.waiting_transfer_jobs' => true]);
 
         $kl = Branch::query()->where('code', 'KL')->firstOrFail();
         $company = Company::query()->where('branch_id', $kl->id)->firstOrFail();
@@ -63,6 +66,9 @@ class TransferJobFollowsMainLorryTest extends TestCase
         // a subsheet with a transfer code: the transfer job "main number + code" waits without a lorry (the automatic
         // "main job's lorry and driver" of 2 Dec was taken back, user 3 Dec 2026)
         $subsheet = app(CreateSubsheet::class)->forCsn($csn->fresh(), ['transfer_code' => 'ZJ', 'task_type' => 'transfer']);
+        $this->assertNull($subsheet->job_sheet_id);
+        app(TransferJobSheets::class)->place($subsheet);
+        $subsheet = $subsheet->fresh();
         $transfer = JobSheet::query()->findOrFail($subsheet->job_sheet_id);
 
         $this->assertSame($main->number.'ZJ', $transfer->number);

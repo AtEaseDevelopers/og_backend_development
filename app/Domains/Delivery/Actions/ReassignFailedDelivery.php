@@ -65,7 +65,7 @@ class ReassignFailedDelivery
                 ?? JobSheet::query()->create([
                     'lorry_id' => $lorry->id,
                     'operating_date' => $date,
-                    'number' => $this->numbering->next($lorry->branch, DocumentType::JobSheet),
+                    'number' => $this->numbering->nextJob($lorry->branch, \Illuminate\Support\Carbon::parse($date)),
                     'operating_branch_id' => $lorry->branch_id,
                     'driver_id' => $driverId ?? $lorry->default_driver_id,
                     'status' => JobSheetStatus::Draft,

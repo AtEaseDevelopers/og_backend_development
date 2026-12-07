@@ -52,6 +52,25 @@ class QuotePdfController
     }
 
     /**
+     * A customer's special prices laid out as the quotation PDF lays them out (client, 8 Dec 2026: the Special price
+     * tab of the customer page must follow the quotation): ITEM and a column per location, each product a heading
+     * with a line per quantity range, the chartered lorries their own block, then the additional charges and the
+     * minimum charge notes. The same data the special price PDF prints.
+     *
+     * @return array{tables: array<string, mixed>, minimums: list<string>, extraCharges: list<string>}
+     */
+    public function specialPriceLayout(\App\Domains\MasterData\Models\Customer $customer): array
+    {
+        $quote = \App\Support\SpecialPriceExport::asQuote($customer);
+
+        return [
+            'tables' => $this->rateTables($quote),
+            'minimums' => $this->minimumNotes($quote, $this->blocks($quote)),
+            'extraCharges' => array_map(fn (array $line) => $line['label'].' ADD(+)  '.$this->rm($line['amount']).' PER SERVICE', \App\Support\QuoteExtraCharges::lines((array) $quote->pairs, null, null)),
+        ];
+    }
+
+    /**
      * The quotation document of a quotation - a saved one, or one made up from a customer's special prices (the
      * customer page's Export special price (PDF), user 30 Nov 2026: the same layout as a quotation). $title is the
      * word under the letterhead (QUOTATION).
@@ -326,17 +345,10 @@ class QuotePdfController
         $lines = [];
 
         // the wording of each type (user, 29 Oct 2026): the price list's "Door To Door … per trip", the customer quotation's "per point / DO" and "per pick up"
-        $texts = $customerType
-            ? ['pickup' => 'Minimum charges per pick up %s', 'construction' => 'Minimum charge to construction site %s per trip']
-            : ['pickup' => 'Minimum charge Door To Door Service is %s per trip', 'construction' => 'Minimum charge to construction site is %s per trip'];
+        $lines[] = sprintf($customerType ? 'Minimum charges per pick up %s' : 'Minimum charge Door To Door Service is %s per trip', $this->rm(max($notes['pickup'])));
 
-        foreach ($texts as $key => $text) {
-            if (! empty($notes[$key])) {
-                $lines[] = sprintf($text, $this->rm(max($notes[$key])));
-            }
-        }
-
-        return $lines;
+        // a line per site minimum ticked in section 3 (user, 8 Dec 2026); a quotation from before the ticks: the construction site's
+        return [...$lines, ...\App\Support\QuoteExtraCharges::siteNotes((array) $quote->pairs, $form, ! $customerType, max($notes['construction']))];
     }
 
     /** RM 1050.00 (the client's rate card writes RM 1050-00; a dot was asked for on 29 Oct 2026). */

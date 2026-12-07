@@ -40,6 +40,14 @@ class UserRegisterLinkTest extends TestCase
             ->assertSee('Copy link')
             ->assertSee($sales->fresh()->orderingLink());
 
+        // every allowed user has the button (user, 8 Dec 2026): one who is not a salesperson copies the public page,
+        // where the salesperson is left blank
+        $staff = User::factory()->create(['name' => 'Counter One', 'login_id' => 'counter.one']);
+        $this->assertSame(route('portal.register'), $staff->registerLink());
+        Livewire::test(ListUsers::class)->set('tableSearch', 'counter.one')->assertCanSeeTableRecords([$staff])->assertSee('Copy link');
+        $staff->update(['register_link_enabled' => false]);
+        Livewire::test(ListUsers::class)->set('tableSearch', 'counter.one')->assertDontSee('Copy link');
+
         $list->call('updateTableColumnState', 'register_link_enabled', (string) $sales->getKey(), false);
 
         $this->assertFalse($sales->fresh()->registerLinkAllowed());

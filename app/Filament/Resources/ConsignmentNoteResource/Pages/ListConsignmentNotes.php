@@ -392,6 +392,7 @@ class ListConsignmentNotes extends ListRecords
                     [$csns, $made] = ConsignmentNoteResource::withTransferCode(
                         $csnIds === [] ? collect() : ConsignmentNote::query()->whereIn('id', $csnIds)->get(),
                         $data['csn_transfer_code'] ?? null,
+                        (int) $data['lorry_id'],
                     );
 
                     ConsignmentNoteResource::assignSelection(

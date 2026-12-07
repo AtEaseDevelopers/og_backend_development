@@ -1,0 +1,110 @@
+<?php
+
+namespace App\Domains\Dispatch\Actions;
+
+use App\Domains\Consignment\Models\ConsignmentNote;
+use App\Domains\Dispatch\Models\JobSheet;
+use App\Domains\Dispatch\Models\JobSheetTask;
+use App\Domains\Dispatch\Models\Subsheet;
+use App\Domains\MasterData\Models\TransferCode;
+use App\Enums\DeliveryOrderStatus;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+
+/**
+ * A CSN's transfer code is changed (client, 8 Dec 2026: J to O). A CSN already on a lorry moves at once to that
+ * lorry's job of the new code (KL0001O, opened when there is none; the lorry's own job KL0001 without a code) and
+ * leaves the job of the old one. The old job is never deleted by the system: left with nothing on it, it says so
+ * and the user removes it (JobSheet::hasNothingLeft). The CSN's subsheets of the old code that have no lorry yet
+ * follow to the new code; one already on a lorry stops the change. The change is written on the CSN's audit log.
+ */
+class ChangeCsnTransferCode
+{
+    public function __construct(private TransferJobSheets $jobs, private CreateSubsheet $subsheets) {}
+
+    /**
+     * $moveJob false: the CSN is about to be put on another lorry (Assign to lorry with a new code and a new lorry,
+     * client's point 6) - AssignDeliveryOrderToLorry opens that lorry's job of the new code, none on the old lorry.
+     *
+     * @return bool whether anything changed
+     */
+    public function execute(ConsignmentNote $csn, ?TransferCode $new, ?User $actor = null, bool $moveJob = true): bool
+    {
+        $csn->loadMissing(['transferCode', 'deliveryOrder.jobSheet']);
+        $old = $csn->transferCode;
+
+        if ((int) ($old?->id ?? 0) === (int) ($new?->id ?? 0)) {
+            return false;
+        }
+
+        $do = $csn->deliveryOrder;
+
+        if ($do && ! in_array($do->status, [DeliveryOrderStatus::Assigned, DeliveryOrderStatus::Cancelled], true)) {
+            throw new InvalidArgumentException('the delivery has started: the transfer code cannot be changed');
+        }
+
+        $ofOldCode = $old ? $csn->subsheets()->where('transfer_code', $old->code)->get() : collect();
+
+        if ($onLorry = $ofOldCode->first(fn (Subsheet $subsheet) => $subsheet->delivery_order_id !== null)) {
+            throw new InvalidArgumentException('subsheet '.$onLorry->number.' of code '.$old->code.' is already on a lorry: take it off first');
+        }
+
+        return DB::transaction(function () use ($csn, $old, $new, $actor, $do, $ofOldCode, $moveJob) {
+            $csn->forceFill(['transfer_code_id' => $new?->id])->save();
+            $csn->setRelation('transferCode', $new);
+
+            // its subsheets of the old code without a lorry follow (to no code: they stay as they are)
+            if ($new) {
+                foreach ($ofOldCode as $subsheet) {
+                    $subsheet->forceFill([
+                        'transfer_code' => $new->code,
+                        'number' => $this->subsheets->numberFor($csn, $new->code, $subsheet),
+                        // off the old code's waiting job (jobs made before 8 Dec 2026)
+                        'job_sheet_id' => null,
+                    ])->save();
+                }
+            }
+
+            $from = $do?->jobSheet;
+            $to = null;
+
+            if ($moveJob && $do && $from && $do->status === DeliveryOrderStatus::Assigned) {
+                // the lorry's own job (a code job hangs under it), then its job of the new code
+                $plain = $from->isTransfer() ? ($from->parent ?: $from) : $from;
+                $to = $new ? $this->jobs->forCode($plain, (string) $new->code) : $plain;
+
+                if ((int) $to->id !== (int) $from->id) {
+                    JobSheetTask::query()->where('job_sheet_id', $from->id)->where('delivery_order_id', $do->id)->delete();
+                    $do->forceFill(['job_sheet_id' => $to->id])->save();
+                    JobSheetTask::query()->firstOrCreate(
+                        ['job_sheet_id' => $to->id, 'delivery_order_id' => $do->id],
+                        ['sequence' => (int) $to->tasks()->max('sequence') + 1, 'route_group' => $csn->delivery_state],
+                    );
+                }
+            }
+
+            // the new code makes its subsheet by itself (Master Data -> Transfer Codes)
+            if ($do) {
+                $this->subsheets->autoFor($csn);
+            }
+
+            activity()->performedOn($csn)->causedBy($actor)->log(
+                'Transfer code '.($old?->code ?? 'none').' → '.($new?->code ?? 'none')
+                .($to && $from && (int) $to->id !== (int) $from->id ? ' · job '.$from->number.' → '.$to->number : '')
+            );
+
+            return true;
+        });
+    }
+
+    /** A job of a transfer code left with nothing on it (its CSNs moved to another code): the user removes it. */
+    public function removeEmptyJob(JobSheet $sheet): void
+    {
+        if (! $sheet->hasNothingLeft()) {
+            throw new InvalidArgumentException($sheet->number.' still has deliveries on it.');
+        }
+
+        $sheet->delete();
+    }
+}

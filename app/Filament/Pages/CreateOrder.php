@@ -532,13 +532,24 @@ class CreateOrder extends Page
             return [];
         }
 
-        return Uom::query()
+        return array_replace(...array_values($this->sizeBandGroups($subCategory)) ?: [[]]);
+    }
+
+    /**
+     * The same sizes under a heading per product, from the smallest to the biggest (client, 7 Dec 2026):
+     * Uom::groupedSizes. @return array<string, array<int, string>> product => [id => size]
+     */
+    public function sizeBandGroups(string $subCategory): array
+    {
+        if (trim($subCategory) === '' || ! $this->isQuote()) {
+            return [];
+        }
+
+        return Uom::groupedSizes(Uom::query()
             ->whereIn('id', $this->offeredProductIds())
             ->where('category', Uom::MEASUREMENT)
             ->where('sub_category', $subCategory)
-            ->orderBy('name')
-            ->pluck('name', 'id')
-            ->all();
+            ->get());
     }
 
     /**
@@ -1272,10 +1283,11 @@ class CreateOrder extends Page
 
     public function salespersonOptions(): array
     {
-        return User::query()->role('salesperson')->where('is_active', true)->orderBy('name')->get()
+        // salespersons and storekeepers (client, 8 Dec 2026), the role behind the name
+        return User::query()->orderHandlers()->with(['roles', 'saLocation'])->where('is_active', true)->orderBy('name')->get()
             // the Staff ID is in the label so the list is searched by name or by staff ID (client, 16 Nov 2026); every
             // branch's salespersons are offered
-            ->mapWithKeys(fn (User $u) => [$u->id => $u->name.(filled($u->login_id) ? ' ('.$u->login_id.')' : '').($u->saLocation ? ' · '.$u->saLocation->code : '')])
+            ->mapWithKeys(fn (User $u) => [$u->id => $u->name.(filled($u->login_id) ? ' ('.$u->login_id.')' : '').($u->saLocation ? ' · '.$u->saLocation->code : '').$u->orderHandlerRoleLabel()])
             ->all();
     }
 

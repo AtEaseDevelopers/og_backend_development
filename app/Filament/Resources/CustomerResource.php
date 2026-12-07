@@ -134,7 +134,8 @@ class CustomerResource extends Resource
                         Infolists\Components\ViewEntry::make('special_prices')
                             ->hiddenLabel()
                             ->view('filament.infolists.customer-special-prices')
-                            ->state(fn (Customer $record) => static::specialPrices($record))
+                            // laid out as the quotation PDF (client, 8 Dec 2026): items down, a column per location
+                            ->state(fn (Customer $record) => static::specialPriceCount($record) > 0 ? app(\App\Http\Controllers\Admin\QuotePdfController::class)->specialPriceLayout($record) : [])
                             ->columnSpanFull(),
                     ]),
             ])->columnSpanFull(),

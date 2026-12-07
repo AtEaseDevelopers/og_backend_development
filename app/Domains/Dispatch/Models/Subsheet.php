@@ -50,6 +50,15 @@ class Subsheet extends Model
         return LogOptions::defaults()->logFillable()->logOnlyDirty();
     }
 
+    /**
+     * A pickup without a commission amount for its driver (client, 8 Dec 2026): not shown on the job's page and
+     * not printed on the job's PDF.
+     */
+    public function isPickupWithoutCommission(): bool
+    {
+        return $this->task_type === 'incoming_psi' && (float) $this->psi_amount <= 0;
+    }
+
     public function typeLabel(): string
     {
         return self::TYPES[(string) $this->task_type] ?? ucfirst(str_replace('_', ' ', (string) $this->task_type));

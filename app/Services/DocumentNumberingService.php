@@ -12,9 +12,10 @@ use Illuminate\Support\Facades\DB;
 /**
  * Document numbers in O&G's format (client's list, user 11 Nov 2026). XX = the location code (Master Data → Branches:
  * KL, SA, MK, KG, PK, PP, PA, JB, MR), YYMM = the year and month the number is issued, then a running number that
- * keeps growing (it never restarts with the month; past 9999 / 99999 it simply gets longer):
+ * keeps growing (it never restarts with the month; past 9999 / 99999 it simply gets longer) - but the job sheet's,
+ * which restarts from 0001 every month (client, 8 Dec 2026; nextJob):
  *
- *   Job sheet          XX####            KL0001
+ *   Job sheet          XX####            KL0001            (restarts every month, by the job's date)
  *   Order quotation    QXX########       QKL00000001
  *   Order form         OFXXYYMM#####     OFKL261200001
  *   Consignment note   XXYYMM#####       KL261200001       (nextCsn)
@@ -79,6 +80,37 @@ class DocumentNumberingService
         $running = $this->increment($branchId, $key, $type->value);
 
         return $prefix.$location.($datePart !== '' ? $date->format($datePart) : '').str_pad((string) $running, $width, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Next job number: XX####, e.g. KL0001. The running number restarts from 0001 every month (client, 8 Dec 2026),
+     * the month being the job's date - a job keyed today for next month takes next month's number. A month already
+     * under way goes on after the highest number its jobs carry (so December 2026 continued after KL0088).
+     */
+    public function nextJob(Branch|int $branch, ?\DateTimeInterface $jobDate = null): string
+    {
+        $branchId = $branch instanceof Branch ? $branch->id : $branch;
+        $date = $jobDate ? Carbon::instance($jobDate) : now();
+        $code = static::locationCode($branchId);
+        $key = 'JSM:'.$code;
+
+        return DB::transaction(function () use ($branchId, $key, $code, $date) {
+            $sequence = DocumentNumberSequence::query()
+                ->where('branch_id', $branchId)->where('document_type', $key)->where('period', $date->format('ym'))
+                ->lockForUpdate()->first()
+                ?? DocumentNumberSequence::query()->create(['branch_id' => $branchId, 'document_type' => $key, 'period' => $date->format('ym'), 'last_number' => 0]);
+            // the highest number the month's jobs carry (also the ones keyed by hand)
+            $inUse = (int) DB::table('job_sheets')
+                ->whereBetween('operating_date', [$date->copy()->startOfMonth()->toDateString(), $date->copy()->endOfMonth()->toDateString()])
+                ->where('number', 'like', $code.'%')
+                ->pluck('number')
+                ->map(fn ($n) => preg_match('/^'.preg_quote($code, '/').'(\d+)$/', (string) $n, $m) ? (int) $m[1] : 0)
+                ->max();
+            $sequence->last_number = max((int) $sequence->last_number, $inUse) + 1;
+            $sequence->save();
+
+            return $code.str_pad((string) $sequence->last_number, 4, '0', STR_PAD_LEFT);
+        });
     }
 
     /**

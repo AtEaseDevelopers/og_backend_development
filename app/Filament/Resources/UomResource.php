@@ -383,7 +383,29 @@ class UomResource extends Resource
                 Tables\Columns\IconColumn::make('priced_per_kg')->label('Per kg')->boolean()->toggleable()->visible(fn () => static::category() !== Uom::LORRY),
                 Tables\Columns\IconColumn::make('is_active')->boolean(),
             ])
-            ->defaultSort('name')
+            // Measurements (client, 7 Dec 2026): a heading per product (Carton, Big Carton...), the products and their
+            // sizes from the smallest to the biggest, as the size dropdown of Create quotation (Uom::groupedSizes)
+            ->when(static::category() === Uom::MEASUREMENT, fn (Table $table) => $table
+                ->groups([
+                    Tables\Grouping\Group::make('base_item')->label('Product')->titlePrefixedWithLabel(false)
+                        ->getTitleFromRecordUsing(fn (Uom $record) => trim((string) $record->base_item) ?: '—')
+                        ->orderQueryUsing(function (Builder $query) {
+                            $table = $query->getModel()->getTable();
+                            $same = "g.base_item = {$table}.base_item and g.category = {$table}.category and (g.branch_id = {$table}.branch_id or (g.branch_id is null and {$table}.branch_id is null))";
+
+                            return $query
+                                ->orderBy('sub_category')
+                                ->orderByRaw("(select min(coalesce(g.max_length, 999999999)) from {$table} g where {$same})")
+                                ->orderByRaw("(select min(coalesce(g.max_lwh, 999999999)) from {$table} g where {$same})")
+                                ->orderBy('base_item');
+                        }),
+                ])
+                ->defaultGroup('base_item')
+                ->defaultSort(fn (Builder $query) => $query
+                    ->orderByRaw('coalesce(max_lwh, 999999999)')->orderByRaw('coalesce(min_lwh, 0)')
+                    ->orderByRaw('coalesce(max_length, 999999999)')->orderByRaw('coalesce(max_width, 999999999)')->orderByRaw('coalesce(max_height, 999999999)')
+                    ->orderByRaw('coalesce(max_weight, 999999999)')->orderByRaw('coalesce(min_weight, 0)')->orderBy('name')))
+            ->when(static::category() !== Uom::MEASUREMENT, fn (Table $table) => $table->defaultSort('name'))
             ->filters([
                 Tables\Filters\TernaryFilter::make('is_active'),
             ])

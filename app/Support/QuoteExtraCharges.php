@@ -46,12 +46,49 @@ class QuoteExtraCharges
             'pickup_default' => $pickupDefault,
             'construction' => $construction,
             'construction_default' => $constructionDefault,
-            // the wording of each type (user, 29 Oct 2026)
-            'lines' => $priceList
-                ? ['Minimum charge Door To Door Service is '.$rm($pickup).' per trip', 'Minimum charge to construction site is '.$rm($construction).' per trip']
-                : ['Minimum charges per pick up '.$rm($pickup), 'Minimum charge to construction site '.$rm($construction).' per trip'],
+            // the wording of each type (user, 29 Oct 2026); then a line per site minimum ticked in section 3
+            'lines' => [
+                $priceList ? 'Minimum charge Door To Door Service is '.$rm($pickup).' per trip' : 'Minimum charges per pick up '.$rm($pickup),
+                ...static::siteNotes($pairs, $form, $priceList, $construction),
+            ],
             'surcharge' => 'ADDITIONAL SURCHARGE WILL BE APPLY FOR DELIVERIES TO NON-STANDARD LOCATION, CONSTRUCTION SITE AND OUTSKIRT AREA.',
         ];
+    }
+
+    /**
+     * The site minimum lines under a quotation ("Minimum charge to construction site RM 80.00 per trip"). Section 3 has
+     * a tick in front of each site minimum (user, 8 Dec 2026): a line is printed for a drop-off type that is used in
+     * section 2, ticked, and has an amount (Construction Site: the one keyed in, else the default; any other type:
+     * the one keyed in). A quotation saved before the ticks ('site_min_note' not in its form) prints the construction
+     * site line as it always did.
+     *
+     * @return list<string>
+     */
+    public static function siteNotes(array $pairs, array $form, bool $priceList, float $construction): array
+    {
+        $rm = fn (float $amount) => 'RM '.number_format($amount, 2, '.', '');
+        $line = fn (string $site, float $amount) => 'Minimum charge to '.$site.($priceList ? ' is ' : ' ').$rm($amount).' per trip';
+
+        if (! array_key_exists('site_min_note', $form)) {
+            return [$line('construction site', $construction)];
+        }
+
+        $used = array_unique(array_map(fn ($pair) => (string) (($pair['drop_off_type'] ?? '') ?: 'default'), $pairs));
+        $lines = [];
+
+        foreach (\App\Enums\DropOffType::options() as $type => $label) {
+            if ($type === 'default' || ! in_array($type, $used, true) || empty(((array) $form['site_min_note'])[$type])) {
+                continue;
+            }
+
+            $amount = $type === 'construction' ? $construction : (((array) ($form['drop_off_type_min'] ?? []))[$type] ?? null);
+
+            if (is_numeric($amount) && (float) $amount > 0) {
+                $lines[] = $line($type === 'construction' ? 'construction site' : mb_strtolower($label), (float) $amount);
+            }
+        }
+
+        return $lines;
     }
 
     /**

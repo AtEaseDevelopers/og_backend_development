@@ -67,7 +67,12 @@ class ListJobSheets extends ListRecords
                 ->modalSubmitActionLabel('Create')
                 ->form([
                     \Filament\Forms\Components\TextInput::make('number')->label('Job number')->required()->maxLength(100)
-                        ->unique('job_sheets', 'number')
+                        // unique within the month of the job's date (the number restarts every month, client 8 Dec 2026)
+                        ->rule(fn (\Filament\Forms\Get $get) => function (string $attribute, $value, \Closure $fail) use ($get): void {
+                            if (\App\Domains\Dispatch\Models\JobSheet::query()->withoutGlobalScopes()->numberedInMonth(trim((string) $value), $get('operating_date') ?: now())->exists()) {
+                                $fail('This job number is already used that month.');
+                            }
+                        })
                         ->helperText('Any number, it does not need to follow the job number format.'),
                     \Filament\Forms\Components\Select::make('lorry_id')->label('Lorry')->required()->searchable()
                         ->options(fn () => $this->lorryFilterOptions())

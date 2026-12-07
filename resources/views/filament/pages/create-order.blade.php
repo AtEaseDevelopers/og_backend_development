@@ -868,12 +868,17 @@
                                                     </select>
                                                     {{-- the sizes the product has in Master Data → Measurements (user, 25 Nov 2026): choosing one
                                                          fills L, W, H and the weight below (the largest the size allows), which can be edited --}}
-                                                    @php $sizeBands = ($locked ?? false) || ($item['sub_category'] ?? '') === \App\Filament\Pages\CreateOrder::OTHER_PRODUCT ? [] : $this->sizeBandOptions((string) ($item['sub_category'] ?? '')); @endphp
+                                                    @php $sizeGroups = ($locked ?? false) || ($item['sub_category'] ?? '') === \App\Filament\Pages\CreateOrder::OTHER_PRODUCT ? [] : $this->sizeBandGroups((string) ($item['sub_category'] ?? '')); $sizeBands = array_merge(...array_map('array_values', array_values($sizeGroups)) ?: [[]]); @endphp
                                                     @if ($sizeBands !== [])
                                                         <select wire:model.live="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.size_band" class="ow-select" aria-label="Size" title="Choose one of this product's sizes: its L, W, H and weight are filled in below and can be edited">
                                                             <option value="">— Choose a size ({{ count($sizeBands) }}) to fill L, W, H —</option>
-                                                            @foreach ($sizeBands as $id => $label)
-                                                                <option value="{{ $id }}">{{ $label }}</option>
+                                                            {{-- a heading per product, its sizes from the smallest to the biggest (client, 7 Dec 2026) --}}
+                                                            @foreach ($sizeGroups as $sizeProduct => $sizeRows)
+                                                                <optgroup label="{{ $sizeProduct }}">
+                                                                    @foreach ($sizeRows as $id => $label)
+                                                                        <option value="{{ $id }}">{{ $label }}</option>
+                                                                    @endforeach
+                                                                </optgroup>
                                                             @endforeach
                                                         </select>
                                                     @endif

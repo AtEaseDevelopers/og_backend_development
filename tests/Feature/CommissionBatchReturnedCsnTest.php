@@ -43,5 +43,14 @@ class CommissionBatchReturnedCsnTest extends TestCase
         $this->assertNotNull($line, 'the returned CSN has a commission line');
         $this->assertSame((int) $do->lorry->default_driver_id, (int) $line->driver_id);
         $this->assertGreaterThan(0, (float) $line->amount);
+
+        // Commission by lorry as PDFs (client, 8 Dec 2026): one per lorry, only the lorries asked for
+        $lorryIds = $batch->slips->flatMap->lines->where('is_hidden', false)->pluck('lorry_id')->filter()->unique()->values();
+        $all = \App\Http\Controllers\Admin\CommissionLorryPdfController::build($batch);
+        $this->assertCount($lorryIds->count(), $all);
+        $one = \App\Http\Controllers\Admin\CommissionLorryPdfController::build($batch, [(int) $line->lorry_id]);
+        $this->assertCount(1, $one);
+        $this->assertStringStartsWith('%PDF', reset($one));
+        $this->assertStringContainsString(preg_replace('/[^A-Za-z0-9]+/', '', $do->lorry->registration_no), array_key_first($one));
     }
 }

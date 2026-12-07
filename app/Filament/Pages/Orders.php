@@ -849,7 +849,8 @@ class Orders extends Page
     /** @return array<int|string, string> */
     public function salespersonOptions(): array
     {
-        return ['' => 'All'] + User::query()->role('salesperson')->orderBy('name')->pluck('name', 'id')->all();
+        // the filter lists the storekeepers too: they may be an order's salesperson (client, 8 Dec 2026)
+        return ['' => 'All'] + User::query()->orderHandlers()->orderBy('name')->pluck('name', 'id')->all();
     }
 
     /** @return array<int|string, string> */

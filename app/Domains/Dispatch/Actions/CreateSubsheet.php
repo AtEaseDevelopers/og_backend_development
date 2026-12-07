@@ -61,6 +61,12 @@ class CreateSubsheet
      */
     protected function subsheetNumber(ConsignmentNote $csn, ?string $transferCode): string
     {
+        return $this->numberFor($csn, $transferCode);
+    }
+
+    /** The number of a subsheet of this CSN and code; $except is the subsheet being renumbered (its code changed). */
+    public function numberFor(ConsignmentNote $csn, ?string $transferCode, ?Subsheet $except = null): string
+    {
         if ($transferCode === null || trim($transferCode) === '') {
             return $this->numbering->next($csn->sourceBranch, DocumentType::Subsheet);
         }
@@ -69,11 +75,27 @@ class CreateSubsheet
         $number = $base;
         $n = 1;
 
-        while (Subsheet::query()->where('number', $number)->exists()) {
+        while (Subsheet::query()->where('number', $number)->when($except, fn ($q) => $q->whereKeyNot($except->id))->exists()) {
             $number = $base.'-'.(++$n);
         }
 
         return $number;
+    }
+
+    /**
+     * The subsheet a transfer code makes by itself (client, 8 Dec 2026; the tick "Auto create subsheet" on Master
+     * Data -> Transfer Codes): a CSN with such a code, once on a lorry, gets one subsheet of that code without a
+     * lorry - the code's staff assign it. Nothing when the code is not ticked or the CSN has one of that code already.
+     */
+    public function autoFor(ConsignmentNote $csn): ?Subsheet
+    {
+        $code = $csn->transfer_code_id ? TransferCode::query()->withoutGlobalScopes()->find($csn->transfer_code_id) : null;
+
+        if (! $code || ! $code->auto_subsheet || $code->type === 'incoming' || $csn->subsheets()->where('transfer_code', $code->code)->exists()) {
+            return null;
+        }
+
+        return $this->forCsn($csn, ['transfer_code' => $code->code, 'task_type' => 'transfer']);
     }
 
     public function forCsn(ConsignmentNote $csn, array $data): Subsheet
@@ -97,8 +119,8 @@ class CreateSubsheet
             'pso_amount' => (float) ($data['pso_amount'] ?? ($data['psi_amount'] ?? 0)),
         ]);
 
-        // a transfer code: the leg goes on the main lorry's transfer job sheet for that code (client's BA, 3 Nov 2026)
-        app(TransferJobSheets::class)->place($subsheet);
+        // no job yet (client, 8 Dec 2026): a subsheet has its job once it is on a lorry (assignToLorry). It was put on
+        // a waiting job of its code at once (client's BA, 3 Nov 2026)
 
         return $subsheet->fresh();
     }
@@ -161,6 +183,12 @@ class CreateSubsheet
 
             // on the transfer job sheet being picked up, else the lorry's own trip of the day
             $jobSheet = $target ?? $this->resolveJobSheet->forLorry($lorry, $date, $driverId, $lorry->company_id ?? $csn->company_id, $isShared);
+
+            // a subsheet with a transfer code: the job is made now, as this lorry's job of the code - KL0005J
+            // (client, 8 Dec 2026: only once the subsheet is assigned); a pickup stays on the lorry's own job
+            if (! $target && $subsheet->task_type !== 'incoming_psi' && filled($subsheet->transfer_code)) {
+                $jobSheet = app(TransferJobSheets::class)->forCode($jobSheet, (string) $subsheet->transfer_code);
+            }
 
             $subDo = DeliveryOrder::query()->create([
                 'number' => $this->numbering->next($csn->sourceBranch, DocumentType::Do),

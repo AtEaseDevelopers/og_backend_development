@@ -354,6 +354,9 @@ class CreateQuotation extends CreateOrder
             // a minimum of its own for a drop-off type used in section 2 (user, 2 Dec 2026: "Shopping Centre minimum"),
             // by type; empty = the drop-off minimum above
             'drop_off_type_min' => [],
+            // the tick in front of each site minimum of section 3 (user, 8 Dec 2026): ticked = its line is printed
+            // under the quotation ("Minimum charge to construction site RM 80.00 per trip"), by drop-off type
+            'site_min_note' => [],
         ];
     }
 
@@ -405,8 +408,8 @@ class CreateQuotation extends CreateOrder
      */
     protected function readDropOffMinimum(): void
     {
-        // no minimum per drop-off type any more (user, 6 Dec 2026): the minimum is the drop-off location's
-        $byType = [];
+        // a drop-off type used in section 2 has a site minimum of its own in section 3 (user, 8 Dec 2026)
+        $byType = $this->dropOffTypeMinimums();
 
         foreach ($this->dropOffCards() as $rows) {
             if (array_filter($rows, fn (int $n) => array_key_exists('drop_off_min', $this->pairs[$n])) !== []) {
@@ -451,8 +454,8 @@ class CreateQuotation extends CreateOrder
      */
     protected function pushDropOffMinimum(): void
     {
-        // no minimum per drop-off type any more (user, 6 Dec 2026): the minimum is the drop-off location's
-        $byType = [];
+        // a drop-off type used in section 2 has a site minimum of its own in section 3 (user, 8 Dec 2026)
+        $byType = $this->dropOffTypeMinimums();
 
         foreach ($this->dropOffCards() as $rows) {
             // the card's amount is on its first row (the box is bound to it); a row added to the card has none yet
@@ -463,14 +466,17 @@ class CreateQuotation extends CreateOrder
             foreach ($rows as $n) {
                 $this->pairs[$n]['drop_off_min'] = $value;
 
+                $own = $byType[(string) (($this->pairs[$n]['drop_off_type'] ?? '') ?: 'default')] ?? null;
+
                 if ($mixed) {
                     $this->pairs[$n]['drop_off_min_mixed'] = true;
 
-                    continue;
+                    if (! is_numeric($own)) {
+                        continue;
+                    }
                 }
 
                 if (isset($this->pairs[$n]['items'][0])) {
-                    $own = $byType[(string) (($this->pairs[$n]['drop_off_type'] ?? '') ?: 'default')] ?? null;
                     $this->pairs[$n]['items'][0]['special']['drop_off_min_charge'] = is_numeric($own) ? (string) $own : $value;
                 }
             }
@@ -478,19 +484,29 @@ class CreateQuotation extends CreateOrder
     }
 
     /**
-     * The drop-off types of section 2 that get a minimum box of their own in section 3: each one used other than
-     * Default (the "Drop-off minimum" box) and Construction Site (its own box).
+     * The drop-off types of section 2 that get a site minimum box in section 3 (user, 8 Dec 2026: Hospital chosen
+     * above, "Hospital site minimum" below): each one used other than Default (the box beside the drop-off location)
+     * and Construction Site (its own box, see usesConstructionSite).
      *
      * @return array<string, string> type => label
      */
     public function dropOffMinimumTypes(array $pairs): array
     {
-        // off section 3 (user, 6 Dec 2026): the minimum sits beside each drop-off location, nothing per type
-        return [];
-
         $used = array_unique(array_map(fn ($pair) => (string) (($pair['drop_off_type'] ?? '') ?: 'default'), $pairs));
 
         return array_diff_key(array_intersect_key(\App\Enums\DropOffType::options(), array_flip($used)), ['default' => 1, 'construction' => 1]);
+    }
+
+    /** Section 3 shows the construction site minimum box only when a drop-off of section 2 is a Construction Site. */
+    public function usesConstructionSite(array $pairs): bool
+    {
+        return collect($pairs)->contains(fn ($pair) => ($pair['drop_off_type'] ?? '') === \App\Enums\DropOffType::Construction->value);
+    }
+
+    /** The site minimums keyed in section 3, of the drop-off types still used in section 2. @return array<string, string> */
+    protected function dropOffTypeMinimums(): array
+    {
+        return array_map('strval', array_filter(array_intersect_key((array) ($this->form['drop_off_type_min'] ?? []), $this->dropOffMinimumTypes($this->pairs)), 'is_numeric'));
     }
 
     protected function pushPickup(): void
@@ -716,7 +732,11 @@ class CreateQuotation extends CreateOrder
             'form.construction_min_charge' => 'nullable|numeric|min:0|max:9999999',
             'form.drop_off_min_charge' => 'nullable|numeric|min:0|max:9999999',
             'form.drop_off_type_min.*' => 'nullable|numeric|min:0|max:9999999',
+            'form.site_min_note.*' => 'nullable|boolean',
             'pairs.*.drop_off_min' => 'nullable|numeric|min:0|max:9999999',
+            // a quotation has no pickup date box: its rows keep the day they were made, which is in the past when the
+            // quotation is edited or duplicated later - the order's "today or later" check failed unseen (user, 8 Dec 2026)
+            'pairs.*.pickup_date' => 'nullable',
             // each product's drop-off location: its price list price, and its special price once accepted
             'pairs.*.to_location_id' => 'required|exists:locations,id',
             // the new product and the special price block of each row
@@ -1555,7 +1575,10 @@ class CreateQuotation extends CreateOrder
                         'construction_min_charge' => is_numeric($this->form['construction_min_charge'] ?? null) ? (string) $this->form['construction_min_charge'] : '',
                         // each drop-off location has its own minimum, on its rows ('drop_off_min', client 6 Dec 2026)
                         'drop_off_min_charge' => '',
-                        'drop_off_type_min' => [],
+                        // the site minimums of section 3, only of the types still in section 2 (user, 8 Dec 2026)
+                        'drop_off_type_min' => $this->dropOffTypeMinimums(),
+                        // the site minimum lines to print: the ticked types still in section 2
+                        'site_min_note' => array_map(fn () => true, array_filter(array_intersect_key((array) ($this->form['site_min_note'] ?? []), $this->dropOffMinimumTypes($this->pairs) + ($this->usesConstructionSite($this->pairs) ? ['construction' => 1] : [])))),
                     ],
                     'pairs' => $this->quotePairs(),
                     'total_amount' => $this->pairTotals()['total'],

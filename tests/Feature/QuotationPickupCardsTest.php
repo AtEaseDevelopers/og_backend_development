@@ -53,9 +53,10 @@ class QuotationPickupCardsTest extends TestCase
             // section 3: the default charges to fill in on top, the result under them with the notes of the PDF
             ->assertSee('Default charges')
             ->assertSee('Pick-up minimum (RM)')
-            ->assertSee('Construction site minimum (RM)')
+            // no Construction Site drop-off in section 2: no box and no line for it (user, 8 Dec 2026)
+            ->assertDontSee('Construction site minimum (RM)')
             ->assertSee('Minimum charges per pick up RM 250.00')
-            ->assertSee('Minimum charge to construction site RM 80.00 per trip')
+            ->assertDontSee('Minimum charge to construction site')
             ->assertSee('ADDITIONAL SURCHARGE WILL BE APPLY')
             ->assertSee('Drop-off minimum (RM)')
             ->set('orders.0.form.party', 'customer:'.$customer->id)
@@ -73,7 +74,6 @@ class QuotationPickupCardsTest extends TestCase
             ->assertSee('350.00')
             ->assertSee('Minimum charges per pick up RM 250.00')
             ->set('orders.0.form.construction_min_charge', '120')
-            ->assertSee('Minimum charge to construction site RM 120.00 per trip')
             ->call('inOrder', 0, 'addPickup')
             ->assertSee('Pickup 2')
             ->set('orders.0.form.pickups.1.location_id', (string) $klang)
@@ -137,6 +137,22 @@ class QuotationPickupCardsTest extends TestCase
             // is the drop-off location's, for every type of the card
             ->assertDontSee('Hotel minimum (RM)')
             ->assertDontSee('Hospital minimum (RM)')
+            // section 3 has a site minimum box for each drop-off type chosen in section 2 (user, 8 Dec 2026): Hotel
+            // and Hospital are used, Construction Site is not. A type's amount is the minimum of its rows only;
+            // cleared = the drop-off location's again
+            ->assertSee('Hotel site minimum (RM)')
+            ->assertSee('Hospital site minimum (RM)')
+            ->assertDontSee('Construction site minimum (RM)')
+            ->set('orders.0.form.drop_off_type_min.hotel', '90')
+            ->assertSet('orders.0.pairs.1.items.0.special.drop_off_min_charge', '90')
+            // the tick in front of a site minimum: its line is printed under the quotation only when ticked
+            ->assertDontSee('Minimum charge to hotel RM 90.00 per trip')
+            ->set('orders.0.form.site_min_note.hotel', true)
+            ->assertSee('Minimum charge to hotel RM 90.00 per trip')
+            ->assertSet('orders.0.pairs.3.items.0.special.drop_off_min_charge', '60')
+            ->assertSet('orders.0.pairs.0.items.0.special.drop_off_min_charge', '60')
+            ->set('orders.0.form.drop_off_type_min.hotel', '')
+            ->assertSet('orders.0.pairs.1.items.0.special.drop_off_min_charge', '60')
             // choosing the second product leaves its price rows as typed
             ->set('orders.0.pairs.2.items.0.kind', Uom::LORRY)
             ->set('orders.0.pairs.2.items.0.catalog_key', 'uom:'.$lorry->id)
@@ -204,7 +220,18 @@ class QuotationPickupCardsTest extends TestCase
         $this->assertSame([['label' => 'DROP OFF IPOH · DEFAULT', 'amount' => 60.0], ['label' => 'DROP OFF IPOH · HOTEL', 'amount' => 60.0]], \App\Support\QuoteExtraCharges::dropOffMinimums($quote->pairs));
         $this->assertSame('120', $quote->form['construction_min_charge']);
         // the notes under the PDF: the highest pick-up minimum, the construction site minimum keyed in
-        $this->assertSame(['Minimum charges per pick up RM 310.00', 'Minimum charge to construction site RM 120.00 per trip'], \App\Support\QuoteExtraCharges::notes($quote->pairs, $quote->form)['lines']);
+        // the notes under the PDF: the highest pick-up minimum; a site minimum only when its type is used, ticked and
+        // has an amount (Hotel is ticked, its amount was cleared; no Construction Site drop-off)
+        $this->assertSame(['hotel' => true], $quote->form['site_min_note']);
+        $notes = fn (array $pairs, array $form) => \App\Support\QuoteExtraCharges::notes($pairs, $form)['lines'];
+        $this->assertSame(['Minimum charges per pick up RM 310.00'], $notes($quote->pairs, $quote->form));
+        $this->assertSame(['Minimum charges per pick up RM 310.00', 'Minimum charge to hotel RM 90.00 per trip'], $notes($quote->pairs, ['drop_off_type_min' => ['hotel' => '90']] + $quote->form));
+        $site = [['drop_off_type' => 'construction', 'items' => []]];
+        $this->assertSame(['Minimum charges per pick up RM 250.00'], $notes($site, ['site_min_note' => []]));
+        $this->assertSame(['Minimum charges per pick up RM 250.00', 'Minimum charge to construction site RM 80.00 per trip'], $notes($site, ['site_min_note' => ['construction' => true]]));
+        $this->assertSame(['Minimum charges per pick up RM 250.00', 'Minimum charge to construction site RM 120.00 per trip'], $notes($site, ['site_min_note' => ['construction' => true], 'construction_min_charge' => '120']));
+        // a quotation saved before the ticks prints the construction site line as it did
+        $this->assertSame(['Minimum charges per pick up RM 250.00', 'Minimum charge to construction site RM 80.00 per trip'], $notes([], []));
         // section 3 and the PDF: a line per pickup - the default pick-up minimum (RM 250, no price list row here) plus its extra charges
         $lines = fn (array $pairs, ?array $pickups = null, $minimum = null) => array_map(fn (array $line) => [$line['label'], $line['minimum'], $line['extra'], $line['amount']], \App\Support\QuoteExtraCharges::lines($pairs, $pickups, $minimum));
         $this->assertSame([['PICK UP POINT KLANG', 310.0, 30.0, 340.0], ['PICK UP POINT RAWANG', 310.0, 120.0, 430.0]], $lines($quote->pairs, $quote->form['pickups'], $quote->form['pickup_min_charge']));

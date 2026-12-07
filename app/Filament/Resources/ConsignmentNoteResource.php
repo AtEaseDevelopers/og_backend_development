@@ -226,12 +226,13 @@ class ConsignmentNoteResource extends Resource
     {
         return $table
             ->columns(static::forViews([
-                // the CSN's branch first, a company transfer under it (the client's sheet; on All too: user, 2 Dec 2026)
+                // the CSN's branch first (the client's sheet; on All too: user, 2 Dec 2026). Only the branch, a narrow
+                // column (client, 8 Dec 2026: "KL" with "← KL" under it was not understood, and the list was too
+                // wide): a company transfer is a tag beside the CSN number now ("FROM KL" / "TO JB")
                 Tables\Columns\TextColumn::make('sa_prefix')
-                    ->label(fn ($livewire) => static::serviceView($livewire) === 'pickup' ? 'Branch' : 'Branch / company')
+                    ->label('Branch')
                     ->badge()
                     ->color('gray')
-                    ->description(fn (ConsignmentNote $record) => $record->movedLabel())
                     ->placeholder('—')
                     ->sortable()
                     ->toggleable(),
@@ -244,7 +245,9 @@ class ConsignmentNoteResource extends Resource
                     // (in the Pick Up / Store view the tag is beside the billing customer, as on the client's sheet)
                     ->formatStateUsing(fn ($state, ConsignmentNote $record, $livewire) => new HtmlString('<span style="white-space:nowrap">'.e((string) $state).(static::serviceView($livewire) === '' ? static::paymentTypeTag($record) : '')
                         // and the CSN's own transfer code (user, 3 Dec 2026: given on Assign to lorry, no subsheet)
-                        .(filled($code = $record->transferCode?->code) ? ' <span class="csn-ctype csn-ctype-code" title="Transfer code of this CSN">'.e($code).'</span>' : '').'</span>'))
+                        .(filled($code = $record->transferCode?->code) ? ' <span class="csn-ctype csn-ctype-code" title="Transfer code of this CSN">'.e($code).'</span>' : '')
+                        // a CSN transferred from / to another company (client, 8 Dec 2026: was "← KL" under the branch)
+                        .($record->moved_to_company_id !== null ? ' <span class="csn-ctype csn-ctype-moved" title="'.e((string) $record->movedNote()).'">'.e($record->isMovedIn() ? 'From '.($record->company?->code ?? '?') : 'To '.($record->movedToCompany?->code ?? '?')).'</span>' : '').'</span>'))
                     ->description(fn (ConsignmentNote $record) => static::numberColumnNotes($record))
                     ->toggleable(),
                 // the CSN's branch code as a coloured tag (user, 27 Oct 2026): the same colour for the same branch
@@ -357,12 +360,12 @@ class ConsignmentNoteResource extends Resource
                     ->sortable()
                     // says the same as Order type (client, 27 Nov 2026: no duplicate columns)
                     ->toggleable(isToggledHiddenByDefault: true),
-                // status, then the branch and the service under it (user, 3 Nov 2026: one column, three lines)
+                // status, then the service under it (user, 3 Nov 2026: one column). The branch was a line here too; it
+                // has its own column since 2 Dec, so it is not repeated (client, 8 Dec 2026: a smaller list)
                 Tables\Columns\TextColumn::make('status')
                     ->badge()
                     ->description(fn (ConsignmentNote $record) => new \Illuminate\Support\HtmlString(
-                        '<span class="fi-badge inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset bg-gray-50 text-gray-600 ring-gray-500/10 dark:bg-gray-400/10 dark:text-gray-400 dark:ring-gray-400/20">'.e($record->sa_prefix ?: '—').'</span>'
-                        .'<br><span class="text-xs text-gray-500">'.e($record->service_type instanceof \BackedEnum ? (method_exists($record->service_type, 'getLabel') ? $record->service_type->getLabel() : $record->service_type->value) : ($record->service_type ?: '—')).'</span>'
+                        '<span class="text-xs text-gray-500">'.e($record->service_type instanceof \BackedEnum ? (method_exists($record->service_type, 'getLabel') ? $record->service_type->getLabel() : $record->service_type->value) : ($record->service_type ?: '—')).'</span>'
                     ))
                     ->sortable()
                     ->toggleable(),
@@ -480,7 +483,7 @@ class ConsignmentNoteResource extends Resource
                     ->form(fn (Collection $records, $livewire) => [static::selectedCsnsPlaceholder($records), ...static::assignLorryFormSchema($livewire->selectedSubsheetRecords(), $records), static::csnTransferCodeField()])
                     ->action(function (Collection $records, array $data, $livewire): void {
                         // a transfer code picked: kept on the CSN, which goes on the lorry itself (user, 3 Dec 2026)
-                        [$csns, $subsheets] = static::withTransferCode($records, $data['csn_transfer_code'] ?? null);
+                        [$csns, $subsheets] = static::withTransferCode($records, $data['csn_transfer_code'] ?? null, (int) $data['lorry_id']);
                         static::assignSelection($csns, $livewire->selectedSubsheetRecords()->merge($subsheets)->values(), $data, $livewire);
                     })
                     ->deselectRecordsAfterCompletion(),
@@ -969,6 +972,8 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
                 .'<span class="ow-sub-arrow" aria-hidden="true">↳</span>'
                 .'<span class="ow-sub-no">'.e($label).'</span>'
                 .'<span class="ow-csn-tag ow-sub-type-'.e((string) $subsheet->task_type).'">'.e($subsheet->typeLabel()).'</span>'
+                // its transfer code as a tag, as beside the CSN number (user, 8 Dec 2026)
+                .(filled($subsheet->transfer_code) ? '<span class="csn-ctype csn-ctype-code" style="margin-left:0" title="Transfer code of this subsheet">'.e((string) $subsheet->transfer_code).'</span>' : '')
                 .'<span class="ow-sub-lorry">'.($lorry ? static::lorryPlate($lorry) : 'No lorry yet').'</span>'
                 .'</label>';
         })->implode('').'</span>';
@@ -1082,7 +1087,34 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
             ->helperText('Optional · the code is saved on the CSN, and the CSN goes on the lorry')
             ->options(fn () => static::transferCodeOptions('transfer'))
             ->searchable()
+            // a user bound to one transfer code has no field: their code is the one (client, 8 Dec 2026)
+            ->visible(fn () => static::boundTransferCode() === null)
             ->columnSpanFull();
+    }
+
+    /**
+     * The one transfer code of a user bound to exactly one (Master Data -> Transfer Codes -> Staff); null for an
+     * admin, a user without a code, and a user with several (who picks among theirs). Such a user sees no transfer
+     * code field (client, 8 Dec 2026): "user J only sees lorry J and the CSNs under J" - the code is theirs.
+     */
+    public static function boundTransferCode(): ?string
+    {
+        $codes = static::staffTransferCodes();
+
+        return $codes !== null && count($codes) === 1 ? (string) $codes[0] : null;
+    }
+
+    /**
+     * The form data of a window whose transfer code field a bound user does not see: their code where none came.
+     * A CSN keeps the code it has ($data['csn_transfer_code'] stays empty, see withTransferCode's $onlyMissing).
+     */
+    public static function withBoundCode(array $data): array
+    {
+        if (($code = static::boundTransferCode()) !== null && blank($data['transfer_code'] ?? null) && ($data['task_type'] ?? null) !== 'incoming_psi') {
+            $data['transfer_code'] = $code;
+        }
+
+        return $data;
     }
 
     /**
@@ -1092,9 +1124,16 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
      *
      * @return array{0: Collection, 1: Collection} the CSNs to put on the lorry, and no subsheets
      */
-    public static function withTransferCode(Collection $csns, ?string $code): array
+    public static function withTransferCode(Collection $csns, ?string $code, ?int $lorryId = null): array
     {
+        static::$codeChanged = [];
         $code = trim((string) $code);
+        // a user bound to one code (no field): their code, on the CSNs that have none yet - never over another code
+        $onlyMissing = false;
+
+        if ($code === '' && ($bound = static::boundTransferCode()) !== null) {
+            [$code, $onlyMissing] = [$bound, true];
+        }
 
         if ($code === '') {
             return [$csns, collect()];
@@ -1108,13 +1147,34 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
             return [$csns, collect()];
         }
 
+        $refused = [];
+
         foreach ($csns as $csn) {
-            if ($csn->status !== CsnStatus::Cancelled && (int) $csn->transfer_code_id !== (int) $transferCode->id) {
-                $csn->forceFill(['transfer_code_id' => $transferCode->id])->save();
+            if ($csn->status === CsnStatus::Cancelled || (int) $csn->transfer_code_id === (int) $transferCode->id || ($onlyMissing && $csn->transfer_code_id)) {
+                continue;
+            }
+
+            // a CSN already on a lorry moves to that lorry's job of the new code; the change is on its audit log
+            // (client, 8 Dec 2026: J to O must not stay under job J)
+            // going to another lorry in the same step ($lorryId): the job of the new code is opened on that lorry
+            // only (assignSelection), none left behind on the lorry it leaves
+            try {
+                $on = $csn->deliveryOrder()->first();
+                $stays = ! $on || $lorryId === null || (int) $on->lorry_id === $lorryId;
+
+                if (app(\App\Domains\Dispatch\Actions\ChangeCsnTransferCode::class)->execute($csn, $transferCode, auth()->user(), $stays) && $on) {
+                    static::$codeChanged[] = (int) $csn->id;
+                }
+            } catch (Throwable $e) {
+                $refused[] = $csn->number.' ('.$e->getMessage().')';
             }
         }
 
-        return [$csns, collect()];
+        if ($refused !== []) {
+            Notification::make()->title('Transfer code not changed')->body(implode(', ', $refused))->warning()->send();
+        }
+
+        return [$csns->map(fn (ConsignmentNote $csn) => $csn->refresh()), collect()];
     }
 
     public static function assignLorryFormSchema(?Collection $subsheets = null, ?Collection $csns = null): array
@@ -1164,8 +1224,9 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
                 ->options(fn (Forms\Get $get) => static::transferCodeOptions($get('task_type')))
                 ->default($codes->count() === 1 ? $codes->first() : null)
                 ->searchable()
-                ->visible(fn (Forms\Get $get) => $get('task_type') !== 'incoming_psi')
-                ->required(fn (Forms\Get $get) => $get('task_type') !== 'incoming_psi');
+                // a user bound to one code has no field: a subsheet keeps its code, else theirs (client, 8 Dec 2026)
+                ->visible(fn (Forms\Get $get) => $get('task_type') !== 'incoming_psi' && static::boundTransferCode() === null)
+                ->required(fn (Forms\Get $get) => $get('task_type') !== 'incoming_psi' && static::boundTransferCode() === null);
             $fields[] = static::pickupCommissionField()
                 ->default($subsheets->count() === 1 && (float) $subsheets->first()->psi_amount > 0 ? number_format((float) $subsheets->first()->psi_amount, 2, '.', '') : null)
                 ->visible(fn (Forms\Get $get) => $get('task_type') === 'incoming_psi')
@@ -1182,6 +1243,9 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
      * @param  Collection<int, ConsignmentNote>  $records
      * @param  Collection<int, Subsheet>  $subsheets
      */
+    /** The CSNs already on a lorry whose transfer code withTransferCode just changed (their job followed). */
+    protected static array $codeChanged = [];
+
     public static function assignSelection(Collection $records, Collection $subsheets, array $data, $livewire = null): void
     {
         [$done, $doneSubsheets, $moved, $skipped] = [0, 0, 0, []];
@@ -1201,7 +1265,14 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
                 if ($main) {
                     // already on a lorry: move it to the lorry picked (a delivered / cancelled delivery is refused)
                     // the same lorry: skipped, unless another of its trips was chosen (moves Trip 1 -> Trip 2)
-                    if ((int) $main->lorry_id === (int) $lorry->id && (! $trip || (int) $main->job_sheet_id === (int) $trip->id)) {
+                    if ((int) $main->lorry_id === (int) $lorry->id && (! $trip || (int) $main->job_sheet_id === (int) $trip->id || $main->jobSheet?->parent_job_sheet_id === $trip->id)) {
+                        // the same lorry with a new transfer code: it moved to the job of that code, nothing skipped
+                        if (in_array((int) $record->id, static::$codeChanged, true)) {
+                            $done++;
+
+                            continue;
+                        }
+
                         $skipped[] = $record->number.' (already on '.$lorry->registration_no.')';
 
                         continue;
@@ -1229,7 +1300,7 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
                 app(CreateSubsheet::class)->assignToLorry($subsheet, $lorry, array_filter([
                     'task_type' => $data['task_type'] ?? null,
                     // a Pickup has no transfer code
-                    'transfer_code' => ($data['task_type'] ?? null) === 'incoming_psi' ? null : ($data['transfer_code'] ?? null),
+                    'transfer_code' => ($data['task_type'] ?? null) === 'incoming_psi' ? null : (($data['transfer_code'] ?? null) ?: (static::boundTransferCode() !== null ? ($subsheet->transfer_code ?: static::boundTransferCode()) : null)),
                 ], fn ($value) => filled($value)) + (($data['task_type'] ?? null) === 'incoming_psi' && is_numeric($data['psi_amount'] ?? null) ? ['psi_amount' => (float) $data['psi_amount']] : []));
                 $doneSubsheets++;
                 $moved += $wasAssigned ? 1 : 0;
@@ -1474,8 +1545,9 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
                 ->label('Transfer code')
                 ->options(fn (Forms\Get $get) => static::transferCodeOptions($get('task_type')))
                 ->searchable()
-                ->visible(fn (Forms\Get $get) => $get('task_type') !== 'incoming_psi')
-                ->required(fn (Forms\Get $get) => $get('task_type') !== 'incoming_psi'),
+                // a user bound to one transfer code has no field: the subsheet takes their code (client, 8 Dec 2026)
+                ->visible(fn (Forms\Get $get) => $get('task_type') !== 'incoming_psi' && static::boundTransferCode() === null)
+                ->required(fn (Forms\Get $get) => $get('task_type') !== 'incoming_psi' && static::boundTransferCode() === null),
             Forms\Components\Select::make('sub_lorry_ids')
                 ->label('Lorries')
                 ->helperText('Optional. One subsheet per lorry; without a lorry the subsheet is created now and assigned to a lorry later.')
@@ -1512,8 +1584,12 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
     /** Active transfer codes; a Pickup takes the incoming ones. @return array<string, string> */
     public static function transferCodeOptions(?string $type = null): array
     {
+        // a user bound to transfer codes picks among their own only (client, 8 Dec 2026)
+        $own = static::staffTransferCodes();
+
         return TransferCode::query()
             ->where('is_active', true)
+            ->when($own !== null, fn ($q) => $q->whereIn('code', $own))
             ->when($type === 'incoming_psi', fn ($q) => $q->where('type', 'incoming'))
             ->orderBy('code')
             ->get()
@@ -1690,6 +1766,7 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
     {
         $record->loadMissing('deliveryOrder');
         $action = app(CreateSubsheet::class);
+        $data = static::withBoundCode($data);
         $payload = [
             'task_type' => $data['task_type'] ?? $data['additional_task_type'] ?? null,
             'transfer_code' => $data['transfer_code'] ?? null,

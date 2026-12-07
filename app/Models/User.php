@@ -73,6 +73,26 @@ class User extends Authenticatable implements FilamentUser, HasTenants
         return $this->belongsTo(\App\Domains\MasterData\Models\SaLocation::class);
     }
 
+    /**
+     * The roles offered in the admin's Salesperson fields (client, 8 Dec 2026): a storekeeper may give the price and
+     * is then the salesperson handling the order. The customer portal keeps the salespersons only.
+     */
+    public const ORDER_HANDLER_ROLES = ['salesperson', 'storekeeper'];
+
+    /** The users offered as an order's salesperson: salespersons and storekeepers. */
+    public function scopeOrderHandlers($query)
+    {
+        return $query->role(self::ORDER_HANDLER_ROLES);
+    }
+
+    /** "(Salesperson)" / "(Storekeeper)" behind a name in the Salesperson fields. */
+    public function orderHandlerRoleLabel(): string
+    {
+        $roles = $this->roles->pluck('name')->intersect(self::ORDER_HANDLER_ROLES)->map(fn (string $r) => \Illuminate\Support\Str::headline($r));
+
+        return $roles->isEmpty() ? '' : ' ['.$roles->implode(' / ').']';
+    }
+
     public function isSalesperson(): bool
     {
         return $this->hasRole('salesperson');

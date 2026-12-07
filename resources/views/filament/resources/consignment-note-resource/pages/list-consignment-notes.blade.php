@@ -16,6 +16,13 @@
         .fi-resource-consignment-notes .csn-ctype { display: inline-block; margin-left: .3rem; padding: 0 .35rem; border-radius: .25rem; border: 1px solid; font-size: .62rem; font-weight: 700; line-height: 1.5; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; vertical-align: middle; }
         .fi-resource-consignment-notes .csn-ctype-cash { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
         .fi-resource-consignment-notes .csn-ctype-code { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
+        /* transferred from / to another company (client, 8 Dec 2026) */
+        .fi-resource-consignment-notes .csn-ctype-moved { background: #ecfeff; color: #0e7490; border-color: #a5f3fc; }
+        .dark .fi-resource-consignment-notes .csn-ctype-moved { background: rgb(14 116 144 / .3); color: #67e8f9; border-color: rgb(34 211 238 / .35); }
+        /* the Branch column: as narrow as its tag (client, 8 Dec 2026: less to scroll sideways) */
+        .fi-resource-consignment-notes .fi-ta-table td.fi-table-cell-sa-prefix, .fi-resource-consignment-notes .fi-ta-table th.fi-table-header-cell-sa-prefix { width: 1%; white-space: nowrap; }
+        .fi-resource-consignment-notes .fi-ta-table td.fi-table-cell-sa-prefix .fi-ta-text { padding-left: .5rem; padding-right: .25rem; }
+        .fi-resource-consignment-notes .fi-ta-table th.fi-table-header-cell-sa-prefix { padding-left: .5rem; padding-right: .25rem; }
         .dark .fi-resource-consignment-notes .csn-ctype-code { background: rgb(91 33 182 / .3); color: #c4b5fd; border-color: rgb(139 92 246 / .35); }
         .fi-resource-consignment-notes .csn-ctype-cod { background: #fffbeb; color: #b45309; border-color: #fde68a; }
         .fi-resource-consignment-notes .csn-ctype-term { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
@@ -46,7 +53,13 @@
            wide enough for "1 PALLET · ITEM", the notes under the number may wrap */
         .fi-resource-consignment-notes.fi-resource-list-records-page .fi-ta-table td .fi-ta-text,
         .fi-resource-consignment-notes.fi-resource-list-records-page .fi-ta-table th.fi-ta-header-cell { padding-left: .5rem; padding-right: .5rem; }
-        .fi-resource-consignment-notes td.fi-table-cell-items-summary { min-width: 11rem; max-width: 16rem; }
+        .fi-resource-consignment-notes td.fi-table-cell-items-summary { min-width: 9rem; max-width: 16rem; }
+        /* a smaller list, less to scroll sideways (client, 8 Dec 2026): less space left and right of every cell; a
+           long status ("Pending lorry assignment") takes two lines */
+        .fi-resource-consignment-notes .fi-ta-table td .fi-ta-text { padding-left: .5rem; padding-right: .5rem; }
+        .fi-resource-consignment-notes .fi-ta-table th.fi-ta-header-cell { padding-left: .5rem; padding-right: .5rem; }
+        .fi-resource-consignment-notes td.fi-table-cell-status .fi-badge, .fi-resource-consignment-notes td.fi-table-cell-delivery-status .fi-badge { max-width: 7.5rem; white-space: normal; text-align: left; line-height: 1.25; }
+        .fi-resource-consignment-notes td.fi-table-cell-status .fi-badge .truncate, .fi-resource-consignment-notes td.fi-table-cell-delivery-status .fi-badge .truncate { white-space: normal; overflow: visible; }
         .fi-resource-consignment-notes td.fi-table-cell-number .fi-ta-text-item + p, .fi-resource-consignment-notes td.fi-table-cell-number p { white-space: normal; max-width: 15rem; }
 
         /* lorry plate with a lorry icon (the CSN's lorry, each subsheet's) */
@@ -381,7 +394,16 @@
                 if (! l.width || ! b.width) return;
                 table.style.setProperty('--og-sub-tick-left', Math.round(b.left - l.left - (parseFloat(getComputedStyle(line).borderLeftWidth) || 0)) + 'px');
             });
-            const later = () => setTimeout(place, 0);
+            // measured again once the table has settled: a filter or a column switched on / off changes the widths
+            // after the first measure, and the tick boxes were left in the next column (client, 8 Dec 2026)
+            const later = () => [0, 150, 600].forEach((ms) => setTimeout(place, ms));
+            // the number column sticks while the table scrolls sideways: its distance to the tick-box column changes
+            let frame = 0;
+            document.addEventListener('scroll', (event) => {
+                if (! (event.target instanceof Element) || ! event.target.closest('.fi-resource-consignment-notes')) return;
+                cancelAnimationFrame(frame);
+                frame = requestAnimationFrame(place);
+            }, { capture: true, passive: true });
 
             document.addEventListener('livewire:initialized', () => {
                 Livewire.hook('commit', ({ succeed }) => succeed(later));

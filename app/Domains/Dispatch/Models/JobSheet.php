@@ -133,6 +133,33 @@ class JobSheet extends Model
         return $this->kind === 'transfer';
     }
 
+    /**
+     * The jobs carrying a number in the month of a date: a job number restarts every month (client, 8 Dec 2026), so
+     * it is unique within the month of the job's date only.
+     */
+    public function scopeNumberedInMonth($query, string $number, $date)
+    {
+        $date = \Illuminate\Support\Carbon::parse($date ?? now());
+
+        return $query->where('number', $number)
+            ->whereDate('operating_date', '>=', $date->copy()->startOfMonth()->toDateString())
+            ->whereDate('operating_date', '<=', $date->copy()->endOfMonth()->toDateString());
+    }
+
+    /**
+     * A job of a transfer code with nothing left on it (client, 8 Dec 2026: its CSNs were moved to another code's
+     * job). The system keeps it; the job says so and the user removes it.
+     */
+    public function hasNothingLeft(): bool
+    {
+        return $this->isTransfer()
+            && $this->status === JobSheetStatus::Draft
+            && ! $this->tasks()->exists()
+            && ! $this->deliveryOrders()->exists()
+            && ! $this->subsheets()->exists()
+            && ! $this->transferJobSheets()->exists();
+    }
+
     /** A transfer job sheet nobody has picked up yet. */
     public function isUnassigned(): bool
     {

@@ -100,6 +100,9 @@ class JobSheetPdfController
             $dos = $waiting->map(fn (Subsheet $subsheet) => (object) ['id' => $subsheet->id, 'number' => $subsheet->number, 'subsheet_id' => $subsheet->id, 'consignment_note_id' => $subsheet->consignment_note_id])->values();
         }
 
+        // a pickup without a commission amount for its driver is not printed (client, 8 Dec 2026)
+        $dos = $dos->reject(fn ($do) => $do->subsheet_id && ($subsheets[$do->subsheet_id] ?? null)?->isPickupWithoutCommission())->values();
+
         $csns = ConsignmentNote::query()
             ->with(['fromLocation:id,name', 'toLocation:id,name', 'lines'])
             ->whereIn('id', $dos->pluck('consignment_note_id')->filter()->all())

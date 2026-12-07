@@ -65,10 +65,11 @@ class ResolveJobSheet
         // lorry, day and trip number are unique together)
         $tripNo = (int) JobSheet::query()->where('lorry_id', $lorry->id)->whereDate('operating_date', $date)->max('trip_no') + 1;
 
-        // a job created by hand may already carry the next number (free text, 26 Nov 2026): skip the numbers in use
+        // the number restarts every month, by the job's date (client, 8 Dec 2026). A job created by hand may already
+        // carry the next number (free text, 26 Nov 2026): skip the numbers in use that month
         do {
-            $number = $this->numbering->next($lorry->branch, DocumentType::JobSheet);
-        } while (JobSheet::query()->withoutGlobalScopes()->where('number', $number)->exists());
+            $number = $this->numbering->nextJob($lorry->branch, \Illuminate\Support\Carbon::parse($date));
+        } while (JobSheet::query()->withoutGlobalScopes()->numberedInMonth($number, $date)->exists());
 
         return JobSheet::query()->create([
             'number' => $number,

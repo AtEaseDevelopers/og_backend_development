@@ -34,11 +34,12 @@
         <span>Drivers: @foreach ($drivers as $name => $amount)<strong>{{ $name }}</strong> RM {{ number_format($amount, 2) }}@if (! $loop->last) · @endif @endforeach</span>
     </div>
 
-    {{-- date first, then the job sheets of the day (expandable), then the CSNs of a job sheet (user, 3 Nov 2026) --}}
-    @php
-        $byDate = $lines->groupBy(fn ($line) => $line->deliveryOrder?->jobSheet?->operating_date?->format('Y-m-d') ?? '')->sortKeysDesc();
-    @endphp
-    @forelse ($byDate as $date => $dateLines)
+    {{-- one table in the columns of the client's Commission Adjustment Processing screen, with the tick boxes and
+         the adjustment above (client, 8 Dec 2026); it was a card per day and job (user, 3 Nov 2026) --}}
+    @if ($lines->isNotEmpty())
+        @include('filament.resources.commission-batch-resource.partials.commission-lines-sheet', ['lines' => $lines, 'editable' => $editable])
+    @endif
+    @forelse ([] as $date => $dateLines)
         @php $daySheets = $dateLines->groupBy(fn ($line) => (int) ($line->deliveryOrder?->job_sheet_id ?? 0)); @endphp
         <div class="cml-card" x-data="{ open: true }">
             <div class="cml-head" style="cursor:pointer" x-on:click="open = ! open" title="Show / hide the jobs of this day">
@@ -71,8 +72,10 @@
             </div>
         </div>
     @empty
-        <p class="text-sm text-gray-500 dark:text-gray-400">No commission line for this lorry in the batch.</p>
     @endforelse
+    @if ($lines->isEmpty())
+        <p class="text-sm text-gray-500 dark:text-gray-400">No commission line for this lorry in the batch.</p>
+    @endif
 
     @if ($editable && $lines->isNotEmpty())
         <div class="cml-actions">

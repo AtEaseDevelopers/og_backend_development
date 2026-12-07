@@ -189,6 +189,36 @@ class ViewConsignmentNote extends ViewRecord
                         Notification::make()->title($e->getMessage())->danger()->send();
                     }
                 }),
+            // the CSN's transfer code changed (client, 8 Dec 2026: J to O): on a lorry already, it moves to that lorry's
+            // job of the new code at once; the change is on the audit log. Not for a user bound to transfer codes
+            Actions\Action::make('changeTransferCode')
+                ->label('Change transfer code')
+                ->icon('heroicon-o-arrows-right-left')
+                ->color('gray')
+                ->visible(fn (): bool => Permissions::can(ConsignmentNoteResource::class, 'edit')
+                    && ConsignmentNoteResource::staffTransferCodes() === null
+                    && ! $record->isMovedIn()
+                    && ! in_array($record->status, [CsnStatus::Cancelled, CsnStatus::Delivered], true))
+                ->modalHeading('Change the transfer code of '.$record->number)
+                ->modalDescription('A CSN on a lorry moves to that lorry\'s job of the new code. The old job is kept.')
+                ->modalSubmitActionLabel('Change')
+                ->form([
+                    \Filament\Forms\Components\Select::make('transfer_code')
+                        ->label('Transfer code')
+                        ->placeholder('None')
+                        ->options(fn () => ConsignmentNoteResource::transferCodeOptions('transfer'))
+                        ->default(fn () => $record->transferCode?->code)
+                        ->searchable(),
+                ])
+                ->action(function (array $data) use ($record): void {
+                    try {
+                        $code = filled($data['transfer_code'] ?? null) ? \App\Domains\MasterData\Models\TransferCode::query()->where('code', $data['transfer_code'])->firstOrFail() : null;
+                        $changed = app(\App\Domains\Dispatch\Actions\ChangeCsnTransferCode::class)->execute($record->fresh(), $code, auth()->user());
+                        Notification::make()->title($changed ? 'Transfer code changed to '.($code?->code ?? 'none') : 'The transfer code is the same')->success()->send();
+                    } catch (Throwable $e) {
+                        Notification::make()->title('Transfer code not changed')->body(ucfirst($e->getMessage()))->danger()->send();
+                    }
+                }),
             Actions\Action::make('addSubsheets')
                 ->label('Add Subsheets')
                 ->icon('heroicon-o-document-duplicate')

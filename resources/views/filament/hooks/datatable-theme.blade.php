@@ -135,4 +135,14 @@
         max-height: min(70vh, 640px);
         overflow-y: auto;
     }
+    /* "Select all N" and "Deselect all" above a table: buttons, not underlined text (user, 8 Dec 2026) */
+    .fi-ta-selection-indicator .fi-link { padding: .25rem .7rem; border: 1px solid rgb(203 213 225); border-radius: .45rem; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .05); text-decoration: none !important; }
+    .fi-ta-selection-indicator .fi-link .fi-link-label, .fi-ta-selection-indicator .fi-link span { text-decoration: none !important; }
+    .fi-ta-selection-indicator .fi-link:hover { background: rgb(241 245 249); }
+    .fi-ta-selection-indicator .fi-link.fi-color-danger { border-color: rgb(252 165 165); }
+    .fi-ta-selection-indicator .fi-link.fi-color-danger:hover { background: rgb(254 242 242); }
+    .dark .fi-ta-selection-indicator .fi-link { background: rgb(255 255 255 / .05); border-color: rgb(71 85 105); }
+    .dark .fi-ta-selection-indicator .fi-link:not(.fi-color-danger) span { color: rgb(226 232 240); }
+    .dark .fi-ta-selection-indicator .fi-link:hover { background: rgb(255 255 255 / .1); }
+    .dark .fi-ta-selection-indicator .fi-link.fi-color-danger { border-color: rgb(248 113 113 / .5); }
 </style>

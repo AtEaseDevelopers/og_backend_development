@@ -37,6 +37,9 @@ class KlTransferCodeCommissionTest extends TestCase
     {
         $this->seed();
         Permissions::flush();
+        // the waiting transfer jobs made before 8 Dec 2026 (a subsheet's job is now made when it is put on a lorry):
+        // still picked up as before
+        config(['og.dispatch.waiting_transfer_jobs' => true]);
 
         $kl = Branch::query()->where('code', 'KL')->firstOrFail();
         $company = Company::query()->where('code', 'KL')->firstOrFail();
@@ -113,6 +116,8 @@ class KlTransferCodeCommissionTest extends TestCase
         // code J (40 / 40), general goods: the main lorry 1,000 x 40% x 73% = 292
         $j = $csn();
         $leg = app(CreateSubsheet::class)->forCsn($j, ['transfer_code' => 'ZJ', 'task_type' => 'transfer']);
+        app(TransferJobSheets::class)->place($leg);
+        $leg = $leg->fresh();
         $this->assertSame(292.0, $main($j)['amount']);
         // the subsheet given to the main lorry and its driver: the sub share is not paid (one part only)
         app(TransferJobSheets::class)->assign(JobSheet::query()->findOrFail($leg->job_sheet_id), $lorryA);
@@ -139,6 +144,14 @@ class KlTransferCodeCommissionTest extends TestCase
         $this->assertSame(371.1, $shares->splitFor($leg->fresh()->deliveryOrder)['amount']);
         $this->assertSame(692.0, $main($j)['base']);
         $this->assertStringContainsString('less pickup RM 50.00', $main($j)['formula']);
+        // the pickup is listed on its job's page; without a commission amount it is not (client, 8 Dec 2026), nor printed
+        $listed = fn () => collect(app(\App\Support\JobSheetViewData::class)->for($pickup->fresh()->deliveryOrder->jobSheet->fresh())['grouped_tasks'])->pluck('code')->all();
+        $this->assertContains($pickup->number, $listed());
+        $this->assertFalse($pickup->fresh()->isPickupWithoutCommission());
+        $pickup->update(['psi_amount' => 0]);
+        $this->assertNotContains($pickup->number, $listed());
+        $this->assertSame(200, \App\Http\Controllers\Admin\JobSheetPdfController::build($pickup->fresh()->deliveryOrder->jobSheet)->stream()->getStatusCode());
+        $pickup->update(['psi_amount' => 50]);
         // without the pickup the figures are back
         $pickup->deliveryOrder->update(['status' => \App\Enums\DeliveryOrderStatus::Cancelled]);
 
@@ -150,6 +163,8 @@ class KlTransferCodeCommissionTest extends TestCase
         // code T (50 / 50) with another lorry: 500 each, no goods rate
         $t = $csn();
         $tLeg = app(CreateSubsheet::class)->forCsn($t, ['transfer_code' => 'ZT', 'task_type' => 'transfer']);
+        app(TransferJobSheets::class)->place($tLeg);
+        $tLeg = $tLeg->fresh();
         app(TransferJobSheets::class)->assign(JobSheet::query()->findOrFail($tLeg->job_sheet_id), $lorryB);
         $this->assertSame(500.0, $main($t)['amount']);
         $this->assertSame(500.0, $shares->splitFor($tLeg->fresh()->deliveryOrder)['amount']);

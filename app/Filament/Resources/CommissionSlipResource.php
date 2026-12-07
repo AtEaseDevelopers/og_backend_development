@@ -75,25 +75,21 @@ class CommissionSlipResource extends Resource
                 Infolists\Components\TextEntry::make('deductions')->money('MYR'),
                 Infolists\Components\TextEntry::make('status')->badge(),
             ])->columns(3),
-            Infolists\Components\RepeatableEntry::make('lines')
+            // the lines as one table, the formula under each row (user, 8 Dec 2026: the boxes were hard to read)
+            Infolists\Components\Section::make('Lines')
                 ->schema([
-                    Infolists\Components\TextEntry::make('deliveryOrder.number')->label('DO'),
-                    Infolists\Components\TextEntry::make('consignmentNote.number')->label('CSN'),
-                    Infolists\Components\TextEntry::make('line_type')->badge(),
-                    Infolists\Components\TextEntry::make('amount')->money('MYR'),
-                    Infolists\Components\IconEntry::make('is_eligible')->boolean()->label('Eligible'),
-                    Infolists\Components\IconEntry::make('is_hidden')->boolean()->label('Hidden'),
-                    Infolists\Components\IconEntry::make('is_carry_forward')->boolean()->label('Carry fwd'),
-                    Infolists\Components\TextEntry::make('notes')->columnSpanFull(),
+                    Infolists\Components\ViewEntry::make('lines_table')->hiddenLabel()->view('filament.infolists.commission-slip-lines'),
                 ])
-                ->columns(4),
+                ->columnSpanFull(),
             Infolists\Components\RepeatableEntry::make('adjustments')
                 ->schema([
                     Infolists\Components\TextEntry::make('amount')->money('MYR'),
                     Infolists\Components\TextEntry::make('reason'),
                     Infolists\Components\TextEntry::make('adjustedBy.name')->label('By'),
                 ])
-                ->columns(3),
+                ->columns(3)
+                ->columnSpanFull()
+                ->visible(fn (CommissionSlip $record) => $record->adjustments()->exists()),
             Infolists\Components\Section::make('PO / PI')->schema([
                 Infolists\Components\TextEntry::make('purchaseOrder.po_number')->label('PO'),
                 Infolists\Components\TextEntry::make('purchaseOrder.pi_number')->label('PI'),

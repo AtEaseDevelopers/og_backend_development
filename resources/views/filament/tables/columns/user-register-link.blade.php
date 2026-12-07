@@ -1,8 +1,10 @@
-{{-- Master Data -> Users, "Register link" (user, 17 Nov 2026): a button that copies the salesperson's customer
-     registration link; nothing for other staff or when the link is disabled for the user. --}}
+{{-- Master Data -> Users, "Register link" (user, 17 Nov 2026): a button that copies the user's customer
+     registration link, for every user it is allowed for (user, 8 Dec 2026: it was the salespersons only). A
+     salesperson's link selects them on the register page; another user's is the public page, salesperson left blank.
+     Nothing when the link is disabled for the user. --}}
 @php
     $record = $getRecord();
-    $link = $record->hasRole('salesperson') && $record->registerLinkAllowed() ? $record->registerLink() : null;
+    $link = $record->registerLinkAllowed() ? $record->registerLink() : null;
 @endphp
 <div class="px-3 py-2">
     @if ($link)

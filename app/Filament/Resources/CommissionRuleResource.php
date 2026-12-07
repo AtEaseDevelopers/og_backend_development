@@ -72,11 +72,27 @@ class CommissionRuleResource extends Resource
                 Tables\Columns\TextColumn::make('sourceBranch.code')->label('Company')->placeholder('All'),
                 Tables\Columns\TextColumn::make('split_type')->badge(),
                 Tables\Columns\TextColumn::make('rate_percent')->suffix('%'),
+                // what the rule applies, in plain figures (user, 8 Dec 2026): the drivers' share and O&G's share of
+                // the freight, and each driver's part when it is shared
+                Tables\Columns\TextColumn::make('applies')
+                    ->label('Applies')
+                    ->state(fn (CommissionRule $record): string => 'Drivers '.static::percent((float) $record->rate_percent).' · O&G '.static::percent(100 - (float) $record->rate_percent))
+                    ->description(function (CommissionRule $record): ?string {
+                        $drivers = match ($record->split_type) { 'split_2' => 2, 'split_3' => 3, 'split_4' => 4, default => 1 };
+
+                        return $drivers > 1 ? $drivers.' drivers: '.static::percent((float) $record->rate_percent / $drivers).' each' : null;
+                    }),
                 Tables\Columns\IconColumn::make('is_active')->boolean(),
             ])
             ->actions([
                 Tables\Actions\EditAction::make(),
             ]);
+    }
+
+    /** 72% / 12.5%: no needless decimals. */
+    protected static function percent(float $value): string
+    {
+        return rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.').'%';
     }
 
     public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder

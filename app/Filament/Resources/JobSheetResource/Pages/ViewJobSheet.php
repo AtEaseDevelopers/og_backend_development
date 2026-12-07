@@ -30,6 +30,15 @@ class ViewJobSheet extends ViewRecord
         $this->lorryId = $jobSheet->lorry_id;
     }
 
+    /** A job of a transfer code with nothing left on it says so (client, 8 Dec 2026); the user removes it. */
+    public function getSubheading(): ?string
+    {
+        /** @var JobSheet $record */
+        $record = $this->getRecord();
+
+        return $record->hasNothingLeft() ? 'Nothing left on this job: its CSNs were moved to another transfer code. Remove it if it is not needed.' : null;
+    }
+
     public function getTitle(): string
     {
         /** @var JobSheet $record */
@@ -100,6 +109,28 @@ class ViewJobSheet extends ViewRecord
                 ->label('Audit Log')
                 ->color('gray')
                 ->url(fn (): string => JobSheetResource::getUrl('audit-log', ['record' => $record])),
+            // nothing left on a transfer code's job: the system keeps it, the user removes it (client, 8 Dec 2026)
+            Actions\Action::make('removeEmptyJob')
+                ->label('Remove job')
+                ->icon('heroicon-o-trash')
+                ->color('danger')
+                ->visible(fn (): bool => $record->hasNothingLeft() && \App\Support\Permissions::can(JobSheetResource::class, 'edit'))
+                ->requiresConfirmation()
+                ->modalHeading(fn () => 'Remove '.$record->number.'?')
+                ->modalDescription('Nothing is left on this job. It is removed for good.')
+                ->action(function () use ($record) {
+                    try {
+                        app(\App\Domains\Dispatch\Actions\ChangeCsnTransferCode::class)->removeEmptyJob($record);
+                    } catch (\Throwable $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+
+                        return null;
+                    }
+
+                    Notification::make()->title($record->number.' removed')->success()->send();
+
+                    return redirect(JobSheetResource::getUrl('index'));
+                }),
             // a transfer job sheet waiting to be picked up (client's BA, 3 Nov 2026)
             Actions\Action::make('assignJobSheet')
                 ->label('Assign job')

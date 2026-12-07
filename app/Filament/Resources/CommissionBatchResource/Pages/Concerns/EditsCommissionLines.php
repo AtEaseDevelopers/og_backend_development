@@ -19,6 +19,15 @@ trait EditsCommissionLines
     /** Line id → RM, as entered. @var array<string, string> */
     public array $amounts = [];
 
+    /** The lines ticked for the adjustment above the table (client, 8 Dec 2026). @var array<int, string> */
+    public array $ticked = [];
+
+    /** 'percent' or 'fixed' (RM). */
+    public string $adjustType = 'percent';
+
+    /** As entered; a minus takes off. */
+    public string $adjustValue = '';
+
     abstract protected function linesQuery(): Builder;
 
     abstract public function getBatch(): CommissionBatch;
@@ -67,6 +76,44 @@ trait EditsCommissionLines
         } catch (Throwable $e) {
             Notification::make()->title($e->getMessage())->danger()->send();
         }
+    }
+
+    /**
+     * The adjustment above the table on the ticked lines (client, 8 Dec 2026, as on their Commission Adjustment
+     * Processing screen): a percentage or a fixed RM amount, added to the line's SYSTEM commission (a minus takes
+     * off; never below 0). Applying again replaces the adjustment, it does not pile up. Kept by Save, as an amount
+     * typed in the row.
+     */
+    public function applyAdjustment(): void
+    {
+        if (! $this->editable()) {
+            return;
+        }
+
+        if (! is_numeric($this->adjustValue)) {
+            Notification::make()->title('Key in the adjustment: a % or an amount.')->warning()->send();
+
+            return;
+        }
+
+        $value = (float) $this->adjustValue;
+        $ticked = array_map('strval', $this->ticked);
+        $lines = $this->lines()->filter(fn (CommissionLineItem $line) => in_array((string) $line->id, $ticked, true));
+
+        if ($lines->isEmpty()) {
+            Notification::make()->title('Tick the rows to adjust first.')->warning()->send();
+
+            return;
+        }
+
+        foreach ($lines as $line) {
+            $system = (float) ($line->system_amount ?? $line->amount);
+            $new = $this->adjustType === 'fixed' ? $system + $value : $system * (1 + $value / 100);
+            $this->amounts[(string) $line->id] = number_format(max(0, round($new, 2)), 2, '.', '');
+        }
+
+        $this->ticked = [];
+        Notification::make()->title($lines->count().' row(s) adjusted. Save to keep.')->success()->send();
     }
 
     /** The amount now entered for a line (RM), for the totals. */
