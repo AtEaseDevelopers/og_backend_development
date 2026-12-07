@@ -67,7 +67,7 @@
                 </div>
                 <div class="fd-filter-field">
                     <label class="fd-filter-label" for="filterStatus">Status</label>
-                    <div id="filterStatus" class="fd-filter-status">Failed</div>
+                    <div id="filterStatus" class="fd-filter-status">Failed · At warehouse</div>
                 </div>
             </div>
             <div class="fd-filter-grid fd-filter-grid-bottom">
@@ -130,7 +130,11 @@
                             <td>{{ $display($row['destination'] ?? null) }}</td>
                             <td>{{ $display($row['date'] ?? null) }}</td>
                             <td>
-                                <span class="fd-status-badge">{{ strtoupper($display($row['status_label'] ?? null)) }}</span>
+                                {{-- back at the warehouse, waiting for a lorry (client, 6 Dec 2026): amber, with where and when it was received --}}
+                                <span class="fd-status-badge" @if ($row['waiting'] ?? false) style="background:rgb(254 243 199);color:rgb(146 64 14)" @endif>{{ mb_strtoupper($display($row['status_label'] ?? null)) }}</span>
+                                @if ($row['received'] ?? null)
+                                    <div style="font-size:.72rem;color:rgb(100 116 139);margin-top:.15rem">{{ $row['received'] }}</div>
+                                @endif
                             </td>
                         </tr>
                     @empty
@@ -142,4 +146,6 @@
             </table>
         </div>
     </div>
+    {{-- this page draws its own table, so the windows of the header buttons (Receive at warehouse) are drawn here --}}
+    <x-filament-actions::modals />
 </x-filament-panels::page>

@@ -214,6 +214,17 @@ class ConsignmentNote extends Model
         return $this->hasMany(Subsheet::class);
     }
 
+    /** Goods given back to the customer, and the Credit Notes issued for them (client, 6 Dec 2026). */
+    public function goodsReturnSlips(): HasMany
+    {
+        return $this->hasMany(\App\Domains\Billing\Models\GoodsReturnSlip::class);
+    }
+
+    public function creditNotes(): HasMany
+    {
+        return $this->hasMany(\App\Domains\Billing\Models\CreditNote::class);
+    }
+
     public function breakBulks(): HasMany
     {
         return $this->hasMany(\App\Domains\Delivery\Models\BreakBulk::class);

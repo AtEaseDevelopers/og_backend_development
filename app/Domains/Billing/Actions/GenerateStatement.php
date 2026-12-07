@@ -53,6 +53,22 @@ class GenerateStatement
             ]);
         }
 
+        // Credit Notes (client, 6 Dec 2026): each takes its amount off the balance
+        foreach (\App\Domains\Billing\Models\CreditNote::query()
+            ->where('customer_id', $customer->id)
+            ->where('source_branch_id', $branchId)
+            ->whereDate('credit_date', '<=', $statementDate)
+            ->get() as $note) {
+            $transactions->push([
+                'date' => $note->credit_date?->toDateString(),
+                'type' => 'credit_note',
+                'reference' => $note->number,
+                'debit' => 0,
+                'credit' => (float) $note->total_amount,
+                'due_date' => null,
+            ]);
+        }
+
         $transactions = $transactions->sortBy('date')->values();
         $running = 0.0;
         $rows = $transactions->map(function (array $row) use (&$running) {

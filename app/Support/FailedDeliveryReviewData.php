@@ -53,8 +53,6 @@ class FailedDeliveryReviewData
                     $do->where('company_id', $companyId);
                 }
 
-                $do->whereHas('jobSheet', fn (Builder $js) => $js->whereDate('operating_date', $date));
-
                 if (filled($filters['branch_id'] ?? null)) {
                     $do->where('source_branch_id', $filters['branch_id']);
                 }
@@ -82,6 +80,12 @@ class FailedDeliveryReviewData
                 }
             });
 
+        // the day's failed deliveries, and every one back at the warehouse still waiting for a lorry (client, 6 Dec
+        // 2026): those stay on the list whatever the day, until they are reassigned
+        $query->where(fn (Builder $q) => $q
+            ->where(fn (Builder $w) => $w->whereNotNull('received_at')->whereNull('replacement_do_id'))
+            ->orWhereHas('deliveryOrder.jobSheet', fn (Builder $js) => $js->whereDate('operating_date', $date)));
+
         return $query;
     }
 
@@ -101,7 +105,9 @@ class FailedDeliveryReviewData
             'lorry' => $do?->lorry?->registration_no,
             'destination' => $this->formatDestination($csn?->delivery_city, $csn?->delivery_state, $csn?->delivery_address),
             'date' => $do?->jobSheet?->operating_date?->format('d/m/Y') ?? $failed->failed_at?->format('d/m/Y') ?? $date->format('d/m/Y'),
-            'status_label' => 'Failed',
+            'status_label' => $failed->statusLabel(),
+            'waiting' => $failed->isWaitingAtWarehouse(),
+            'received' => $failed->received_at ? trim(($failed->received_location ?: 'Warehouse').' · '.$failed->received_at->format('d/m/Y H:i')) : null,
         ];
     }
 

@@ -56,23 +56,25 @@ class ReassignFailedDelivery
                 ? \Illuminate\Support\Carbon::parse($operatingDate)->toDateString()
                 : now()->toDateString();
 
-            $jobSheet = JobSheet::query()->firstOrCreate(
-                [
+            // the lorry's job of that day (its latest trip), else a new one; matched by the day, not the stored text
+            $jobSheet = JobSheet::query()
+                ->where('lorry_id', $lorry->id)
+                ->whereDate('operating_date', $date)
+                ->orderByDesc('trip_no')
+                ->first()
+                ?? JobSheet::query()->create([
                     'lorry_id' => $lorry->id,
                     'operating_date' => $date,
-                ],
-                [
                     'number' => $this->numbering->next($lorry->branch, DocumentType::JobSheet),
                     'operating_branch_id' => $lorry->branch_id,
                     'driver_id' => $driverId ?? $lorry->default_driver_id,
                     'status' => JobSheetStatus::Draft,
                     'is_shared_dispatch' => $original->source_branch_id !== $lorry->branch_id,
-                ]
-            );
+                ]);
 
             if ($option === 'standard') {
                 // Move the same DO to the replacement job sheet; original driver gets no commission later.
-                $failed->update(['reassignment_option' => 'standard']);
+                $failed->update(['reassignment_option' => 'standard', 'reassigned_at' => now(), 'reassigned_by' => $actor->id]);
 
                 if ($original->job_sheet_id && $original->job_sheet_id !== $jobSheet->id) {
                     $this->transfer->execute(
@@ -125,6 +127,8 @@ class ReassignFailedDelivery
             $failed->update([
                 'reassignment_option' => 'duplicate',
                 'replacement_do_id' => $newDo->id,
+                'reassigned_at' => now(),
+                'reassigned_by' => $actor->id,
             ]);
 
             return $newDo->load(['jobSheet', 'lorry', 'driver', 'consignmentNote']);

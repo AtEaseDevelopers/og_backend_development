@@ -80,6 +80,8 @@ class Permissions
         'dispatch.transfer_task' => ['group' => 'CSN & Dispatch', 'label' => 'Move a delivery to another lorry or driver', 'kinds' => ['Edit'], 'roles' => self::DISPATCH],
         'billing.review_payment' => ['group' => 'Billing', 'label' => 'Review a payment (approve or reject)', 'kinds' => ['Approve'], 'roles' => ['super_admin', 'branch_admin', 'branch_manager', 'finance', 'counter']],
         'billing.edit_payment' => ['group' => 'Billing', 'label' => 'Edit a recorded payment', 'kinds' => ['Edit'], 'roles' => ['super_admin', 'branch_admin', 'branch_manager', 'finance', 'counter']],
+        // goods returned and the invoice amount changes (client, 6 Dec 2026)
+        'billing.credit_note' => ['group' => 'Billing', 'label' => 'Issue a Credit Note (goods returned)', 'kinds' => ['Create'], 'roles' => ['super_admin', 'branch_admin', 'branch_manager', 'finance']],
         'customers.portal_approvals' => ['group' => 'Customers', 'label' => 'Portal registrations and customer profile changes', 'kinds' => ['Approve'], 'roles' => ['super_admin', 'branch_manager', 'finance']],
         'reports.view' => ['group' => 'Reports & Integrations', 'label' => 'Reports', 'kinds' => ['View'], 'roles' => ['super_admin', 'branch_admin', 'branch_manager', 'finance', 'dispatcher']],
         'integrations.autocount' => ['group' => 'Reports & Integrations', 'label' => 'AutoCount Sync', 'kinds' => ['View', 'Edit'], 'roles' => ['super_admin', 'finance', 'branch_manager']],
@@ -123,6 +125,7 @@ class Permissions
         Resources\PaymentResource::class => 'billing.view',
         Resources\PaymentSubmissionResource::class => 'billing.view',
         Resources\RefundNoteResource::class => 'billing.view',
+        Resources\CreditNoteResource::class => 'billing.view',
         Resources\StatementResource::class => 'billing.view',
         Pages\CodListing::class => 'billing.view',
         Pages\CodReconciliation::class => 'billing.view',

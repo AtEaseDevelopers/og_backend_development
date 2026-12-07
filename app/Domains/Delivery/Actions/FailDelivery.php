@@ -33,6 +33,8 @@ class FailDelivery
             $failed = FailedDelivery::query()->create([
                 'delivery_order_id' => $do->id,
                 'driver_id' => $driver->id,
+                'lorry_id' => $do->lorry_id,
+                'job_sheet_id' => $do->job_sheet_id,
                 'reason' => $data['reason'],
                 'remarks' => $data['remarks'] ?? null,
                 'photo_paths' => $data['photo_paths'] ?? null,

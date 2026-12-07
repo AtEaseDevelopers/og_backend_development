@@ -29,7 +29,7 @@ class StatementData
         $from = $from ? Carbon::parse($from)->startOfDay() : null;
 
         $invoices = Invoice::query()
-            ->with('payments')
+            ->with(['payments', 'creditNotes'])
             ->where('customer_id', $customer->id)
             ->whereDate('invoice_date', '<=', $to)
             ->whereNot('status', InvoiceStatus::Cancelled->value)
@@ -66,6 +66,32 @@ class StatementData
             ]);
         }
 
+        // a Credit Note takes its amount off what the customer owes (client, 6 Dec 2026)
+        $creditNotes = \App\Domains\Billing\Models\CreditNote::query()
+            ->where('customer_id', $customer->id)
+            ->whereDate('credit_date', '<=', $to)
+            ->orderBy('credit_date')
+            ->get();
+
+        foreach ($creditNotes as $note) {
+            $amount = (float) $note->total_amount;
+
+            if ($from && $note->credit_date < $from) {
+                $opening -= $amount;
+
+                continue;
+            }
+
+            $rows->push([
+                'date' => $note->credit_date?->toDateString(),
+                'type' => 'Credit note',
+                'reference' => $note->number,
+                'due_date' => null,
+                'debit' => 0.0,
+                'credit' => $amount,
+            ]);
+        }
+
         foreach ($payments as $payment) {
             $amount = (float) $payment->amount;
 
@@ -98,7 +124,8 @@ class StatementData
 
         foreach ($invoices as $invoice) {
             $paid = (float) $invoice->payments->where('status', 'completed')->where('created_at', '<=', $to)->sum('amount');
-            $balance = round((float) $invoice->total_amount - $paid, 2);
+            $credited = (float) $invoice->creditNotes->where('credit_date', '<=', $to)->sum('total_amount');
+            $balance = round((float) $invoice->total_amount - $paid - $credited, 2);
 
             if ($balance <= 0 || $invoice->status === InvoiceStatus::Paid->value) {
                 continue;

@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\FailedDeliveryResource\Pages;
 
+use App\Domains\Consignment\Models\ConsignmentNote;
+use App\Domains\Delivery\Actions\ReceiveFailedDeliveryAtWarehouse;
 use App\Domains\Dispatch\Models\JobSheet;
 use App\Domains\MasterData\Models\Branch;
 use App\Domains\MasterData\Models\Driver;
@@ -12,6 +14,8 @@ use App\Support\CurrentCompany;
 use App\Support\FailedDeliveryReviewData;
 use Filament\Actions;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
+use Throwable;
 use Filament\Resources\Pages\ListRecords;
 use Illuminate\Database\Eloquent\Builder;
 use App\Filament\Concerns\HasExcelColumnFilters;
@@ -35,6 +39,12 @@ class ListFailedDeliveries extends ListRecords
     public ?string $filterJobSheetId = null;
 
     public ?string $filterSearch = null;
+
+    /** Receive at warehouse: what was typed / scanned, and what was scanned in this session (newest first). */
+    public string $warehouseScan = '';
+
+    /** @var list<array{id: int, number: string, customer: ?string, returned: bool, message: string, tone: string}> */
+    public array $warehouseScanLog = [];
 
     public function mount(): void
     {
@@ -148,9 +158,89 @@ class ListFailedDeliveries extends ListRecords
         return $query->pluck('registration_no', 'id')->all();
     }
 
+    /** A scanned / typed CSN number (or the CSN's QR token, or the delivery order number): its failed delivery is back at the warehouse. */
+    public function scanWarehouseReceipt(?string $value = null): void
+    {
+        $needle = trim((string) ($value ?? $this->warehouseScan));
+        $this->warehouseScan = '';
+
+        if ($needle === '') {
+            return;
+        }
+
+        $csn = ConsignmentNote::query()
+            ->when(CurrentCompany::id(), fn (Builder $q, $id) => $q->where('company_id', $id))
+            ->where(fn (Builder $q) => $q->where('number', $needle)->orWhere('qr_token', $needle)
+                ->orWhereHas('deliveryOrders', fn (Builder $do) => $do->where('number', $needle)))
+            ->first();
+
+        if (! $csn) {
+            $this->logWarehouseScan(null, $needle, null, false, 'No CSN found for "'.$needle.'".', 'danger');
+
+            return;
+        }
+
+        $failed = ReceiveFailedDeliveryAtWarehouse::openFor($csn);
+
+        if (! $failed) {
+            $this->logWarehouseScan(null, $csn->number, $csn->customer_name, false, 'No failed delivery is waiting for this CSN.', 'warning');
+
+            return;
+        }
+
+        try {
+            $failed = app(ReceiveFailedDeliveryAtWarehouse::class)->execute($failed, auth()->user());
+            $this->logWarehouseScan($failed->id, $csn->number, $csn->customer_name, true, 'Received at '.$failed->received_location.'.', 'success');
+        } catch (Throwable $e) {
+            $this->logWarehouseScan(null, $csn->number, $csn->customer_name, false, $e->getMessage(), 'warning');
+        }
+    }
+
+    /** Undo a scan from the scan window: the goods are not back after all. */
+    public function undoWarehouseReceipt(int $failedId): void
+    {
+        $failed = FailedDeliveryResource::getEloquentQuery()->find($failedId);
+
+        if (! $failed) {
+            return;
+        }
+
+        try {
+            app(ReceiveFailedDeliveryAtWarehouse::class)->undo($failed, auth()->user());
+            $this->warehouseScanLog = array_map(fn (array $row) => $row['id'] === $failedId
+                ? array_merge($row, ['returned' => false, 'message' => 'Marked as not received.', 'tone' => 'gray'])
+                : $row, $this->warehouseScanLog);
+        } catch (Throwable $e) {
+            Notification::make()->title($e->getMessage())->danger()->send();
+        }
+    }
+
+    private function logWarehouseScan(?int $id, string $number, ?string $customer, bool $received, string $message, string $tone): void
+    {
+        array_unshift($this->warehouseScanLog, ['id' => (int) $id, 'number' => $number, 'customer' => $customer, 'returned' => $received, 'message' => $message, 'tone' => $tone]);
+        $this->warehouseScanLog = array_slice($this->warehouseScanLog, 0, 30);
+    }
+
     protected function getHeaderActions(): array
     {
         return [
+            // the goods of a failed delivery are back (client, 6 Dec 2026): scan or type the CSN number
+            Actions\Action::make('receiveAtWarehouse')
+                ->label('Receive at warehouse')
+                ->icon('heroicon-o-qr-code')
+                ->modalHeading('Receive at warehouse')
+                ->modalDescription('Scan the QR code on the CSN of the goods that came back, or type the CSN number and press Enter. Each scan records the goods as back at the warehouse, waiting for a lorry.')
+                ->modalContent(fn () => view('filament.resources.consignment-note-resource.partials.return-scan', [
+                    'scanModel' => 'warehouseScan', 'scanMethod' => 'scanWarehouseReceipt', 'scanUndo' => 'undoWarehouseReceipt',
+                    'scanLogName' => 'warehouseScanLog', 'scanButton' => 'Receive', 'scanUndoLabel' => 'Not received',
+                ]))
+                ->modalSubmitAction(false)
+                ->modalCancelActionLabel('Done')
+                ->modalWidth('2xl')
+                ->mountUsing(function (): void {
+                    $this->warehouseScan = '';
+                    $this->warehouseScanLog = [];
+                }),
             Actions\Action::make('backToMonitoring')
                 ->label('Back to Delivery Monitoring')
                 ->color('gray')

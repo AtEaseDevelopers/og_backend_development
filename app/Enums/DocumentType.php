@@ -23,6 +23,9 @@ enum DocumentType: string
     case CodInvoice = 'CIV';
     case RefundNote = 'RN';
     case PaymentVoucher = 'PV';
+    // goods given back to the customer, and the credit note issued from it (client, 6 Dec 2026)
+    case GoodsReturn = 'GRS';
+    case CreditNote = 'CN';
     /** the Quotations page (Q-KL-261000001) */
     case Quote = 'Q';
 }

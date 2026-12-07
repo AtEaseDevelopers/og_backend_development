@@ -106,6 +106,9 @@ class RecordPayment
             ->where('status', 'completed')
             ->sum('amount');
 
+        // what the CSN still is charged: its total less the Credit Notes issued for it (client, 6 Dec 2026)
+        $paid += (float) $csn->creditNotes()->sum('total_amount');
+
         if ($csn->billing_type === CsnBillingType::Cod) {
             $status = $paid + 0.0001 >= (float) $csn->total_amount
                 ? PaymentStatus::CodCollected->value
@@ -136,6 +139,9 @@ class RecordPayment
             ->where('invoice_id', $invoiceId)
             ->where('status', 'completed')
             ->sum('amount');
+
+        // a Credit Note settles its part of the invoice too (client, 6 Dec 2026)
+        $paid += $invoice->creditedAmount();
 
         $status = match (true) {
             $paid + 0.0001 >= (float) $invoice->total_amount => InvoiceStatus::Paid,

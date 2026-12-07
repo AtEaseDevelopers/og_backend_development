@@ -25,6 +25,8 @@ use Illuminate\Support\Facades\DB;
  *   COD payment voucher PVXXYYMMDD###    PVKL261231001
  *   Official receipt   ORYYMM#####       OR261200001       (per company)
  *   Refund note        RN########        RN00000001        (per company)
+ *   Goods return slip  GRXXYYMM#####     GRKL261200001     (6 Dec 2026; not on the client's list)
+ *   Credit note        CNYYMM#####       CN261200001       (per company, as the invoice)
  *
  * The quotation with exclusive prices (QXX/DebtorCode/YYMM) and the commission purchase order (YYMM/XX/lorry no) carry
  * no running number (Quote::nextNumber, GenerateCommissionPurchaseOrders). The documents not on the client's list
@@ -51,6 +53,8 @@ class DocumentNumberingService
         'PV' => ['PV', true, 'ymd', 3],
         'OR' => ['OR', false, 'ym', 5],
         'RN' => ['RN', false, '', 8],
+        'GRS' => ['GR', true, 'ym', 5],
+        'CN' => ['CN', false, 'ym', 5],
     ];
 
     /** The counters that never restart (one row per company and type, this period value). */

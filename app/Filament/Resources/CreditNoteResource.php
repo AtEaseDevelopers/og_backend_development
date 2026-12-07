@@ -1,0 +1,94 @@
+<?php
+
+namespace App\Filament\Resources;
+
+use App\Domains\Billing\Actions\IssueCreditNote;
+use App\Domains\Billing\Models\CreditNote;
+use App\Filament\Resources\CreditNoteResource\Pages;
+use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
+use Filament\Resources\Resource;
+use Filament\Tables;
+use Filament\Tables\Table;
+
+/**
+ * Credit Notes (client, 6 Dec 2026): issued from a Goods Return Slip on the CSN page, against the CSN's invoice. This
+ * list is to find them, open the PDF and send one to LHDN again when that failed.
+ */
+class CreditNoteResource extends Resource
+{
+    use \App\Filament\Concerns\HasModulePermissions;
+
+    /** Open to the roles ticked for "billing.view" on Master Data → Roles & Permission. */
+    public static function canViewAny(): bool
+    {
+        return \App\Support\Permissions::screen(static::class);
+    }
+
+    protected static ?string $model = CreditNote::class;
+
+    protected static ?string $tenantOwnershipRelationshipName = 'company';
+
+    protected static ?string $navigationIcon = 'heroicon-o-receipt-refund';
+
+    protected static ?string $navigationGroup = 'Billing';
+
+    protected static ?string $navigationLabel = 'Credit Notes';
+
+    protected static ?int $navigationSort = 25;
+
+    public static function canCreate(): bool
+    {
+        return false;
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                Tables\Columns\TextColumn::make('number')->label('Credit note no.')->searchable()->sortable(),
+                Tables\Columns\TextColumn::make('credit_date')->label('Date')->date('d/m/Y')->sortable(),
+                Tables\Columns\TextColumn::make('customer.company_name')->label('Customer')->searchable(),
+                Tables\Columns\TextColumn::make('invoice.number')->label('Invoice no.')->searchable(),
+                Tables\Columns\TextColumn::make('consignmentNote.number')->label('CSN no.')->searchable()->placeholder('—'),
+                Tables\Columns\TextColumn::make('goodsReturnSlip.number')->label('Goods Return Slip')->placeholder('—'),
+                Tables\Columns\TextColumn::make('total_amount')->label('Total')->money('MYR'),
+                Tables\Columns\TextColumn::make('refund_amount')->label('Paid back')->money('MYR'),
+                Tables\Columns\TextColumn::make('einvoice_status')
+                    ->label('e-Invoice')
+                    ->badge()
+                    ->formatStateUsing(fn (CreditNote $record) => $record->einvoiceLabel())
+                    ->color(fn ($state) => match ($state) {
+                        'valid' => 'success',
+                        'failed' => 'danger',
+                        default => 'gray',
+                    }),
+            ])
+            ->defaultSort('id', 'desc')
+            ->actions([
+                Tables\Actions\Action::make('pdf')
+                    ->label('PDF')
+                    ->icon('heroicon-o-document-arrow-down')
+                    ->url(fn (CreditNote $record): string => route('filament.admin.credit-notes.pdf', ['tenant' => Filament::getTenant(), 'creditNote' => $record->id]))
+                    ->openUrlInNewTab(),
+                Tables\Actions\Action::make('resend')
+                    ->label('Send to LHDN again')
+                    ->icon('heroicon-o-arrow-path')
+                    ->color('warning')
+                    ->visible(fn (CreditNote $record) => $record->einvoice_status === 'failed' && \App\Support\Permissions::allows('billing.credit_note'))
+                    ->action(function (CreditNote $record): void {
+                        $note = app(IssueCreditNote::class)->submitEinvoice($record, $record->invoice, auth()->user());
+                        $note->einvoice_status === 'valid'
+                            ? Notification::make()->title('Sent to LHDN')->success()->send()
+                            : Notification::make()->title('LHDN did not accept it')->danger()->send();
+                    }),
+            ]);
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => Pages\ListCreditNotes::route('/'),
+        ];
+    }
+}

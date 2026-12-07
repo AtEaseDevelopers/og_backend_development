@@ -127,6 +127,18 @@ class Invoice extends Model
         return $this->hasMany(Payment::class);
     }
 
+    /** The Credit Notes issued against this invoice (client, 6 Dec 2026: goods returned). */
+    public function creditNotes(): HasMany
+    {
+        return $this->hasMany(CreditNote::class);
+    }
+
+    /** What the Credit Notes take off this invoice: its balance is the total less this and less the payments. */
+    public function creditedAmount(): float
+    {
+        return round((float) ($this->relationLoaded('creditNotes') ? $this->creditNotes->sum('total_amount') : $this->creditNotes()->sum('total_amount')), 2);
+    }
+
     public function einvoiceSubmission(): HasOne
     {
         return $this->hasOne(EinvoiceSubmission::class);

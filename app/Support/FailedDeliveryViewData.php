@@ -20,6 +20,9 @@ class FailedDeliveryViewData
             'deliveryOrder.lorry',
             'deliveryOrder.driver',
             'driver',
+            'lorry',
+            'receiver',
+            'reassigner',
             'replacementDeliveryOrder.driver',
             'replacementDeliveryOrder.lorry',
         ]);
@@ -33,14 +36,14 @@ class FailedDeliveryViewData
             'header' => [
                 'do_number' => $do?->number,
                 'job_sheet_number' => $do?->jobSheet?->number,
-                'status_label' => 'Failed',
-                'status_color' => 'danger',
+                'status_label' => $failed->statusLabel(),
+                'status_color' => $failed->isWaitingAtWarehouse() ? 'warning' : 'danger',
             ],
             'reference' => [
                 'do_number' => $do?->number,
                 'job_sheet_number' => $do?->jobSheet?->number,
                 'date' => $do?->jobSheet?->operating_date?->format('d/m/Y') ?? $failed->failed_at?->format('d/m/Y'),
-                'status_label' => 'FAILED',
+                'status_label' => mb_strtoupper($failed->statusLabel()),
                 'customer_name' => $csn?->customer_name ?? $csn?->customer?->name,
                 'destination' => $this->formatDestination($csn?->delivery_city, $csn?->delivery_state, $csn?->delivery_address),
                 'branch' => $do?->sourceBranch?->name,
@@ -76,7 +79,7 @@ class FailedDeliveryViewData
                 'editable' => $editable,
                 'reassignment_option' => $failed->reassignment_option ?? 'standard',
                 'original_driver' => $failed->driver?->name ?? $do?->driver?->name,
-                'original_lorry' => $do?->lorry?->registration_no,
+                'original_lorry' => $failed->lorry?->registration_no ?? $do?->lorry?->registration_no,
                 'failed_do' => $do?->number,
                 'replacement_driver_id' => $replacementDo?->driver_id,
                 'replacement_lorry_id' => $replacementDo?->lorry_id,
@@ -156,17 +159,30 @@ class FailedDeliveryViewData
             'user' => 'Driver',
         ]];
 
+        // back at the warehouse (client, 6 Dec 2026): who received the goods, where and when
+        if ($failed->received_at) {
+            $rows[] = [
+                'sort_at' => $failed->received_at->timestamp,
+                'date_time' => $failed->received_at->format('d/m/Y H:i'),
+                'reassignment_type' => 'RECEIVED AT WAREHOUSE',
+                'original_driver' => $failed->driver?->name ?? '—',
+                'replacement_driver' => '—',
+                'reason' => $failed->received_location ?: 'Warehouse',
+                'user' => $failed->receiver?->name ?? 'Admin',
+            ];
+        }
+
         if (filled($failed->replacement_do_id) && filled($failed->reassignment_option)) {
             $replacementDriver = $failed->replacementDeliveryOrder?->driver?->name ?? '—';
 
             $rows[] = [
-                'sort_at' => $failed->updated_at?->timestamp ?? 0,
-                'date_time' => $failed->updated_at?->format('d/m/Y H:i') ?? '—',
+                'sort_at' => ($failed->reassigned_at ?? $failed->updated_at)?->timestamp ?? 0,
+                'date_time' => ($failed->reassigned_at ?? $failed->updated_at)?->format('d/m/Y H:i') ?? '—',
                 'reassignment_type' => strtoupper(str_replace('_', ' ', (string) $failed->reassignment_option)).' REASSIGNMENT',
                 'original_driver' => $failed->driver?->name ?? '—',
                 'replacement_driver' => $replacementDriver,
                 'reason' => $failed->reason ?? '—',
-                'user' => auth()->user()?->name ?? 'Admin',
+                'user' => $failed->reassigner?->name ?? 'Admin',
             ];
         }
 

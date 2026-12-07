@@ -65,6 +65,12 @@ class ViewFailedDelivery extends ViewRecord
         $this->auditSortDirection = 'asc';
     }
 
+    /** The record read again after a change (the page called this before it existed: a saved reassignment showed an error). */
+    protected function refreshRecord(): void
+    {
+        $this->record = $this->getRecord()->fresh();
+    }
+
     public function saveReassignment(): void
     {
         /** @var FailedDelivery $record */
@@ -179,6 +185,23 @@ class ViewFailedDelivery extends ViewRecord
                 ->url(fn (): string => Filament::getTenant()
                     ? FailedDeliveryResource::getUrl('index', [], true, null, Filament::getTenant())
                     : FailedDeliveryResource::getUrl('index')),
+            // the goods are back at the warehouse and wait for a lorry (client, 6 Dec 2026)
+            Actions\Action::make('receiveAtWarehouse')
+                ->label('Receive at warehouse')
+                ->icon('heroicon-o-building-storefront')
+                ->color('warning')
+                ->requiresConfirmation()
+                ->modalDescription('The goods are back at the warehouse. They wait there for a lorry until this delivery is reassigned.')
+                ->visible(fn (): bool => blank($this->record->replacement_do_id) && $this->record->received_at === null)
+                ->action(function (): void {
+                    try {
+                        app(\App\Domains\Delivery\Actions\ReceiveFailedDeliveryAtWarehouse::class)->execute($this->getRecord(), auth()->user());
+                        $this->refreshRecord();
+                        Notification::make()->title('Received at the warehouse')->success()->send();
+                    } catch (Throwable $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+                    }
+                }),
             Actions\Action::make('saveReassignment')
                 ->label('Save')
                 ->visible(fn (): bool => blank($this->record->replacement_do_id))

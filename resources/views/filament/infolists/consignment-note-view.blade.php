@@ -5,6 +5,8 @@
     $charges = $charges ?? [];
     $goods = $goods ?? [];
     $delivery = $delivery ?? [];
+    $trail = $trail ?? [];
+    $returns = $returns ?? [];
     $task = $task ?? [];
 
     $display = fn ($value): string => filled($value) ? (string) $value : '—';
@@ -100,6 +102,28 @@
         @endif
     </div>
 
+    {{-- a failed delivery's way back out (client, 6 Dec 2026): who sent it before, who received it back, who took it next --}}
+    @if ($trail !== [])
+        <div class="csn-card csn-card-compact">
+            <div class="csn-card-title"><x-filament::icon icon="heroicon-o-arrow-path" class="csn-ico csn-ico-title" />Failed delivery trail</div>
+            <div class="overflow-x-auto">
+                <table class="csn-table">
+                    <thead><tr><th>Date</th><th>What happened</th><th>Details</th><th>By</th></tr></thead>
+                    <tbody>
+                        @foreach ($trail as $row)
+                            <tr>
+                                <td class="whitespace-nowrap">{{ $row['at'] }}</td>
+                                <td><x-filament::badge :color="$row['tone']" size="md">{{ $row['event'] }}</x-filament::badge></td>
+                                <td>{{ $display($row['detail']) }}</td>
+                                <td>{{ $display($row['by']) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
+
     <div class="csn-card csn-card-compact">
         <div class="csn-card-title"><x-filament::icon icon="heroicon-o-cube" class="csn-ico csn-ico-title" />Goods &amp; charges</div>
         @if (($charges['stops'] ?? []) !== [])
@@ -135,6 +159,38 @@
             </table>
         </div>
     </div>
+
+    {{-- goods given back to the customer (client, 6 Dec 2026): each slip, and the Credit Note issued from it --}}
+    @if ($returns !== [])
+        <div class="csn-card csn-card-compact">
+            <div class="csn-card-title"><x-filament::icon icon="heroicon-o-arrow-uturn-left" class="csn-ico csn-ico-title" />Goods return</div>
+            <div class="overflow-x-auto">
+                <table class="csn-table">
+                    <thead><tr><th>Slip no.</th><th>Date</th><th>Items returned</th><th>Reason</th><th>Collected by</th><th>Credit note</th></tr></thead>
+                    <tbody>
+                        @foreach ($returns as $row)
+                            <tr>
+                                <td class="whitespace-nowrap">@if ($row['pdf_url'])<a href="{{ $row['pdf_url'] }}" target="_blank" class="csn-trace-link">{{ $row['number'] }}</a>@else{{ $row['number'] }}@endif</td>
+                                <td class="whitespace-nowrap">{{ $display($row['date']) }}</td>
+                                <td>{{ $display($row['items']) }}</td>
+                                <td>{{ $display($row['reason']) }}</td>
+                                <td>{{ $display($row['collected_by']) }}</td>
+                                <td>
+                                    @if ($row['credit'])
+                                        @if ($row['credit']['pdf_url'])<a href="{{ $row['credit']['pdf_url'] }}" target="_blank" class="csn-trace-link">{{ $row['credit']['number'] }}</a>@else{{ $row['credit']['number'] }}@endif
+                                        · {{ $money($row['credit']['total']) }}
+                                        <div class="csn-label" style="text-transform:none">{{ implode(' · ', array_filter(['Invoice '.$row['credit']['invoice'], $row['credit']['einvoice'], $row['credit']['refund']])) }}</div>
+                                    @else
+                                        —
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
 
     @if (($task['commissions'] ?? []) !== [])
         <div class="csn-card csn-card-compact">

@@ -1,0 +1,222 @@
+<?php
+
+namespace App\Domains\Billing\Actions;
+
+use App\Domains\Billing\Models\CreditNote;
+use App\Domains\Billing\Models\GoodsReturnSlip;
+use App\Domains\Billing\Models\Invoice;
+use App\Domains\Billing\Models\Payment;
+use App\Domains\Billing\Models\RefundNote;
+use App\Domains\Consignment\Models\ConsignmentNote;
+use App\Domains\Integration\Models\SyncLog;
+use App\Domains\Integration\Services\MyInvoisClient;
+use App\Enums\DocumentType;
+use App\Enums\InvoiceStatus;
+use App\Models\User;
+use App\Services\DocumentNumberingService;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+
+/**
+ * A Credit Note from a Goods Return Slip, against the CSN's invoice (client, 6 Dec 2026: goods returned and the
+ * payment refunded in part or in full, so the invoice amount changes):
+ *  - the amount is worked out from the items returned (before tax) and may be changed; SST follows the CSN's;
+ *  - the invoice keeps its figure, its balance and the statement go down by the note;
+ *  - the invoice had a valid e-invoice: the note goes to LHDN as a credit note e-invoice that refers to it;
+ *  - money paid back to the customer becomes a Refund Note (Billing -> Refund Notes), completed there as usual.
+ * The drivers' commission is not touched.
+ */
+class IssueCreditNote
+{
+    public function __construct(private DocumentNumberingService $numbering, private MyInvoisClient $myInvois) {}
+
+    /** @param  array{amount?: mixed, refund_amount?: mixed, reason?: ?string}  $data  amount: before tax */
+    public function execute(GoodsReturnSlip $slip, array $data, User $actor): CreditNote
+    {
+        $slip->loadMissing('consignmentNote', 'creditNote');
+        $csn = $slip->consignmentNote;
+
+        if ($slip->creditNote) {
+            throw new InvalidArgumentException('Credit Note '.$slip->creditNote->number.' was already issued for this slip.');
+        }
+
+        $invoice = $csn ? static::invoiceOf($csn) : null;
+
+        if (! $invoice) {
+            throw new InvalidArgumentException('This CSN is not on an invoice yet. A Credit Note is issued against an invoice.');
+        }
+
+        $suggested = static::suggest($slip);
+        $subtotal = is_numeric($data['amount'] ?? null) ? round((float) $data['amount'], 2) : $suggested['subtotal'];
+
+        if ($subtotal <= 0) {
+            throw new InvalidArgumentException('Enter the amount to credit.');
+        }
+
+        $tax = round($subtotal * static::taxShare($csn), 2);
+        $total = round($subtotal + $tax, 2);
+
+        // never more than the CSN was charged, nor more than what is left of the invoice after earlier notes
+        $csnLeft = round((float) $csn->total_amount - (float) CreditNote::query()->where('consignment_note_id', $csn->id)->sum('total_amount'), 2);
+        if ($total > $csnLeft + 0.005) {
+            throw new InvalidArgumentException('The credit (RM '.number_format($total, 2).') is more than what is left of this CSN (RM '.number_format(max(0, $csnLeft), 2).').');
+        }
+
+        $invoiceLeft = static::creditable($invoice);
+        if ($total > $invoiceLeft + 0.005) {
+            throw new InvalidArgumentException('The credit (RM '.number_format($total, 2).') is more than what is left of invoice '.$invoice->number.' (RM '.number_format(max(0, $invoiceLeft), 2).').');
+        }
+
+        $refund = round(max(0, (float) ($data['refund_amount'] ?? 0)), 2);
+        if ($refund > $total + 0.005) {
+            throw new InvalidArgumentException('The money paid back cannot be more than the Credit Note (RM '.number_format($total, 2).').');
+        }
+
+        return DB::transaction(function () use ($slip, $csn, $invoice, $data, $actor, $subtotal, $tax, $total, $refund) {
+            $note = CreditNote::query()->create([
+                'number' => $this->numbering->next((int) $invoice->source_branch_id, DocumentType::CreditNote),
+                'company_id' => $invoice->company_id,
+                'source_branch_id' => $invoice->source_branch_id,
+                'customer_id' => $invoice->customer_id,
+                'invoice_id' => $invoice->id,
+                'consignment_note_id' => $csn->id,
+                'goods_return_slip_id' => $slip->id,
+                'credit_date' => now()->toDateString(),
+                'reason' => filled($data['reason'] ?? null) ? $data['reason'] : 'Goods returned ('.$slip->number.'): '.$slip->reasonLabel(),
+                'subtotal' => $subtotal,
+                'tax_amount' => $tax,
+                'total_amount' => $total,
+                'refund_amount' => $refund,
+                'created_by' => $actor->id,
+            ]);
+
+            if ($refund > 0) {
+                $refundNote = RefundNote::query()->create([
+                    'number' => $this->numbering->next((int) $invoice->source_branch_id, DocumentType::RefundNote),
+                    'company_id' => $invoice->company_id,
+                    'source_branch_id' => $invoice->source_branch_id,
+                    'customer_id' => $invoice->customer_id,
+                    'quotation_id' => $csn->quotation_id,
+                    'invoice_id' => $invoice->id,
+                    'amount' => $refund,
+                    'knock_off_invoice_number' => $invoice->number,
+                    'remarks' => 'Credit Note '.$note->number.' · Goods Return Slip '.$slip->number,
+                    'status' => RefundNote::STATUS_DRAFT,
+                    'created_by' => $actor->id,
+                ]);
+                $note->update(['refund_note_id' => $refundNote->id]);
+            }
+
+            $this->submitEinvoice($note, $invoice, $actor);
+            static::refreshInvoice($invoice);
+
+            activity()->performedOn($csn)->causedBy($actor)->log('Credit Note '.$note->number.' issued against '.$invoice->number.': RM '.number_format($total, 2));
+
+            return $note->fresh();
+        });
+    }
+
+    /** A credit note e-invoice to LHDN, only when the invoice itself had a valid one (it refers to the invoice's UUID). */
+    public function submitEinvoice(CreditNote $note, Invoice $invoice, ?User $actor = null): CreditNote
+    {
+        $original = $invoice->einvoiceSubmission;
+
+        if (! $original || $original->status !== 'valid' || blank($original->uuid)) {
+            return $note;
+        }
+
+        $result = $this->myInvois->submit([
+            'document_type' => 'credit_note',
+            'credit_note_number' => $note->number,
+            'original_invoice_number' => $invoice->number,
+            'original_uuid' => $original->uuid,
+            'branch' => $invoice->sourceBranch?->code,
+            'total' => (float) $note->total_amount,
+            'tax' => (float) $note->tax_amount,
+            'reason' => $note->reason,
+            'buyer' => $original->buyer_info,
+        ]);
+
+        $note->update([
+            'einvoice_status' => $result['ok'] ? 'valid' : 'failed',
+            'einvoice_uuid' => $result['uuid'],
+            'einvoice_submitted_at' => $result['ok'] ? now() : null,
+            'einvoice_response' => $result['raw'] ?: ['message' => $result['message']],
+        ]);
+
+        SyncLog::query()->create([
+            'company_id' => $note->company_id,
+            'source_branch_id' => $note->source_branch_id,
+            'integration' => 'myinvois',
+            'document_type' => 'credit_note',
+            'document_id' => $note->id,
+            'external_ref' => $result['uuid'],
+            'status' => $result['ok'] ? 'synced' : 'failed',
+            'retry_count' => 1,
+            'error_message' => $result['ok'] ? null : $result['message'],
+            'payload' => $result['raw'],
+            'synced_by' => $actor?->id,
+            'synced_at' => $result['ok'] ? now() : null,
+        ]);
+
+        return $note->fresh();
+    }
+
+    /** The invoice (or cash bill) that bills the CSN: its own, else the one whose lines carry it (a monthly invoice). */
+    public static function invoiceOf(ConsignmentNote $csn): ?Invoice
+    {
+        return Invoice::query()
+            ->whereNot('status', InvoiceStatus::Cancelled->value)
+            ->where(fn ($q) => $q
+                ->where('consignment_note_id', $csn->id)
+                ->orWhereHas('lines', fn ($line) => $line->where('consignment_note_id', $csn->id))
+                ->when(filled($csn->invoice_number), fn ($w) => $w->orWhere(fn ($n) => $n->where('number', $csn->invoice_number)->where('company_id', $csn->company_id))))
+            ->latest('id')
+            ->first();
+    }
+
+    /**
+     * The amount the slip's items come to: before tax, the tax, and the total.
+     *
+     * @return array{subtotal: float, tax: float, total: float}
+     */
+    public static function suggest(GoodsReturnSlip $slip): array
+    {
+        $slip->loadMissing('consignmentNote');
+        $subtotal = $slip->itemsAmount();
+        $tax = $slip->consignmentNote ? round($subtotal * static::taxShare($slip->consignmentNote), 2) : 0.0;
+
+        return ['subtotal' => $subtotal, 'tax' => $tax, 'total' => round($subtotal + $tax, 2)];
+    }
+
+    /** What is left of an invoice to credit: its total less the Credit Notes already issued against it. */
+    public static function creditable(Invoice $invoice): float
+    {
+        return round((float) $invoice->total_amount - $invoice->creditedAmount(), 2);
+    }
+
+    /** Paid, part paid or outstanding, counting the Credit Notes as settled (RecordPayment uses the same rule). */
+    public static function refreshInvoice(Invoice $invoice): void
+    {
+        if (in_array($invoice->status, [InvoiceStatus::Cancelled->value, InvoiceStatus::Draft->value], true)) {
+            return;
+        }
+
+        $paid = (float) Payment::query()->where('invoice_id', $invoice->id)->where('status', 'completed')->sum('amount');
+        $settled = $paid + $invoice->creditedAmount();
+
+        $invoice->update(['status' => match (true) {
+            $settled + 0.0001 >= (float) $invoice->total_amount => InvoiceStatus::Paid->value,
+            $settled > 0 => InvoiceStatus::PartiallyPaid->value,
+            default => InvoiceStatus::Outstanding->value,
+        }]);
+    }
+
+    /** The CSN's tax as a share of its amount before tax (0 when it carries no SST). */
+    private static function taxShare(ConsignmentNote $csn): float
+    {
+        $before = $csn->amountBeforeTax();
+
+        return $before > 0 && (float) $csn->tax_amount > 0 ? (float) $csn->tax_amount / $before : 0.0;
+    }
+}

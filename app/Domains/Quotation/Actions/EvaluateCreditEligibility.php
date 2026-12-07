@@ -89,11 +89,11 @@ class EvaluateCreditEligibility
     public static function outstanding(Customer $customer, ?Quotation $except = null): float
     {
         $open = Invoice::query()
-            ->with('payments')
+            ->with(['payments', 'creditNotes'])
             ->where('customer_id', $customer->id)
             ->whereIn('status', [InvoiceStatus::Confirmed->value, InvoiceStatus::Outstanding->value, InvoiceStatus::PartiallyPaid->value])
             ->get();
-        $invoiced = $open->sum(fn (Invoice $invoice) => max(0, (float) $invoice->total_amount - (float) $invoice->payments->where('status', 'completed')->sum('amount')));
+        $invoiced = $open->sum(fn (Invoice $invoice) => max(0, (float) $invoice->total_amount - $invoice->creditedAmount() - (float) $invoice->payments->where('status', 'completed')->sum('amount')));
 
         $billedCsns = DB::table('invoice_lines')
             ->join('invoices', 'invoices.id', '=', 'invoice_lines.invoice_id')

@@ -61,6 +61,10 @@ class CsnViewData
                 'total' => (float) $line->line_total,
             ])->values()->all(),
             'delivery' => $this->delivery($csn),
+            // a failed delivery's way back out (client, 6 Dec 2026): failed by, received at the warehouse by, reassigned to
+            'trail' => $this->trail($csn),
+            // goods given back to the customer and their Credit Notes (client, 6 Dec 2026)
+            'returns' => $this->returns($csn),
         ];
     }
 
@@ -77,6 +81,11 @@ class CsnViewData
                 $csn->payment_status ? ['label' => $csn->payment_status->getLabel(), 'color' => $csn->payment_status->getColor() ?? 'gray', 'title' => 'Payment'] : null,
                 // the CSN's own transfer code (user, 3 Dec 2026: given on Assign to lorry)
                 $csn->transferCode ? ['label' => $csn->transferCode->code, 'color' => 'info', 'title' => 'Transfer code'] : null,
+                // a failed delivery not on a lorry again yet (client, 6 Dec 2026): Failed, then waiting at the warehouse
+                ($open = $this->failedDeliveries($csn)->first(fn ($f) => blank($f->replacement_do_id) && $f->deliveryOrder?->status === \App\Enums\DeliveryOrderStatus::Failed))
+                    ? ['label' => $open->statusLabel(), 'color' => $open->received_at ? 'warning' : 'danger', 'title' => 'Delivery'] : null,
+                // goods given back with a Goods Return Slip (client, 6 Dec 2026): all of them, or a part
+                ($goods = \App\Domains\Billing\Actions\CreateGoodsReturnSlip::statusOf($csn)) ? ['label' => $goods, 'color' => 'warning', 'title' => 'Goods'] : null,
             ])),
             'issued_at' => $csn->issued_at?->format('d/m/Y'),
             'pickup_date' => ($csn->service_type?->value ?? $csn->service_type) === \App\Enums\ServiceType::Store->value ? null : $csn->pickup_date?->format('d/m/Y'), // a Customer Drop Off is not picked up
@@ -88,6 +97,112 @@ class CsnViewData
             'order_url' => $order ? \App\Filament\Pages\OrderDetail::urlFor('order', $order->id) : null,
             'remarks' => $csn->remarks ?: (UpdateOrderRecords::instructionsFromNotes($order?->notes) ?: null),
         ];
+    }
+
+    /**
+     * The Goods Return Slips of the CSN, each with its Credit Note when one was issued.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function returns(ConsignmentNote $csn): array
+    {
+        $tenant = \Filament\Facades\Filament::getTenant();
+        $url = fn (string $route, string $key, int $id): ?string => $tenant ? route($route, ['tenant' => $tenant, $key => $id]) : null;
+
+        return \App\Domains\Billing\Models\GoodsReturnSlip::query()
+            ->with(['creditNote.invoice', 'creditNote.refundNote', 'creator'])
+            ->where('consignment_note_id', $csn->id)
+            ->orderBy('id')
+            ->get()
+            ->map(fn ($slip) => [
+                'number' => $slip->number,
+                'pdf_url' => $url('filament.admin.goods-return-slips.pdf', 'slip', $slip->id),
+                'date' => $slip->return_date?->format('d/m/Y'),
+                'items' => $slip->itemsSummary(),
+                'reason' => $slip->reasonLabel(),
+                'collected_by' => $slip->collected_by,
+                'by' => $slip->creator?->name,
+                'credit' => $slip->creditNote ? [
+                    'number' => $slip->creditNote->number,
+                    'pdf_url' => $url('filament.admin.credit-notes.pdf', 'creditNote', $slip->creditNote->id),
+                    'total' => (float) $slip->creditNote->total_amount,
+                    'invoice' => $slip->creditNote->invoice?->number,
+                    'einvoice' => $slip->creditNote->einvoice_status === 'not_required' ? null : $slip->creditNote->einvoiceLabel(),
+                    'refund' => (float) $slip->creditNote->refund_amount > 0 ? 'RM '.number_format((float) $slip->creditNote->refund_amount, 2).' paid back ('.($slip->creditNote->refundNote?->number ?? 'refund note').')' : null,
+                ] : null,
+            ])
+            ->all();
+    }
+
+    /** The failed deliveries of the CSN (its own delivery and each subsheet's), oldest first. */
+    private function failedDeliveries(ConsignmentNote $csn): \Illuminate\Support\Collection
+    {
+        return $this->failed[$csn->id] ??= \App\Domains\Delivery\Models\FailedDelivery::query()
+            ->with(['driver', 'lorry', 'jobSheet', 'receiver', 'reassigner', 'deliveryOrder.lorry', 'replacementDeliveryOrder.lorry', 'replacementDeliveryOrder.driver'])
+            ->whereHas('deliveryOrder', fn ($do) => $do->where('consignment_note_id', $csn->id))
+            ->orderBy('failed_at')
+            ->get();
+    }
+
+    /** @var array<int, \Illuminate\Support\Collection> */
+    private array $failed = [];
+
+    /**
+     * The trail of a failed delivery (client, 6 Dec 2026: to trace who sent the goods before): failed by driver A,
+     * received at the warehouse by the admin, reassigned to lorry B.
+     *
+     * @return list<array{at: string, event: string, detail: string, by: string, tone: string}>
+     */
+    private function trail(ConsignmentNote $csn): array
+    {
+        $rows = [];
+        $when = fn ($at) => $at?->format('d/m/Y H:i') ?? '—';
+
+        foreach ($this->failedDeliveries($csn) as $failed) {
+            $reason = \App\Domains\Delivery\Models\FailedDelivery::REASONS[$failed->reason] ?? $failed->reason;
+            $lorry = $failed->lorry?->registration_no ?? ($failed->reassignment_option === 'standard' ? null : $failed->deliveryOrder?->lorry?->registration_no);
+
+            $rows[] = [
+                'at' => $when($failed->failed_at),
+                'event' => 'Delivery failed',
+                'detail' => implode(' · ', array_filter([
+                    $failed->driver?->name ? 'Driver '.$failed->driver->name : null,
+                    $lorry ? 'Lorry '.$lorry : null,
+                    $failed->jobSheet?->number ? 'Job '.$failed->jobSheet->number : null,
+                    $reason,
+                    $failed->remarks,
+                ])),
+                'by' => $failed->driver?->name ?? 'Driver',
+                'tone' => 'danger',
+            ];
+
+            if ($failed->received_at) {
+                $rows[] = [
+                    'at' => $when($failed->received_at),
+                    'event' => 'Received at warehouse',
+                    'detail' => $failed->received_location ?: 'Warehouse',
+                    'by' => $failed->receiver?->name ?? '—',
+                    'tone' => 'warning',
+                ];
+            }
+
+            if ($failed->replacement_do_id) {
+                $next = $failed->replacementDeliveryOrder;
+                $rows[] = [
+                    'at' => $when($failed->reassigned_at ?? $failed->updated_at),
+                    'event' => 'Reassigned to a lorry',
+                    'detail' => implode(' · ', array_filter([
+                        $next?->lorry?->registration_no ? 'Lorry '.$next->lorry->registration_no : null,
+                        $next?->driver?->name ? 'Driver '.$next->driver->name : null,
+                        $failed->reassignment_option === 'duplicate' ? 'New delivery '.$next?->number : null,
+                    ])),
+                    'by' => $failed->reassigner?->name ?? '—',
+                    'tone' => 'success',
+                ];
+            }
+        }
+
+        return $rows;
     }
 
     /**

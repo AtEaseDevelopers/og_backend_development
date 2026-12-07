@@ -2,21 +2,31 @@
     "Scan returned CSN" window on the CSN list: each scanned / typed CSN is marked as returned
     (ListConsignmentNotes::scanReturnedCsn). Three ways in: a handheld scanner or typing into the box
     (Enter), the device camera (HTTPS only), or a photo of the QR code.
+    The Failed Delivery list uses the same window for 'Receive at warehouse' (client, 6 Dec 2026): it passes its own
+    property and method names.
 --}}
+@php
+    $scanModel = $scanModel ?? 'returnScan';
+    $scanMethod = $scanMethod ?? 'scanReturnedCsn';
+    $scanUndo = $scanUndo ?? 'markCsnNotReturned';
+    $scanRows = $this->{$scanLogName ?? 'returnScanLog'};
+    $scanButton = $scanButton ?? 'Mark returned';
+    $scanUndoLabel = $scanUndoLabel ?? 'Not returned';
+@endphp
 <div class="og-rscan">
     {{-- no <form> here: the action modal is already a form (nested forms are dropped by the browser) --}}
     <div class="og-rscan-row">
         <input
             type="text"
-            wire:model="returnScan"
-            wire:keydown.enter.prevent="scanReturnedCsn"
+            wire:model="{{ $scanModel }}"
+            wire:keydown.enter.prevent="{{ $scanMethod }}"
             class="og-rscan-input"
             placeholder="Scan the QR code or type the CSN number, then Enter"
             autocomplete="off"
             autofocus
             x-init="$nextTick(() => $el.focus())"
         >
-        <button type="button" wire:click="scanReturnedCsn" class="og-rscan-btn og-rscan-btn-primary">Mark returned</button>
+        <button type="button" wire:click="{{ $scanMethod }}" class="og-rscan-btn og-rscan-btn-primary">{{ $scanButton }}</button>
     </div>
 
     <div wire:ignore x-data="{
@@ -40,7 +50,7 @@
                 const now = Date.now();
                 if (text === this.last && now - this.lastAt < 3000) return; // the same code held in front of the camera
                 this.last = text; this.lastAt = now;
-                $wire.scanReturnedCsn(text);
+                $wire.{{ $scanMethod }}(text);
             },
             async toggle() {
                 this.error = '';
@@ -92,8 +102,8 @@
     </div>
 
     <div class="og-rscan-log">
-        <div class="og-rscan-log-head">Scanned this session <span>{{ count($this->returnScanLog) }}</span></div>
-        @forelse ($this->returnScanLog as $row)
+        <div class="og-rscan-log-head">Scanned this session <span>{{ count($scanRows) }}</span></div>
+        @forelse ($scanRows as $row)
             <div class="og-rscan-item" wire:key="rscan-{{ $loop->index }}-{{ $row['id'] }}">
                 <div style="min-width:0">
                     <div class="og-rscan-number">{{ $row['number'] }}</div>
@@ -101,7 +111,7 @@
                 </div>
                 <span class="og-rscan-tag og-rscan-tag-{{ $row['tone'] }}">{{ $row['message'] }}</span>
                 @if ($row['returned'] && $row['id'])
-                    <button type="button" class="og-rscan-undo" wire:click="markCsnNotReturned({{ $row['id'] }})" wire:confirm="Mark {{ $row['number'] }} as not returned?">Not returned</button>
+                    <button type="button" class="og-rscan-undo" wire:click="{{ $scanUndo }}({{ $row['id'] }})" wire:confirm="Mark {{ $row['number'] }} as {{ strtolower($scanUndoLabel) }}?">{{ $scanUndoLabel }}</button>
                 @endif
             </div>
         @empty

@@ -97,6 +97,11 @@ class AdminPanelProvider extends PanelProvider
                     ->name('consignment-notes.pdf');
                 Route::get('/invoices/{invoice}/pdf', InvoicePdfController::class)
                     ->name('invoices.pdf');
+                // goods returned to the customer (client, 6 Dec 2026): the slip to sign, and the credit note
+                Route::get('/goods-return-slips/{slip}/pdf', [\App\Http\Controllers\Admin\GoodsReturnPdfController::class, 'slip'])
+                    ->name('goods-return-slips.pdf');
+                Route::get('/credit-notes/{creditNote}/pdf', [\App\Http\Controllers\Admin\GoodsReturnPdfController::class, 'creditNote'])
+                    ->name('credit-notes.pdf');
                 // Other Invoice (16 Nov 2026)
                 Route::get('/other-invoices/{otherInvoice}/pdf', \App\Http\Controllers\Admin\OtherInvoicePdfController::class)
                     ->name('other-invoices.pdf');
