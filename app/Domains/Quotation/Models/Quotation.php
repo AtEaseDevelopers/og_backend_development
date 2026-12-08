@@ -45,7 +45,7 @@ class Quotation extends Model
         'store_branch_id', 'store_id', 'consignee_store_id', 'consignor_pic_name', 'consignor_pic_phone', 'consignee_pic_name', 'consignee_pic_phone',
         // the customer's person in charge (attention) and contact number
         'attention', 'customer_pic_phone', 'customer_fax', 'customer_phone_alt', 'issued_by_name', 'terms_of_payment',
-        'pricing_source', 'subtotal', 'tax_amount',
+        'pricing_source', 'subtotal', 'tax_amount', 'rounding_amount',
         'total_amount', 'notes', 'admin_notes', 'stops', 'rejection_reason', 'sent_at', 'confirmed_at',
         'converted_at', 'created_by',
         // order-flow (sections A–G)
@@ -75,6 +75,9 @@ class Quotation extends Model
                     ?? ($enquiry?->created_at ?? now())->toDateString();
             }
         });
+
+        // a Cash / COD record's total is rounded to 10 sen (client, 9 Dec 2026); a Term record's is not
+        static::saving(fn (self $order) => \App\Support\CashRounding::apply($order, $order->exists ? $order->created_at : null));
 
         static::updated(function (self $order): void {
             if ($order->wasChanged('pickup_date') && $order->pickup_date) {
@@ -123,6 +126,7 @@ class Quotation extends Model
             'is_active' => 'boolean',
             'subtotal' => 'decimal:2',
             'tax_amount' => 'decimal:2',
+            'rounding_amount' => 'decimal:2',
             'total_amount' => 'decimal:2',
             'sent_at' => 'datetime',
             'confirmed_at' => 'datetime',

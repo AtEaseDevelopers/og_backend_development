@@ -49,7 +49,7 @@ class ConsignmentNote extends Model
         'gl_account', 'gl_account_name', 'tax_code', 'tax_code_name',
         'other_do_numbers', 'stops', 'marking',
         'transport_charges', 'master_charges', 'profit_sharing_amount', 'expenses',
-        'subtotal', 'discount', 'tax_amount', 'tax_rate', 'total_amount',
+        'subtotal', 'discount', 'tax_amount', 'tax_rate', 'rounding_amount', 'total_amount',
         'cost_center', 'is_taxable', 'advance_taken', 'issue_invoice',
         'storekeeper_id', 'qr_token', 'tracking_token', 'created_by', 'cancelled_at',
         // section H
@@ -62,6 +62,12 @@ class ConsignmentNote extends Model
 
     protected static function booted(): void
     {
+        // a Cash / COD CSN's total is rounded to 10 sen as its order record's (client, 9 Dec 2026); the rule starts
+        // with the orders made from its first day, so a CSN follows its order's date
+        static::saving(fn (self $csn) => \App\Support\CashRounding::apply($csn, $csn->quotation_id
+            ? \Illuminate\Support\Facades\DB::table('quotations')->where('id', $csn->quotation_id)->value('created_at')
+            : ($csn->exists ? $csn->created_at : null)));
+
         // the pickup date (client, 18 Nov 2026): the order record's, else the CSN date; CSN management lists by it
         static::creating(function (self $csn): void {
             if (blank($csn->pickup_date)) {
@@ -94,6 +100,7 @@ class ConsignmentNote extends Model
             'subtotal' => 'decimal:2',
             'discount' => 'decimal:2',
             'tax_amount' => 'decimal:2',
+            'rounding_amount' => 'decimal:2',
             'tax_rate' => 'decimal:2',
             'total_amount' => 'decimal:2',
             'other_do_numbers' => 'array',
@@ -365,6 +372,7 @@ class ConsignmentNote extends Model
      */
     public function amountBeforeTax(): float
     {
-        return max(0.0, round((float) $this->total_amount - (float) $this->tax_amount, 2));
+        // the rounding of a Cash / COD total is not a charge (client, 9 Dec 2026)
+        return max(0.0, round((float) $this->total_amount - (float) $this->tax_amount - (float) $this->rounding_amount, 2));
     }
 }

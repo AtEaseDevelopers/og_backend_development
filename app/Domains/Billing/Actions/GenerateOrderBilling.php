@@ -396,7 +396,13 @@ class GenerateOrderBilling
 
         $tax = round((float) $invoice->tax_amount + $this->taxShare($record, $amount), 2);
         $total = round((float) $invoice->total_amount + $amount, 2);
-        $subtotal = min(round((float) $invoice->subtotal + collect($lines)->sum('amount'), 2), round($total - $tax, 2));
+        // the rounding of a Cash / COD amount is its own figure, not part of the charges (client, 9 Dec 2026)
+        $rounding = round((float) $invoice->rounding_amount + $this->roundingShare($record, $amount), 2);
+        // lines that carry the payment (the amount paid) are not the charges: those are what is left of the total
+        $carriesPayment = abs((float) collect($lines)->sum('amount') - $amount) < 0.005;
+        $subtotal = $carriesPayment
+            ? round($total - $tax - $rounding, 2)
+            : min(round((float) $invoice->subtotal + collect($lines)->sum('amount'), 2), round($total - $tax - $rounding, 2));
 
         $invoice->update([
             'subtotal' => $subtotal,
@@ -475,6 +481,12 @@ class GenerateOrderBilling
         return \App\Support\InvoiceDocumentData::taxShare((float) $record->tax_amount, (float) $record->total_amount, $amount);
     }
 
+    /** The rounding inside an amount billed for a record: all of the record's rounding, or none on a part payment. */
+    private function roundingShare(Quotation $record, float $amount): float
+    {
+        return abs($amount - (float) $record->total_amount) < 0.005 ? round((float) $record->rounding_amount, 2) : 0.0;
+    }
+
     /** @return list<array{description: string, amount: float}> */
     private function linesFromQuotation(Quotation $quotation): array
     {
@@ -497,7 +509,11 @@ class GenerateOrderBilling
         // the service tax is its own figure (client, 1 Dec 2026: a cash bill printed RM 15.90 charges and RM 0.00 tax);
         // the charges are what is left, whether the lines carry the items (before tax) or the payment (with tax)
         $tax = $this->taxShare($quotation, $rounded);
-        $subtotal = min(round(collect($lines)->sum('amount'), 2), round($rounded - $tax, 2));
+        // the rounding of a Cash / COD amount (client, 9 Dec 2026: 1-7 sen down, 8-9 sen up) is the record's, printed
+        // on the Rounding Adj. line; a Term invoice has none
+        $charges = round($rounded - $tax - $this->roundingShare($quotation, $rounded), 2);
+        // a line that carries the payment (the amount paid, rounded) is not the charges: those are what is left
+        $subtotal = abs((float) collect($lines)->sum('amount') - $rounded) < 0.005 ? $charges : min(round(collect($lines)->sum('amount'), 2), $charges);
         $dueDays = $type === 'term' ? (int) ($quotation->customer?->credit_term_days ?? 0) : 0;
 
         $invoice = Invoice::query()->create([

@@ -32,9 +32,9 @@ class GenerateCashBillInvoice
 
             $subtotal = (float) $csn->subtotal;
             $tax = (float) $csn->tax_amount;
-            $rawTotal = $subtotal + $tax;
-            $rounded = round($rawTotal, 2);
-            $rounding = round($rounded - $rawTotal, 2);
+            // the CSN's total is the amount to pay: rounded as cash is (client, 9 Dec 2026), the rounding its own figure
+            $rounded = round((float) $csn->total_amount, 2);
+            $rounding = round((float) $csn->rounding_amount, 2);
 
             $invoice = Invoice::query()->create([
                 'number' => $this->numbering->next($csn->sourceBranch, DocumentType::CashBill),

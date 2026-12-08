@@ -126,7 +126,8 @@ class InvoiceDocumentData
         $charges ??= $total - $tax;
         $rounding = round($total - $charges - $tax, 2);
 
-        if (abs($rounding) >= 0.05) {
+        // a Cash / COD rounding is at most 7 sen down or 2 sen up (client, 9 Dec 2026); anything bigger is not a rounding
+        if (abs($rounding) >= 0.10) {
             $rounding = 0.0;
         }
 
@@ -153,7 +154,9 @@ class InvoiceDocumentData
         $quotation = $proforma->quotation;
         $total = (float) $proforma->total_amount;
         $tax = (float) ($quotation?->tax_amount ?? 0);
-        $charges = round($total - $tax, 2);
+        // the record's rounding (Cash / COD, client 9 Dec 2026) is not a charge: it has its own line
+        $rounding = $quotation && abs($total - (float) $quotation->total_amount) < 0.005 ? (float) $quotation->rounding_amount : 0.0;
+        $charges = round($total - $tax - $rounding, 2);
 
         $csns = $quotation
             ? $quotation->consignmentNotes()->with(['fromLocation', 'toLocation', 'deliveryOrder', 'lines'])->orderBy('id')->get()
@@ -185,7 +188,7 @@ class InvoiceDocumentData
 
         return [
             'lines' => $lines,
-            'totals' => $this->totals($total, $tax),
+            'totals' => $this->totals($total, $tax, $charges),
             'amount_in_words' => AmountInWords::ringgit($total),
         ];
     }

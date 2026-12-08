@@ -95,7 +95,8 @@ class AmendOrder
             $proforma = $order->proformaInvoice;
 
             if ($order->orderType() === OrderType::Cod && $proforma && (float) $proforma->paid_amount <= 0) {
-                $proforma->update(['subtotal' => $subtotal, 'tax_amount' => $tax, 'total_amount' => round($subtotal + $tax, 2)]);
+                // the CSN's total, rounded as a COD amount is (client, 9 Dec 2026)
+                $proforma->update(['subtotal' => $subtotal, 'tax_amount' => $tax, 'total_amount' => (float) $csn->total_amount]);
             }
         });
     }
