@@ -132,8 +132,18 @@
     @if ($tables['groups'] !== [])
     {{-- 4 locations per table (client, 6 Nov 2026): the 5th starts a table on the next page; the columns narrower,
          RM in the heading --}}
+    {{-- a short table does not take a page of its own (user, 9 Dec 2026: a page per table of 2 rows looked odd):
+         the next table starts a page only after a long one --}}
+    @php
+        $shown = fn (array $chunk) => collect($tables['groups'])->filter(fn ($group) => collect($group['rows'])->contains(fn ($row) => collect($chunk)->contains(fn ($c) => filled($row['prices'][$c] ?? null))));
+        $previousRows = 0;
+    @endphp
     @foreach ($pageColumns($tables['columns']) as $chunk)
-            <table class="tw rates" @unless ($loop->first) style="page-break-before: always" @endunless>
+            @php
+                $breakBefore = ! $loop->first && $previousRows > 15;
+                $previousRows = $shown($chunk)->sum(fn ($group) => max(1, count($group['rows'])));
+            @endphp
+            <table class="tw rates" @if ($breakBefore) style="page-break-before: always" @endif>
                 <tr class="head">
                     <td class="label" style="width:{{ $labelWidth($chunk) }}%">ITEM<span class="under">----</span></td>
                     @foreach ($chunk as $c)
@@ -169,11 +179,17 @@
 
     {{-- the chartered lorry block and the notes under it stay on one page (user, 30 Oct 2026: no page with only
          the closing line on it): when they do not fit under the products they move to the next page together --}}
+    {{-- chartered lorries: their own block, as the client's CHARTED LORRY, with its own destination columns; the
+         tables follow each other on the page (user, 9 Dec 2026), the last one stays with the notes --}}
+    @unless ($tables['lorry'])
     <div class="keep">
-    {{-- chartered lorries: their own block, as the client's CHARTED LORRY, with its own destination columns --}}
+    @endunless
     @if ($tables['lorry'])
     @foreach ($pageColumns($tables['lorry']['columns']) as $chunk)
-            <table class="tw" @unless ($loop->first) style="page-break-before: always" @endunless>
+            @if ($loop->last)
+    <div class="keep">
+            @endif
+            <table class="tw">
                 <tr class="head">
                     <td class="label" style="width:{{ $labelWidth($chunk) }}%">CHARTERED LORRY<span class="under">---------------</span></td>
                     @foreach ($chunk as $c)
