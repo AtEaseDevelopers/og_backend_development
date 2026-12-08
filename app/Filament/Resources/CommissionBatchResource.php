@@ -62,7 +62,6 @@ class CommissionBatchResource extends Resource
             ])->columns(6),
             // the commission per lorry (user, 21 Oct 2026): a row opens the lorry's job sheets and CSNs
             Infolists\Components\Section::make('Commission by lorry')
-                ->description('Each lorry\'s commission in this batch and what each of its drivers earned. Open a lorry to check and change the commission per CSN, then Save: its Purchase Order (PO) is generated.')
                 ->schema([
                     Infolists\Components\ViewEntry::make('lorry_table')->hiddenLabel()->view('filament.infolists.commission-batch-lorries')->columnSpanFull(),
                 ]),

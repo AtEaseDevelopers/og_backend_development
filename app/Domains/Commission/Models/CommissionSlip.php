@@ -86,6 +86,26 @@ class CommissionSlip extends Model
     }
 
     /** "Ali RM 120.00 · Ahmad RM 80.00" */
+    /**
+     * The Purchase Order number shown for the slip (client, 9 Dec 2026: YYMM/XX/lorry no, e.g. 2612/KL/JFR7300, on
+     * the PO from the start - it showed the slip's CS-KL-… until the batch's PO/PI were generated): the number of its
+     * purchase order once generated, else the same format worked from the batch's month, the location code and the lorry.
+     */
+    public function poNumber(): string
+    {
+        return $this->purchaseOrder?->po_number ?? static::poNumberBase($this->batch, $this);
+    }
+
+    /** YYMM/XX/lorry no: the batch's month, the location code, the lorry's registration (a driver's own slip: the driver's name). */
+    public static function poNumberBase(?CommissionBatch $batch, self $slip): string
+    {
+        $month = preg_match('/^(\d{2})(\d{2})-(\d{2})$/', (string) $batch?->month, $m) ? $m[2].$m[3] : now()->format('ym');
+        $lorry = strtoupper(preg_replace('/\s+/', '', (string) ($slip->lorry?->registration_no ?? '')))
+            ?: strtoupper((string) \Illuminate\Support\Str::slug((string) ($slip->driver?->name ?? 'DRIVER'), ''));
+
+        return $month.'/'.\App\Services\DocumentNumberingService::locationCode((int) ($batch?->source_branch_id ?? $slip->source_branch_id)).'/'.$lorry;
+    }
+
     public function driverBreakdownText(): string
     {
         return collect($this->driverBreakdown())->map(fn (float $amount, string $name) => $name.' RM '.number_format($amount, 2))->implode(' · ');

@@ -59,7 +59,8 @@ class CommissionSlipResource extends Resource
     {
         return $infolist->schema([
             Infolists\Components\Section::make()->schema([
-                Infolists\Components\TextEntry::make('number'),
+                // the PO number in the client's format, YYMM/XX/lorry no (9 Dec 2026)
+                Infolists\Components\TextEntry::make('number')->state(fn (CommissionSlip $record) => $record->poNumber()),
                 Infolists\Components\TextEntry::make('batch.month')->label('Batch month'),
                 Infolists\Components\TextEntry::make('sourceBranch.code')->label('Company'),
                 Infolists\Components\TextEntry::make('lorry.registration_no')->label('Lorry'),
@@ -103,7 +104,7 @@ class CommissionSlipResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('number')->searchable(),
+                Tables\Columns\TextColumn::make('number')->state(fn (CommissionSlip $record) => $record->poNumber())->searchable(),
                 Tables\Columns\TextColumn::make('batch.month')->label('Month'),
                 Tables\Columns\TextColumn::make('sourceBranch.code')->label('Company'),
                 Tables\Columns\TextColumn::make('lorry.registration_no')->label('Lorry')->searchable()->placeholder('—'),

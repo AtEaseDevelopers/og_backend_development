@@ -57,20 +57,21 @@
         <table class="jobs">
             <thead>
                 <tr>
-                    <th class="c" style="width:5%">No.</th>
-                    <th style="width:16%">Job No.</th>
-                    <th style="width:14%">Job Date</th>
-                    <th>Description</th>
-                    <th class="num" style="width:16%">Amount</th>
+                    {{-- the client's order of the columns (9 Dec 2026) --}}
+                    <th class="c" style="width:6%">No</th>
+                    <th style="width:16%">Job Date</th>
+                    <th style="width:20%">Job No</th>
+                    <th>Driver Name</th>
+                    <th class="num" style="width:16%">Amount (RM)</th>
                 </tr>
             </thead>
             <tbody>
                 @forelse ($section['rows'] as $row)
                     <tr>
                         <td class="c">{{ $loop->iteration }}</td>
-                        <td>{{ $row['job_no'] }}</td>
                         <td>{{ $row['job_date'] }}</td>
-                        <td>{{ $row['description'] }}</td>
+                        <td>{{ $row['job_no'] }}</td>
+                        <td>{{ $row['driver'] }}</td>
                         <td class="num">{{ number_format($row['amount'], 2) }}</td>
                     </tr>
                 @empty

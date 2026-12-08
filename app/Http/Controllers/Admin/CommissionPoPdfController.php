@@ -14,7 +14,8 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * The PDF of a Purchase Order (PO) in the client's layout (user, 27 Oct 2026): the company name on top, the supplier
  * (the lorry company of the lorry's driver) on the left with P/O No, Date, Supplier code and
- * Page No. on the right, then a section per lorry — Job No. | Job Date | Description | Amount, Sub Total RM — and
+ * Page No. on the right, then a section per lorry — No | Job Date | Job No | Driver Name | Amount (RM) (client,
+ * 9 Dec 2026; Job No. | Job Date | Description | Amount before), Sub Total RM — and
  * the Total RM. A PO covers every slip of the batch with the same lorry company (one supplier, several lorries).
  */
 class CommissionPoPdfController
@@ -30,7 +31,7 @@ class CommissionPoPdfController
         $supplierCode = $this->supplierCode($record);
         // the slips of the batch for the same supplier (same lorry company), this one first
         $slips = CommissionSlip::query()
-            ->with(['lorry.defaultDriver', 'driver', 'lines' => fn ($q) => $q->where('is_hidden', false)->with(['consignmentNote', 'deliveryOrder'])->orderBy('id')])
+            ->with(['lorry.defaultDriver', 'driver', 'lines' => fn ($q) => $q->where('is_hidden', false)->with(['consignmentNote', 'deliveryOrder', 'driver:id,name'])->orderBy('id')])
             ->where('commission_batch_id', $record->commission_batch_id)
             ->where('status', '!=', 'draft')
             ->get()
@@ -43,7 +44,8 @@ class CommissionPoPdfController
             'rows' => $s->lines->map(fn (CommissionLineItem $line) => [
                 'job_no' => (string) ($line->consignmentNote?->number ?? $line->deliveryOrder?->number ?? '—'),
                 'job_date' => $this->jobDate($line),
-                'description' => (string) ($line->notes ?? ''),
+                // the driver's name in place of the description (client, 9 Dec 2026)
+                'driver' => (string) ($line->driver?->name ?? ''),
                 'amount' => (float) $line->amount,
             ])->values()->all(),
             'subtotal' => round((float) $s->lines->sum('amount'), 2),
@@ -55,7 +57,7 @@ class CommissionPoPdfController
         $pdf = Pdf::loadView('pdf.commission-po', [
             'companyName' => strtoupper($company?->name ?? $record->sourceBranch?->company_name ?? 'O & G TRANSPORT'),
             'po' => [
-                'number' => $record->purchaseOrder?->po_number ?? $record->number,
+                'number' => $record->poNumber(),
                 'date' => ($record->batch?->cutoff_date ?? $record->created_at)?->format('d/m/Y'),
                 'supplier_code' => $supplierCode,
                 'supplier_name' => strtoupper((string) ($driver?->lorry_company ?: $driver?->name ?: '')),
@@ -66,7 +68,7 @@ class CommissionPoPdfController
         ])->setPaper('a4');
 
         \App\Support\PdfPageNumbers::stamp($pdf); // Page X of Y bottom right (client, 5 Nov 2026)
-        return $pdf->stream($record->number.'.pdf');
+        return $pdf->stream(str_replace('/', '-', $record->poNumber()).'.pdf');
     }
 
     /** The supplier of a slip: the lorry company code of the lorry's default driver (else the slip's driver). */

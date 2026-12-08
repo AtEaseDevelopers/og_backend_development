@@ -83,7 +83,7 @@ class CommissionLorryPdfController
             $pdf = Pdf::loadView('pdf.commission-po', [
                 'companyName' => strtoupper($company?->name ?? 'O & G TRANSPORT'),
                 'po' => [
-                    'number' => $slip?->purchaseOrder?->po_number ?? $slip?->number ?? $batch->number,
+                    'number' => $slip?->poNumber() ?? $batch->number,
                     'date' => ($batch->cutoff_date ? Carbon::parse($batch->cutoff_date) : $batch->created_at)?->format('d/m/Y'),
                     'supplier_code' => strtoupper(trim((string) ($driver?->lorry_company_code ?? ''))),
                     'supplier_name' => strtoupper((string) ($driver?->lorry_company ?: $driver?->name ?: '')),
@@ -94,7 +94,7 @@ class CommissionLorryPdfController
                     'rows' => $group->map(fn (CommissionLineItem $line) => [
                         'job_no' => (string) ($line->consignmentNote?->number ?? $line->deliveryOrder?->number ?? '—'),
                         'job_date' => ($date = $line->consignmentNote?->issued_at ?? $line->deliveryOrder?->created_at ?? $line->created_at) ? Carbon::parse($date)->format('d/m/Y') : '',
-                        'description' => (string) ($line->notes ?? ''),
+                        'driver' => (string) ($line->driver?->name ?? ''),
                         'amount' => (float) $line->amount,
                     ])->values()->all(),
                     'subtotal' => round((float) $group->sum('amount'), 2),

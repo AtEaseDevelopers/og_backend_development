@@ -64,10 +64,7 @@ class GenerateCommissionPurchaseOrders
      */
     private function poNumber(\App\Domains\Commission\Models\CommissionBatch $batch, \App\Domains\Commission\Models\CommissionSlip $slip): string
     {
-        $month = preg_match('/^(\d{2})(\d{2})-(\d{2})$/', (string) $batch->month, $m) ? $m[2].$m[3] : now()->format('ym');
-        $lorry = strtoupper(preg_replace('/\s+/', '', (string) ($slip->lorry?->registration_no ?? '')))
-            ?: strtoupper((string) \Illuminate\Support\Str::slug((string) ($slip->driver?->name ?? 'DRIVER'), ''));
-        $base = $month.'/'.\App\Services\DocumentNumberingService::locationCode((int) $batch->source_branch_id).'/'.$lorry;
+        $base = \App\Domains\Commission\Models\CommissionSlip::poNumberBase($batch, $slip);
         $number = $base;
         $n = 1;
 
