@@ -65,7 +65,7 @@ class QuotePdfController
 
         return [
             'tables' => $this->rateTables($quote),
-            'minimums' => $this->minimumNotes($quote, $this->blocks($quote)),
+            'minimums' => [...$this->minimumNotes($quote, $this->blocks($quote)), ...\App\Support\QuoteExtraCharges::dropOffNotes((array) $quote->pairs)],
             'extraCharges' => array_map(fn (array $line) => $line['label'].' ADD(+)  '.$this->rm($line['amount']).' PER SERVICE', \App\Support\QuoteExtraCharges::lines((array) $quote->pairs, null, null)),
         ];
     }
@@ -103,7 +103,8 @@ class QuotePdfController
             ],
             'blocks' => $blocks = $this->blocks($record),
             'tables' => $this->rateTables($record),
-            'minimums' => $this->minimumNotes($record, $blocks),
+            // the drop-off minimums are lines here too (client, 9 Dec 2026), not a row under every product
+            'minimums' => [...$this->minimumNotes($record, $blocks), ...\App\Support\QuoteExtraCharges::dropOffNotes((array) $record->pairs)],
             // the additional charges block (user, 25 Nov 2026): each pickup point's pick-up minimum plus its extra charges
             'extraCharges' => array_map(fn (array $line) => $line['label'].' ADD(+)  '.$this->rm($line['amount']).' PER SERVICE', \App\Support\QuoteExtraCharges::lines((array) $record->pairs, ((array) $record->form)['pickups'] ?? null, ((array) $record->form)['pickup_min_charge'] ?? null)),
         ])->setPaper('a4');
@@ -187,7 +188,6 @@ class QuotePdfController
             ->get(['id', 'name', 'category', 'sub_category'])->keyBy('id');
         $columns = [];
         $groups = [];
-        $dropOffMins = [];
         $lorry = [];
 
         foreach ((array) $quote->pairs as $pair) {
@@ -229,10 +229,8 @@ class QuotePdfController
                     $groups[$label][$single ? '' : $this->quantityLabel($range[0], $range[1], $unit)][$destination][] = [$range[2], $range[3] ?? null];
                 }
 
-                // the product's drop-off minimum charge, shown under the product (client, 30 Oct 2026)
-                if (is_numeric($item['special']['drop_off_min_charge'] ?? null) && (float) $item['special']['drop_off_min_charge'] > 0) {
-                    $dropOffMins[$label][$destination][] = [(float) $item['special']['drop_off_min_charge'], null];
-                }
+                // the product's drop-off minimum is a line under the tables (client, 9 Dec 2026; a row under the
+                // product from 30 Oct 2026): QuoteExtraCharges::dropOffNotes
             }
         }
 
@@ -251,10 +249,7 @@ class QuotePdfController
         return [
             'columns' => $productColumns,
             'groups' => array_map(
-                fn (string $name, array $lines) => ['name' => $name, 'rows' => array_merge(
-                    array_map(fn (string $label, array $prices) => ['label' => $label, 'prices' => $rows($prices, $productColumns)], array_keys($lines), array_values($lines)),
-                    isset($dropOffMins[$name]) ? [['label' => 'MIN. DROP-OFF CHARGE', 'prices' => $rows($dropOffMins[$name], $productColumns), 'minimum' => true]] : [],
-                )],
+                fn (string $name, array $lines) => ['name' => $name, 'rows' => array_map(fn (string $label, array $prices) => ['label' => $label, 'prices' => $rows($prices, $productColumns)], array_keys($lines), array_values($lines))],
                 array_keys($groups),
                 array_values($groups),
             ),
@@ -297,7 +292,7 @@ class QuotePdfController
     /**
      * The minimum charge lines under the tables (as "* Minimum charge Door To Door Service is RM 250.00 per trip"): the
      * pick-up and construction-site minimums of the whole quotation — the quoted rows' when they carry one, else the
-     * standard RM 250 / RM 80 (client, 30 Oct 2026). A product's drop-off minimum is shown under the product instead.
+     * standard RM 250 / RM 80 (client, 30 Oct 2026). The drop-off minimums follow them (QuoteExtraCharges::dropOffNotes).
      *
      * @return list<string>
      */

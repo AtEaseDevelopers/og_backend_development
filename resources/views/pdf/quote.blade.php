@@ -141,6 +141,9 @@
                     @endforeach
                 </tr>
                 @foreach ($tables['groups'] as $group)
+                    {{-- a table lists only the products with a price for one of its locations (9 Dec 2026): no
+                         row of dashes only --}}
+                    @continue(! collect($group['rows'])->contains(fn ($row) => collect($chunk)->contains(fn ($c) => filled($row['prices'][$c] ?? null))))
                     @php $singleLine = ($group['rows'][0]['label'] ?? null) === ''; @endphp
                     <tr class="group">
                         <td class="label" colspan="{{ $singleLine ? 1 : count($chunk) + 1 }}">{{ $group['name'] }}@unless ($singleLine)<span class="under">{{ $dash($group['name'], '=') }}</span>@endunless</td>
@@ -178,6 +181,7 @@
                     @endforeach
                 </tr>
                 @foreach ($tables['lorry']['rows'] as $row)
+                    @continue(! collect($chunk)->contains(fn ($c) => filled($row['prices'][$c] ?? null)))
                     <tr class="row">
                         <td class="label">{{ $row['label'] }}</td>
                         @foreach ($chunk as $c)

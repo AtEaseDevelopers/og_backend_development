@@ -98,7 +98,7 @@ class QuoteExtraCharges
      *
      * @return list<array{label: string, amount: float}>
      */
-    public static function dropOffMinimums(array $pairs): array
+    public static function dropOffMinimums(array $pairs, bool $parts = false): array
     {
         $rows = [];
 
@@ -127,12 +127,49 @@ class QuoteExtraCharges
 
         foreach ($rows as $row) {
             $several = count($amounts[$row['location'].'|'.$row['type']]) > 1;
-            $label = 'DROP OFF '.mb_strtoupper((string) ($names[$row['location']] ?? '—')).' · '.mb_strtoupper((string) (\App\Enums\DropOffType::options()[$row['type']] ?? \Illuminate\Support\Str::headline($row['type'])))
-                .($several && $row['product'] !== '' ? ' ('.mb_strtoupper($row['product']).')' : '');
-            $lines[$label.'|'.$row['amount']] = ['label' => $label, 'amount' => $row['amount']];
+            $place = mb_strtoupper((string) ($names[$row['location']] ?? '—'));
+            $product = $several && $row['product'] !== '' ? mb_strtoupper($row['product']) : null;
+            $label = 'DROP OFF '.$place.' · '.mb_strtoupper((string) (\App\Enums\DropOffType::options()[$row['type']] ?? \Illuminate\Support\Str::headline($row['type'])))
+                .($product ? ' ('.$product.')' : '');
+            $lines[$label.'|'.$row['amount']] = ['label' => $label, 'amount' => $row['amount']] + ($parts ? ['place' => $place, 'type' => $row['type'], 'product' => $product] : []);
         }
 
         return array_values($lines);
+    }
+
+    /**
+     * The drop-off minimums as lines under the quotation PDF (client, 9 Dec 2026: at the bottom with the other
+     * minimum charges, not a row under every product): "Minimum drop-off charge to JOHOR RM 10.00", the drop-off
+     * type behind the location when it is not Default, the product when one location has several amounts.
+     * Locations with the same minimum share a line ("to JOHOR, MELAKA, SEREMBAN RM 10.00"); a minimum every
+     * drop-off location of the quotation has is one short line ("Minimum drop-off charge RM 10.00 per location").
+     *
+     * @return list<string>
+     */
+    public static function dropOffNotes(array $pairs): array
+    {
+        $groups = [];
+
+        foreach (static::dropOffMinimums($pairs, true) as $line) {
+            $type = $line['type'] !== 'default' ? ' ('.mb_strtoupper((string) (\App\Enums\DropOffType::options()[$line['type']] ?? \Illuminate\Support\Str::headline($line['type']))).')' : '';
+            // Courier (the quotation's font) has no ≤ or –: written as the product is in the table
+            $product = $line['product'] ? ' - '.strtr($line['product'], ['≤' => '<', '≥' => '>', '–' => '-', '—' => '-', '·' => '-']) : '';
+            $key = $type.'|'.$product.'|'.$line['amount'];
+            $groups[$key] ??= ['type' => $type, 'product' => $product, 'amount' => $line['amount'], 'places' => []];
+            $groups[$key]['places'][$line['place']] = true;
+        }
+
+        $all = count(array_unique(array_filter(array_column($pairs, 'to_location_id'))));
+
+        return array_values(array_map(function (array $group) use ($groups, $all): string {
+            $rm = ' RM '.number_format($group['amount'], 2, '.', '');
+
+            if (count($groups) === 1 && $group['type'] === '' && $group['product'] === '' && $all > 1 && count($group['places']) >= $all) {
+                return 'Minimum drop-off charge'.$rm.' per location';
+            }
+
+            return 'Minimum drop-off charge to '.implode(', ', array_keys($group['places'])).$group['type'].$group['product'].$rm;
+        }, $groups));
     }
 
     public static function lines(array $pairs, ?array $pickups = null, mixed $pickupMinimum = null): array
