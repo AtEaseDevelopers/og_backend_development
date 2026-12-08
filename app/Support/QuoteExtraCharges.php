@@ -77,7 +77,9 @@ class QuoteExtraCharges
         $lines = [];
 
         foreach (\App\Enums\DropOffType::options() as $type => $label) {
-            if ($type === 'default' || ! in_array($type, $used, true) || empty(((array) $form['site_min_note'])[$type])) {
+            // only the construction site minimum has a tick (user, 9 Dec 2026): any other type's is printed whenever
+            // it has an amount
+            if ($type === 'default' || ! in_array($type, $used, true) || ($type === 'construction' && empty(((array) $form['site_min_note'])[$type]))) {
                 continue;
             }
 

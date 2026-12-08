@@ -145,10 +145,10 @@ class QuotationPickupCardsTest extends TestCase
             ->assertDontSee('Construction site minimum (RM)')
             ->set('orders.0.form.drop_off_type_min.hotel', '90')
             ->assertSet('orders.0.pairs.1.items.0.special.drop_off_min_charge', '90')
-            // the tick in front of a site minimum: its line is printed under the quotation only when ticked
-            ->assertDontSee('Minimum charge to hotel RM 90.00 per trip')
-            ->set('orders.0.form.site_min_note.hotel', true)
+            // only the construction site minimum has a tick (user, 9 Dec 2026): another type's line is printed as
+            // soon as it has an amount
             ->assertSee('Minimum charge to hotel RM 90.00 per trip')
+            ->set('orders.0.form.site_min_note.hotel', true)
             ->assertSet('orders.0.pairs.3.items.0.special.drop_off_min_charge', '60')
             ->assertSet('orders.0.pairs.0.items.0.special.drop_off_min_charge', '60')
             ->set('orders.0.form.drop_off_type_min.hotel', '')

@@ -362,7 +362,7 @@
 @endphp
 <div class="ow-card ow-card-pad" @if ($this->isViewOnly()) inert @endif>
     <div class="ow-card-title">3. Additional charges</div>
-    <div class="ow-q-products-title">Default charges <span class="ow-muted">· fill in to change; empty = the default shown; tick a site minimum to print it below</span></div>
+    <div class="ow-q-products-title">Default charges <span class="ow-muted">· fill in to change; empty = the default shown; tick the construction site minimum to print it below</span></div>
     <div class="ow-q-note-edit">
         <label class="ow-dim">
             <span>Pick-up minimum (RM)</span>
@@ -380,7 +380,8 @@
         @endif
         @foreach ($this->dropOffMinimumTypes($pairs) as $typeKey => $typeLabel)
             <label class="ow-dim" wire:key="ow-q{{ $oi }}-type-min-{{ $typeKey }}">
-                <span><input type="checkbox" wire:model.live="orders.{{ $oi }}.form.site_min_note.{{ $typeKey }}" title="Print this minimum under the quotation" aria-label="Print the {{ $typeLabel }} site minimum under the quotation" style="margin-right:.3rem;vertical-align:middle">{{ $typeLabel }} site minimum (RM)</span>
+                {{-- no tick: only the construction site minimum has one (user, 9 Dec 2026); this one prints when filled --}}
+                <span>{{ $typeLabel }} site minimum (RM)</span>
                 <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.drop_off_type_min.{{ $typeKey }}" class="ow-input" placeholder="None" aria-label="{{ $typeLabel }} site minimum" x-on:input="{{ $decimalOnly }}">
                 @error($ep.'form.drop_off_type_min.'.$typeKey)<div class="ow-field-error">{{ $message }}</div>@enderror
             </label>
