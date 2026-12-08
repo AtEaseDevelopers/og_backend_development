@@ -23,7 +23,12 @@
         .ocr-page .ocr-row2 { display: grid; grid-template-columns: 7rem 1fr; gap: .6rem; }
         .ocr-page .ocr-hand { border: 1px solid rgb(134 239 172); background: rgb(240 253 244); border-radius: .5rem; padding: .6rem .7rem; display: grid; gap: .5rem; }
         .dark .ocr-page .ocr-hand { background: rgb(20 83 45 / .25); }
-        .ocr-page .ocr-waiting { display: flex; align-items: center; gap: .75rem; padding: 1.5rem 0; font-weight: 600; }
+        .ocr-page .ocr-waiting { display: flex; align-items: center; gap: .75rem; padding: 1.5rem 0 .9rem; font-weight: 600; }
+        .ocr-page .ocr-bar { height: .6rem; border-radius: 999px; background: rgb(226 232 240); overflow: hidden; max-width: 40rem; }
+        .ocr-page .ocr-bar-fill { height: 100%; border-radius: 999px; background: rgb(15 23 42); transition: width .5s linear; }
+        .ocr-page .ocr-bar-note { font-size: .78rem; color: rgb(100 116 139); margin: .4rem 0 1rem; }
+        .dark .ocr-page .ocr-bar { background: rgb(51 65 85); }
+        .dark .ocr-page .ocr-bar-fill { background: rgb(226 232 240); }
         .ocr-page .ocr-spin { width: 1.4rem; height: 1.4rem; border-radius: 999px; border: 3px solid rgb(203 213 225); border-top-color: rgb(15 23 42); animation: ocr-spin 1s linear infinite; }
         @keyframes ocr-spin { to { transform: rotate(360deg); } }
     </style>
@@ -31,7 +36,20 @@
     @if ($readingId)
         <section class="ocr-upload-card" style="width:100%" wire:poll.3s="pollReading">
             <h2 class="ocr-card-title">Reading the Delivery Order</h2>
-            <div class="ocr-waiting"><span class="ocr-spin"></span><span>This takes about a minute. The page shows the result by itself.</span></div>
+            {{-- a progress bar (user, 9 Dec 2026): the reading does not report how far it is, so the bar runs on the
+                 time passed against the usual minute and waits near the end until the result is there --}}
+            <div wire:ignore x-data="{
+                    since: {{ (int) ($readingSince ?: time()) }} * 1000, usual: 60, now: Date.now(), timer: null,
+                    init() { this.timer = setInterval(() => this.now = Date.now(), 500); },
+                    destroy() { clearInterval(this.timer); },
+                    get passed() { return Math.max(0, (this.now - this.since) / 1000); },
+                    get percent() { return Math.min(95, Math.round(this.passed / this.usual * 95)); },
+                    get left() { return Math.max(0, Math.ceil(this.usual - this.passed)); },
+                }">
+                <div class="ocr-waiting"><span class="ocr-spin"></span><span>This takes about a minute. The page shows the result by itself.</span></div>
+                <div class="ocr-bar" role="progressbar" aria-label="Reading the delivery order" aria-valuemin="0" aria-valuemax="100" x-bind:aria-valuenow="percent"><div class="ocr-bar-fill" x-bind:style="`width:${percent}%`"></div></div>
+                <div class="ocr-bar-note"><span x-text="percent + '%'"></span> · <span x-text="left > 0 ? 'about ' + left + ' seconds left' : 'almost done, still reading'"></span></div>
+            </div>
         </section>
     @elseif ($reviewId)
         <section class="ocr-upload-card" style="width:100%">
