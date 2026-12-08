@@ -49,16 +49,17 @@ class CommissionBatchResource extends Resource
     public static function infolist(Infolist $infolist): Infolist
     {
         return $infolist->schema([
-            Infolists\Components\Section::make()->schema([
+            // one compact row (user, 9 Dec 2026: the top took too much room); who confirmed only once confirmed
+            Infolists\Components\Section::make()->compact()->schema([
                 Infolists\Components\TextEntry::make('number'),
-                Infolists\Components\TextEntry::make('sourceBranch.name')->label('Source company'),
+                Infolists\Components\TextEntry::make('sourceBranch.name')->label('Source company')->columnSpan(2),
                 Infolists\Components\TextEntry::make('month'),
                 Infolists\Components\TextEntry::make('cutoff_date')->label('CSN return cutoff')->date(),
                 Infolists\Components\TextEntry::make('status')->badge(),
-                Infolists\Components\TextEntry::make('confirmedBy.name')->label('Confirmed by'),
-                Infolists\Components\TextEntry::make('confirmed_at')->dateTime(),
-                Infolists\Components\TextEntry::make('notes')->columnSpanFull(),
-            ])->columns(3),
+                Infolists\Components\TextEntry::make('confirmedBy.name')->label('Confirmed by')->columnSpan(2)->visible(fn (CommissionBatch $record) => filled($record->confirmed_at)),
+                Infolists\Components\TextEntry::make('confirmed_at')->dateTime()->columnSpan(2)->visible(fn (CommissionBatch $record) => filled($record->confirmed_at)),
+                Infolists\Components\TextEntry::make('notes')->hiddenLabel()->size('xs')->color('gray')->columnSpanFull()->visible(fn (CommissionBatch $record) => filled($record->notes)),
+            ])->columns(6),
             // the commission per lorry (user, 21 Oct 2026): a row opens the lorry's job sheets and CSNs
             Infolists\Components\Section::make('Commission by lorry')
                 ->description('Each lorry\'s commission in this batch and what each of its drivers earned. Open a lorry to check and change the commission per CSN, then Save: its Purchase Order (PO) is generated.')

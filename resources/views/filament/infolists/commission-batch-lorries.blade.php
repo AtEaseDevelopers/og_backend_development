@@ -14,6 +14,19 @@
     $companies = $byLorry->map(fn ($g) => $companyOf($g)?->lorry_company)->filter()->unique()->sort()->values();
     // a Lorry filter too (user, 3 Nov 2026)
     $lorryNumbers = $byLorry->map(fn ($g) => $g->first()->lorry?->registration_no)->filter()->unique()->sort()->values();
+    // the commission is keyed in here too while the batch is a draft (user, 9 Dec 2026)
+    $editable = $batch->status === 'draft';
+    // the rule a line was worked with, from the line's note ("KL single · 73% of RM 30.00 = …" → "KL single · 73%")
+    $ruleOf = function ($line) {
+        $note = trim((string) $line->notes);
+
+        return match (true) {
+            $line->line_type === 'failed' => null,
+            (bool) preg_match('/^(.*?%) of RM/u', $note, $m) => $m[1],
+            $note !== '' => \Illuminate\Support\Str::limit(\Illuminate\Support\Str::before($note, ' = '), 60),
+            default => null,
+        };
+    };
 @endphp
 <style>
     .cbl-wrap { border: 1px solid rgb(229 231 235); border-radius: .75rem; overflow: hidden; overflow-x: auto; }
@@ -24,6 +37,8 @@
     .cbl-table tbody tr { cursor: pointer; }
     .cbl-table tbody tr:hover td { background: rgb(248 250 252); }
     .cbl-sub { font-size: .75rem; color: rgb(100 116 139); }
+    .cbl-input { width: 6.5rem; height: 1.9rem; padding: 0 .5rem; text-align: right; border: 1px solid rgb(209 213 219); border-radius: .4rem; background: #fff; color: inherit; font-size: .875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .dark .cbl-input { background: rgb(17 24 39); border-color: rgb(55 65 81); }
     .cbl-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; margin-bottom: .6rem; font-size: .8rem; color: rgb(100 116 139); }
     .cbl-select { margin-left: .35rem; font-size: .8rem; padding: .25rem 1.75rem .25rem .5rem; border: 1px solid rgb(209 213 219); border-radius: .4rem; background-color: #fff; color: inherit; }
     .cbl-export { margin-left: auto; display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .75rem; border: 1px solid rgb(209 213 219); border-radius: .4rem; background: #fff; color: rgb(30 41 59); font-size: .8rem; font-weight: 600; cursor: pointer; }
@@ -69,7 +84,8 @@
                         <th class="cbl-num">Jobs</th>
                         <th class="cbl-num">CSNs</th>
                         <th class="cbl-num">Sales amount</th>
-                        <th class="cbl-num">Commission</th>
+                        <th>Commission rule</th>
+                        <th class="cbl-num">Commission{{ $editable ? ' (RM)' : '' }}</th>
                         <th>PO</th>
                     </tr>
                 </thead>
@@ -103,7 +119,24 @@
                             <td class="cbl-num">{{ $group->pluck('deliveryOrder.job_sheet_id')->filter()->unique()->count() }}</td>
                             <td class="cbl-num">{{ $group->pluck('consignment_note_id')->filter()->unique()->count() }}</td>
                             <td class="cbl-num">RM {{ number_format($sales, 2) }}</td>
-                            <td class="cbl-num"><strong>RM {{ number_format($commission, 2) }}</strong></td>
+                            <td>
+                                @forelse ($group->map($ruleOf)->filter()->unique() as $rule)
+                                    <div style="white-space:nowrap">{{ $rule }}</div>
+                                @empty
+                                    —
+                                @endforelse
+                            </td>
+                            <td class="cbl-num" @if ($editable && $lorryId) onclick="event.stopPropagation()" style="cursor:default" @endif>
+                                @if ($editable && $lorryId)
+                                    {{-- changed and left (or Enter): shared over the lorry's CSNs and saved --}}
+                                    <input type="text" inputmode="decimal" autocomplete="off" class="cbl-input" wire:key="cbl-{{ $lorryId }}-{{ number_format($commission, 2, '.', '') }}" value="{{ number_format($commission, 2, '.', '') }}" aria-label="Commission of lorry {{ $lorry?->registration_no }}" title="Change and press Enter to save"
+                                        x-data x-on:input="const v = $el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1'); if (v !== $el.value) $el.value = v"
+                                        x-on:keydown.enter.prevent="$el.blur()"
+                                        x-on:change="$wire.saveLorryCommission({{ $lorryId }}, $el.value)">
+                                @else
+                                    <strong>RM {{ number_format($commission, 2) }}</strong>
+                                @endif
+                            </td>
                             <td><span class="cbl-sub">{{ $poStatus === 'draft' ? 'Not saved yet' : ucfirst(str_replace('_', ' ', $poStatus)) }}</span></td>
                         </tr>
                     @endforeach
@@ -112,6 +145,7 @@
                     <tr>
                         <td colspan="6"><strong>{{ $byLorry->count() }} lorr{{ $byLorry->count() === 1 ? 'y' : 'ies' }}</strong></td>
                         <td class="cbl-num"><strong>RM {{ number_format($totals['sales'] ?? 0, 2) }}</strong></td>
+                        <td></td>
                         <td class="cbl-num"><strong>RM {{ number_format($totals['commission'] ?? 0, 2) }}</strong></td>
                         <td></td>
                     </tr>
