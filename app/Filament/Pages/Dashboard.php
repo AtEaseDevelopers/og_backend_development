@@ -2,13 +2,29 @@
 
 namespace App\Filament\Pages;
 
-use App\Filament\Widgets\BillingPerformanceStats;
-use App\Filament\Widgets\OpsPerformanceStats;
+use App\Filament\Resources\ConsignmentNoteResource;
 use App\Support\CurrentCompany;
+use App\Support\DashboardData;
+use App\Support\Permissions;
+use Filament\Actions\Action;
 use Filament\Pages\Dashboard as BaseDashboard;
+use Livewire\Attributes\Url;
 
+/**
+ * The branch dashboard (user, 9 Dec 2026, the "Admin Dashboard Programmer Guide"): Operations and Billing & accounts,
+ * each four figures and the queues to follow up. The figures are in App\Support\DashboardData. The tab and the queue
+ * stay in the address, so a refresh keeps them.
+ */
 class Dashboard extends BaseDashboard
 {
+    protected static string $view = 'filament.pages.dashboard';
+
+    #[Url]
+    public string $tab = 'operations';
+
+    #[Url]
+    public string $queue = 'dispatch';
+
     public function getTitle(): string
     {
         $company = CurrentCompany::get();
@@ -18,35 +34,51 @@ class Dashboard extends BaseDashboard
 
     public function getHeading(): string
     {
-        $company = CurrentCompany::get();
-
-        return $company
-            ? 'Performance overview'
-            : 'Dashboard';
+        return 'Branch dashboard';
     }
 
     public function getSubheading(): ?string
     {
-        // no text under the page title (user, 28 Oct 2026)
-        return null;
+        $company = CurrentCompany::get();
+
+        return collect([$company ? $company->code.' branch' : null, now()->format('j M Y')])->filter()->implode(' · ');
     }
 
-    /**
-     * @return array<class-string>
-     */
-    public function getWidgets(): array
+    protected function getHeaderActions(): array
     {
         return [
-            OpsPerformanceStats::class,
-            BillingPerformanceStats::class,
+            Action::make('newOrder')
+                ->label('New order')
+                ->icon('heroicon-m-plus')
+                ->url(fn (): string => CreateOrder::getUrl())
+                ->visible(fn (): bool => CreateOrder::canAccess()),
+            Action::make('assignCsns')
+                ->label('Assign CSNs')
+                ->color('gray')
+                ->url(fn (): string => ConsignmentNoteResource::getUrl('index').'?'.http_build_query(['csn' => 'all', 'activeTab' => 'unassigned']))
+                ->visible(fn (): bool => Permissions::screen(ConsignmentNoteResource::class)),
         ];
     }
 
-    /**
-     * @return int | string | array<string, int | string | null>
-     */
-    public function getColumns(): int | string | array
+    public function showTab(string $tab): void
     {
-        return 1;
+        $this->tab = in_array($tab, ['operations', 'billing'], true) ? $tab : 'operations';
+    }
+
+    public function showQueue(string $queue): void
+    {
+        $this->queue = in_array($queue, ['dispatch', 'approvals', 'exceptions'], true) ? $queue : 'dispatch';
+    }
+
+    protected function getViewData(): array
+    {
+        $data = new DashboardData;
+        $billing = $data->canSeeBilling();
+        $tab = $this->tab === 'billing' && $billing ? 'billing' : 'operations';
+        $queue = in_array($this->queue, ['dispatch', 'approvals', 'exceptions'], true) ? $this->queue : 'dispatch';
+
+        return ['tab' => $tab, 'queue' => $queue, 'billing' => $billing] + ($tab === 'billing'
+            ? ['cards' => $data->billingCards(), 'accounts' => $data->accountsQueue(), 'types' => $data->paymentTypes(), 'month' => now()->format('F Y')]
+            : ['cards' => $data->operationsCards(), 'queues' => $data->queues(), 'jobs' => $data->jobs()]);
     }
 }
