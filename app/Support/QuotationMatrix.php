@@ -256,6 +256,8 @@ class QuotationMatrix
                 $typeSetting['service_type'] ?? $quotation->service_type?->value,
                 $lines,
                 $column === $firstColumn ? $extraConsignees : 0,
+                // the order's own company (an order from the portal has no company being viewed)
+                $quotation->company_id ? \App\Domains\MasterData\Models\Company::query()->whereKey($quotation->company_id)->value('branch_id') : null,
             );
 
             if ($minimum['extra_total'] > 0) {

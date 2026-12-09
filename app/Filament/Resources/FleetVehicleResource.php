@@ -97,7 +97,8 @@ class FleetVehicleResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
+        // a click on a row opens its View window (user, 9 Dec 2026); Edit stays in the row's menu
+        return $table->recordUrl(null)->recordAction('view')->columns([
             Tables\Columns\TextColumn::make('registration_no')->label('Lorry no.')->searchable()->sortable()->weight('semibold'),
             Tables\Columns\TextColumn::make('type')->label('Type')->placeholder('—'),
             Tables\Columns\TextColumn::make('transferCode.code')->label('Transfer code')->badge()->color('info')->placeholder('—')

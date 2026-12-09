@@ -236,22 +236,44 @@
                             </div>
                             @if ($kind !== '')
                                 @if ($new)
+                                    @once
+                                        <style>
+                                            .ow-combo { position: relative; }
+                                            .ow-combo-list { position: absolute; z-index: 30; top: 100%; left: 0; min-width: 100%; max-height: 16rem; overflow-y: auto; margin-top: .2rem; padding: .25rem; background: #fff; border: 1px solid rgb(209 213 219); border-radius: .5rem; box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
+                                            .ow-combo-list button { display: block; width: 100%; text-align: left; padding: .4rem .6rem; border-radius: .35rem; font-size: .875rem; white-space: nowrap; }
+                                            .ow-combo-list button:hover, .ow-combo-list button.on { background: rgb(243 244 246); }
+                                            .dark .ow-combo-list { background: rgb(17 24 39); border-color: rgb(55 65 81); }
+                                            .dark .ow-combo-list button:hover, .dark .ow-combo-list button.on { background: rgb(31 41 55); }
+                                        </style>
+                                    @endonce
                                     <div class="ow-special-title">New {{ $kind === 'lorry' ? 'chartered lorry' : 'product' }} · added to the {{ $productKinds[$kind] ?? '' }} products when the customer accepts</div>
                                     <div class="ow-special-grid">
                                         @if ($columns['sub_category'])
-                                            <label class="ow-dim">
+                                            {{-- a search box over the sub-categories (user, 9 Dec 2026): type to search, pick one, or keep
+                                                 what is typed as a new sub-category. It starts at the sub-category chosen above. --}}
+                                            <div class="ow-dim ow-combo" wire:key="ow-q{{ $oi }}-newsub-{{ $i }}-{{ $kind }}"
+                                                x-data="{ open: false, typed: false, q: @js((string) ($item['product']['sub_category'] ?? '')), options: @js($this->subCategoryOptions($kind)),
+                                                    get shown() { const s = (this.q || '').toLowerCase().trim(); return this.options.filter(o => ! this.typed || s === '' || o.toLowerCase().includes(s)); },
+                                                    save() { if (this.q !== this.sent) { this.sent = this.q; $wire.set('{{ $field }}.product.sub_category', this.q); } }, sent: @js((string) ($item['product']['sub_category'] ?? '')),
+                                                    pick(o) { this.q = o; this.open = false; this.typed = false; this.save(); } }"
+                                                x-on:click.outside="if (open) { open = false; save(); }" x-on:keydown.escape="open = false">
                                                 <span>Sub-category</span>
-                                                <input type="text" list="ow-sub-{{ $kind }}" autocomplete="off" wire:model.live.debounce.600ms="{{ $field }}.product.sub_category" class="ow-input" placeholder="e.g. Carton">
-                                            </label>
+                                                <input type="text" autocomplete="off" x-model="q" x-on:focus="open = true; typed = false" x-on:input="open = true; typed = true" x-on:keydown.enter.prevent="if (shown.length === 1) { pick(shown[0]) } else { open = false; save() }" x-on:keydown.tab="open = false; save()" class="ow-input" placeholder="Search or type a new one" role="combobox" aria-label="Sub-category" x-bind:aria-expanded="open">
+                                                <div class="ow-combo-list" x-show="open && shown.length" x-cloak>
+                                                    <template x-for="o in shown" :key="o">
+                                                        <button type="button" x-on:click="pick(o)" x-text="o" x-bind:class="o === q ? 'on' : ''"></button>
+                                                    </template>
+                                                </div>
+                                            </div>
                                         @endif
                                         <label class="ow-dim">
                                             <span>{{ $kind === 'lorry' ? 'Lorry size' : 'Item' }} <span class="ow-req">*</span></span>
-                                            <input type="text" autocomplete="off" wire:model.live.debounce.600ms="{{ $field }}.product.base_item" class="ow-input" placeholder="{{ $kind === 'lorry' ? 'e.g. 10 FT Lorry' : 'Leave blank to use the sub-category' }}">
+                                            <input type="text" autocomplete="off" wire:model.blur="{{ $field }}.product.base_item" class="ow-input" placeholder="{{ $kind === 'lorry' ? 'e.g. 10 FT Lorry' : 'Leave blank to use the sub-category' }}">
                                         </label>
                                         @foreach ($columns['limits'] as $limit)
                                             <label class="ow-dim">
                                                 <span>{{ $limitLabels[$limit] }}</span>
-                                                <input type="text" inputmode="decimal" autocomplete="off" wire:model.live.debounce.600ms="{{ $field }}.product.{{ $limit }}" class="ow-input" x-on:input="{{ $decimalOnly }}">
+                                                <input type="text" inputmode="decimal" autocomplete="off" wire:model.blur="{{ $field }}.product.{{ $limit }}" class="ow-input" x-on:input="{{ $decimalOnly }}">
                                             </label>
                                         @endforeach
                                     </div>
@@ -382,7 +404,7 @@
             <label class="ow-dim" wire:key="ow-q{{ $oi }}-type-min-{{ $typeKey }}">
                 {{-- no tick: only the construction site minimum has one (user, 9 Dec 2026); this one prints when filled --}}
                 <span>{{ $typeLabel }} site minimum (RM)</span>
-                <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.drop_off_type_min.{{ $typeKey }}" class="ow-input" placeholder="None" aria-label="{{ $typeLabel }} site minimum" x-on:input="{{ $decimalOnly }}">
+                <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.drop_off_type_min.{{ $typeKey }}" class="ow-input" placeholder="{{ ($typeDefault = \App\Domains\MasterData\Models\DropOffMinCharge::amountFor($typeKey)) > 0 ? number_format($typeDefault, 2, '.', '') : 'None' }}" aria-label="{{ $typeLabel }} site minimum" x-on:input="{{ $decimalOnly }}">
                 @error($ep.'form.drop_off_type_min.'.$typeKey)<div class="ow-field-error">{{ $message }}</div>@enderror
             </label>
         @endforeach

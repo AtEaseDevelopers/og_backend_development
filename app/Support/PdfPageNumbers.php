@@ -10,16 +10,17 @@ use Barryvdh\DomPDF\PDF;
  */
 class PdfPageNumbers
 {
-    public static function stamp(PDF $pdf, float $size = 9): PDF
+    public static function stamp(PDF $pdf, float $size = 9, bool $capitals = false): PDF
     {
         $pdf->render();
         $dompdf = $pdf->getDomPDF();
         $canvas = $dompdf->getCanvas();
         $metrics = $dompdf->getFontMetrics();
         $font = $metrics->getFont('DejaVu Sans') ?? $metrics->getFont('Helvetica');
-        $text = 'Page {PAGE_NUM} of {PAGE_COUNT}';
+        // in capitals on a document printed all in capitals (the quotation; user, 9 Dec 2026)
+        $text = $capitals ? 'PAGE {PAGE_NUM} OF {PAGE_COUNT}' : 'Page {PAGE_NUM} of {PAGE_COUNT}';
         // the placeholders are replaced per page; the width is measured on a two-digit sample
-        $width = $metrics->getTextWidth('Page 00 of 00', $font, $size);
+        $width = $metrics->getTextWidth($capitals ? 'PAGE 00 OF 00' : 'Page 00 of 00', $font, $size);
         $canvas->page_text($canvas->get_width() - 28 - $width, $canvas->get_height() - 24, $text, $font, $size, [0, 0, 0]);
 
         return $pdf;

@@ -64,37 +64,41 @@ class ConsignorConsigneeResource extends Resource
 
         return $form->schema([
             Forms\Components\Section::make()->schema([
-                Forms\Components\Placeholder::make('from_customer')
-                    ->label('Customer')
-                    ->content(fn (?ConsignorConsignee $record) => trim(($record?->customer?->code ? $record->customer->code.' — ' : '').$record?->customer?->company_name)
-                        .' · made from this customer; its details are its own and can be changed here (the customer is not changed).')
-                    ->visible($fromCustomer)
-                    ->columnSpanFull(),
-                Forms\Components\TextInput::make('name')->label('Name')->required()->maxLength(255),
-                // no "Used as" (client, 16 Nov 2026): every record is offered as a consignor and as a consignee
-                Forms\Components\Hidden::make('type')->default('both')->dehydrateStateUsing(fn () => 'both'),
-                Forms\Components\TextInput::make('pic_name')->label('PIC name')->required()->maxLength(150),
-                Forms\Components\TextInput::make('phone')->label('Telephone number')->tel()->required()->maxLength(50),
-                Forms\Components\Textarea::make('address')->label('Address')->required()->rows(2)->columnSpanFull(),
-                Forms\Components\Select::make('location_id')
-                    ->label('Area (price list location)')
-                    ->helperText('Optional: filled as From (consignor) or To (consignee) on Create order, so the price follows.')
-                    ->options(fn () => Location::query()->orderBy('name')->pluck('name', 'id')->all())
-                    ->searchable(),
-                Forms\Components\Select::make('customers')
-                    ->label('Customer tagging')
-                    ->helperText('The customers this consignor / consignee is used for: Create order lists it first for them.')
-                    ->relationship('customers', 'company_name', fn (Builder $query) => $query
-                        ->when(CurrentCompany::id(), fn (Builder $q, $id) => $q->where('company_id', $id))
-                        ->orderBy('company_name'))
-                    ->getOptionLabelFromRecordUsing(fn (Customer $customer) => trim(($customer->code ? $customer->code.' — ' : '').$customer->company_name))
-                    ->multiple()
-                    ->searchable()
-                    ->extraAttributes(['class' => 'og-tag-select'])
-                    ->columnSpanFull(),
-                // "Search tagged customers": marks the matching tags in the field above (user, 13 Nov 2026)
-                Forms\Components\View::make('filament.forms.components.tag-search')->columnSpanFull(),
-                Forms\Components\Toggle::make('is_active')->label('Active')->default(true),
+                // the details on the left, Customer tagging on the right (user, 9 Dec 2026)
+                Forms\Components\Group::make([
+                    Forms\Components\Placeholder::make('from_customer')
+                        ->label('Customer')
+                        ->content(fn (?ConsignorConsignee $record) => trim(($record?->customer?->code ? $record->customer->code.' — ' : '').$record?->customer?->company_name)
+                            .' · made from this customer; its details are its own and can be changed here (the customer is not changed).')
+                        ->visible($fromCustomer)
+                        ->columnSpanFull(),
+                    Forms\Components\TextInput::make('name')->label('Name')->required()->maxLength(255),
+                    // no "Used as" (client, 16 Nov 2026): every record is offered as a consignor and as a consignee
+                    Forms\Components\Hidden::make('type')->default('both')->dehydrateStateUsing(fn () => 'both'),
+                    Forms\Components\TextInput::make('pic_name')->label('PIC name')->required()->maxLength(150),
+                    Forms\Components\TextInput::make('phone')->label('Telephone number')->tel()->required()->maxLength(50),
+                    Forms\Components\Textarea::make('address')->label('Address')->required()->rows(2)->columnSpanFull(),
+                    Forms\Components\Select::make('location_id')
+                        ->label('Area (price list location)')
+                        ->helperText('Optional: filled as From (consignor) or To (consignee) on Create order, so the price follows.')
+                        ->options(fn () => Location::query()->orderBy('name')->pluck('name', 'id')->all())
+                        ->searchable(),
+                    Forms\Components\Toggle::make('is_active')->label('Active')->default(true)->columnSpanFull(),
+                ])->columns(2),
+                Forms\Components\Group::make([
+                    Forms\Components\Select::make('customers')
+                        ->label('Customer tagging')
+                        ->helperText('The customers this consignor / consignee is used for: Create order lists it first for them.')
+                        ->relationship('customers', 'company_name', fn (Builder $query) => $query
+                            ->when(CurrentCompany::id(), fn (Builder $q, $id) => $q->where('company_id', $id))
+                            ->orderBy('company_name'))
+                        ->getOptionLabelFromRecordUsing(fn (Customer $customer) => trim(($customer->code ? $customer->code.' — ' : '').$customer->company_name))
+                        ->multiple()
+                        ->searchable()
+                        ->extraAttributes(['class' => 'og-tag-select']),
+                    // "Search tagged customers": marks the matching tags in the field above (user, 13 Nov 2026)
+                    Forms\Components\View::make('filament.forms.components.tag-search'),
+                ]),
             ])->columns(2),
         ]);
     }
@@ -102,6 +106,9 @@ class ConsignorConsigneeResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            // a click on a row opens its View window (user, 9 Dec 2026); Edit stays in the row's menu
+            ->recordUrl(null)
+            ->recordAction('view')
             ->columns([
                 Tables\Columns\TextColumn::make('name')->searchable(query: fn (Builder $query, string $search) => $query->where(fn (Builder $q) => $q
                     ->where('name', 'like', "%{$search}%")

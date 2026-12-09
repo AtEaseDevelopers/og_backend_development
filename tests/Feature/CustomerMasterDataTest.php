@@ -173,7 +173,8 @@ class CustomerMasterDataTest extends TestCase
         // in the layout of the quotation PDF (user, 30 Nov 2026): the product as a line, a column per drop-off location
         $this->assertStringContainsString('TEST CARTON', $text);
         $this->assertStringContainsString('KLANG', $text);
-        $this->assertStringContainsString('Please find the transportation charges', $text);
+        // the quotation layout prints in capitals (user, 9 Dec 2026)
+        $this->assertStringContainsString('PLEASE FIND THE TRANSPORTATION CHARGES', $text);
         $this->assertStringContainsString('15.00', $text);
     }
 }

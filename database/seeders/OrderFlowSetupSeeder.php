@@ -68,10 +68,16 @@ class OrderFlowSetupSeeder extends Seeder
                 });
         }
 
-        foreach ([DropOffType::Construction->value => 80, DropOffType::Supermarket->value => 50, DropOffType::Other->value => 0] as $type => $charge) {
+        // every type at RM 0, Construction Site RM 80 (user, 9 Dec 2026); the companies' own rows come from the
+        // migration 2026_12_09_110000
+        foreach (DropOffType::cases() as $type) {
+            if ($type === DropOffType::Default) {
+                continue;
+            }
+
             DropOffMinCharge::query()->firstOrCreate(
-                ['branch_id' => null, 'drop_off_type' => $type],
-                ['minimum_charge' => $charge, 'is_active' => $charge > 0, 'remarks' => 'Default — formula pending O&G confirmation'],
+                ['branch_id' => null, 'drop_off_type' => $type->value],
+                ['minimum_charge' => $type === DropOffType::Construction ? 80 : 0, 'is_active' => true],
             );
         }
 

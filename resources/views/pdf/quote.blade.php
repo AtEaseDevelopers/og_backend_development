@@ -8,7 +8,9 @@
     @include('pdf.partials.common')
     <style>
         @page { margin: 172px 30px 40px 30px; }
-        body { font-size: 10.5px; line-height: 1.3; }
+        /* every text in capitals (user, 9 Dec 2026); the email address keeps its own letters */
+        body { font-size: 10.5px; line-height: 1.3; text-transform: uppercase; }
+        .lh-email { text-transform: none; }
         header { position: fixed; top: -156px; left: 0; right: 0; }
         .lh-name { font-size: 17px; font-weight: bold; }
         .lh-small { font-size: 10px; line-height: 1.35; }
@@ -82,7 +84,7 @@
             @if ($address){{ $address }}<br>@endif
             @if ($phone)Tel : {{ $phone }}<br>@endif
             <table class="lh-meta"><tr>
-                <td class="lh-small">@if ($email)Email : {{ $email }}@endif</td>
+                <td class="lh-small">@if ($email)Email : <span class="lh-email">{{ $email }}</span>@endif</td>
                 <td class="lh-small">@if ($sstNo)SST No. : {{ $sstNo }}@endif</td>
             </tr></table>
         </div>

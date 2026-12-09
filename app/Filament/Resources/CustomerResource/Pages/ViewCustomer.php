@@ -14,6 +14,49 @@ class ViewCustomer extends ViewRecord
 {
     protected static string $resource = CustomerResource::class;
 
+    /** The card being edited in place (account, credit, notes), or none (user, 9 Dec 2026). */
+    public ?string $editingCard = null;
+
+    /** @var array<string, mixed>|null the fields of the card being edited */
+    public ?array $cardData = [];
+
+    protected function getForms(): array
+    {
+        return [...parent::getForms(), 'cardForm'];
+    }
+
+    public function cardForm(Forms\Form $form): Forms\Form
+    {
+        return $form
+            ->schema(fn (): array => $this->editingCard ? CustomerResource::cardFields($this->editingCard) : [])
+            ->model($this->getRecord())
+            ->operation('edit')
+            ->statePath('cardData');
+    }
+
+    public function editCard(string $key): void
+    {
+        abort_unless(array_key_exists($key, CustomerResource::CARDS) && CustomerResource::canEdit($this->getRecord()), 403);
+
+        $this->editingCard = $key;
+        $this->cardForm->fill(CustomerResource::cardFill($this->getRecord(), $key));
+    }
+
+    public function saveCard(): void
+    {
+        abort_unless($this->editingCard && CustomerResource::canEdit($this->getRecord()), 403);
+
+        CustomerResource::saveCard($this->getRecord(), $this->editingCard, $this->cardForm->getState());
+        $this->cancelCard();
+        $this->record->refresh();
+    }
+
+    public function cancelCard(): void
+    {
+        $this->editingCard = null;
+        $this->cardData = [];
+    }
+
     // each card has its own Edit (user, 25 Oct 2026); the status (active / inactive) is changed in the Account card or
     // on the edit page, no separate button. An inactive customer is not offered on Create order, Create quotation or the
     // CSN form.

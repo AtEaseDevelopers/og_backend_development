@@ -66,7 +66,7 @@ class CustomerResource extends Resource
                     // THREE cards, as the client's Customer Master Data V2 (client, 23 Nov 2026: it still showed six): the
                     // billing address, contact and tax fields are in Account; no E-invoice buyer card (it repeated the
                     // billing address and TIN) and no Charge SST (it follows the SST tax code)
-                    Infolists\Components\Section::make('Account')->icon('heroicon-o-identification')->headerActions([static::editCard('account', 'Account', [...CustomerForm::accountFields(), ...CustomerForm::contactFields(relationship: false), ...CustomerForm::taxFields()])])->schema([
+                    Infolists\Components\Section::make('Account')->icon('heroicon-o-identification')->headerActions([static::editCard('account')])->schema(static::cardSchema('account', [
                         Infolists\Components\TextEntry::make('code')->label('Debtor account code'),
                         Infolists\Components\TextEntry::make('default_order_type')->label('Debtor type')->badge()
                             ->state(fn (Customer $record) => CustomerForm::debtorTypes()[$record->default_order_type] ?? ($record->is_credit ? 'Credit' : 'Cash')),
@@ -93,9 +93,9 @@ class CustomerResource extends Resource
                             ->formatStateUsing(fn (?string $state) => $state === 'active' ? 'Active' : 'Inactive')
                             ->color(fn (?string $state) => $state === 'active' ? 'success' : 'gray'),
                         Infolists\Components\TextEntry::make('salesperson.name')->label('Salesperson')->placeholder('—'),
-                    ])->compact()->inlineLabel()->columns(1)->columnSpan(1),
+                    ]))->compact()->inlineLabel()->columns(1)->columnSpan(fn ($livewire) => ($livewire->editingCard ?? null) === 'account' ? 'full' : 1),
                     Infolists\Components\Group::make([
-                    Infolists\Components\Section::make('Credit term')->icon('heroicon-o-banknotes')->headerActions([static::editCard('credit', 'Credit term', CustomerForm::creditFields())])->schema([
+                    Infolists\Components\Section::make('Credit term')->icon('heroicon-o-banknotes')->headerActions([static::editCard('credit')])->schema(static::cardSchema('credit', [
                         Infolists\Components\TextEntry::make('credit_term_days')->label('Credit term')
                             ->formatStateUsing(fn ($state) => CustomerForm::creditTermOptions()[$state] ?? "{$state} days"),
                         Infolists\Components\TextEntry::make('credit_limit')->label('Credit limit')->money('MYR'),
@@ -103,14 +103,14 @@ class CustomerResource extends Resource
                             ->formatStateUsing(fn (?string $state) => ['invoice_date' => 'Invoice date (I)', 'due_date' => 'Due date (D)'][$state] ?? $state),
                         Infolists\Components\TextEntry::make('statement_type')->label('Statement type')->placeholder('—')
                             ->formatStateUsing(fn (?string $state) => ['open_item' => 'Open item (O)', 'balance_forward' => 'Balance forward (B)', 'no_statement' => 'No statement (N)'][$state] ?? $state),
-                    ])->compact()->inlineLabel()->columns(1),
-                    Infolists\Components\Section::make('Notes')->icon('heroicon-o-chat-bubble-bottom-center-text')->headerActions([static::editCard('notes', 'Notes', CustomerForm::noteFields())])->schema([
+                    ]))->compact()->inlineLabel()->columns(1),
+                    Infolists\Components\Section::make('Notes')->icon('heroicon-o-chat-bubble-bottom-center-text')->headerActions([static::editCard('notes')])->schema(static::cardSchema('notes', [
                         Infolists\Components\TextEntry::make('account_opening_date')->label('Account opening date')->date('d/m/Y')->placeholder('—'),
                         Infolists\Components\TextEntry::make('mailing_address')->label('Mailing address')->placeholder('—'),
                         Infolists\Components\TextEntry::make('mailing_statement_remark')->label('Mailing statement remarks')->placeholder('—'),
                         Infolists\Components\TextEntry::make('own_note')->label('Internal office note')->placeholder('—'),
-                    ])->compact()->inlineLabel()->columns(1),
-                    ])->columnSpan(1),
+                    ]))->compact()->inlineLabel()->columns(1),
+                    ])->columnSpan(fn ($livewire) => in_array($livewire->editingCard ?? null, ['credit', 'notes'], true) ? 'full' : 1),
                     ]),
                 ]),
                 // read only: special prices come from the price-list import and accepted quotations only
@@ -179,41 +179,70 @@ class CustomerResource extends Resource
         \App\Domains\MasterData\Models\ConsignorConsignee::syncFromCustomer($record->fresh());
     }
 
-    private static function editCard(string $key, string $heading, array $fields): Infolists\Components\Actions\Action
+    /** The cards of the customer view that are edited in place, and their headings. */
+    public const CARDS = ['account' => 'Account', 'credit' => 'Credit term', 'notes' => 'Notes'];
+
+    /**
+     * A card's Edit (user, 9 Dec 2026): the card itself turns into its form, with Save and Cancel - no window. The
+     * card takes the page's width while it is edited, so the fields have room. One card at a time.
+     */
+    private static function editCard(string $key): Infolists\Components\Actions\Action
     {
         return Infolists\Components\Actions\Action::make('edit_'.$key)
             ->label('Edit')
             ->icon('heroicon-m-pencil-square')
             ->size('sm')
             ->link()
-            ->modalHeading('Edit '.strtolower($heading))
-            ->modalWidth('4xl')
-            ->modalSubmitActionLabel('Save')
-            ->visible(fn (Customer $record) => static::canEdit($record))
-            ->form($fields)
-            ->fillForm(function (Customer $record) use ($key): array {
-                $data = $record->attributesToArray();
+            ->visible(fn (Customer $record, $livewire) => static::canEdit($record) && property_exists($livewire, 'editingCard') && $livewire->editingCard === null)
+            ->action(fn ($livewire) => $livewire->editCard($key));
+    }
 
-                if (in_array($key, ['contact', 'account'], true)) {
-                    $data['pics'] = $record->pics()->orderByDesc('is_default')->orderBy('id')->get(['id', 'name', 'phone'])->toArray() ?: [['id' => null, 'name' => '', 'phone' => '']];
-                }
+    /** The card's entries, or its form while it is being edited. */
+    private static function cardSchema(string $key, array $entries): \Closure
+    {
+        return fn ($livewire) => ($livewire->editingCard ?? null) === $key
+            ? [Infolists\Components\ViewEntry::make('card_form_'.$key)->hiddenLabel()->view('filament.infolists.customer-card-form')]
+            : $entries;
+    }
 
-                // Debtor type: an older customer without one shows what it is
-                if ($key === 'account' && ! array_key_exists((string) ($data['default_order_type'] ?? ''), CustomerForm::debtorTypes())) {
-                    $data['default_order_type'] = $record->is_credit ? 'term' : 'cash';
-                }
+    /** @return list<\Filament\Forms\Components\Component> */
+    public static function cardFields(string $key): array
+    {
+        return match ($key) {
+            'account' => [...CustomerForm::accountFields(), ...CustomerForm::contactFields(relationship: false), ...CustomerForm::taxFields()],
+            'credit' => CustomerForm::creditFields(),
+            'notes' => CustomerForm::noteFields(),
+            default => [],
+        };
+    }
 
-                return $data;
-            })
-            ->action(function (Customer $record, array $data) use ($key, $heading): void {
-                if (in_array($key, ['contact', 'account'], true)) {
-                    static::savePics($record, (array) ($data['pics'] ?? []));
-                    unset($data['pics']);
-                }
+    /** @return array<string, mixed> */
+    public static function cardFill(Customer $record, string $key): array
+    {
+        $data = $record->attributesToArray();
 
-                $record->update($data);
-                \Filament\Notifications\Notification::make()->title($heading.' saved')->success()->send();
-            });
+        if ($key === 'account') {
+            $data['pics'] = $record->pics()->orderByDesc('is_default')->orderBy('id')->get(['id', 'name', 'phone'])->toArray() ?: [['id' => null, 'name' => '', 'phone' => '']];
+
+            // Debtor type: an older customer without one shows what it is
+            if (! array_key_exists((string) ($data['default_order_type'] ?? ''), CustomerForm::debtorTypes())) {
+                $data['default_order_type'] = $record->is_credit ? 'term' : 'cash';
+            }
+        }
+
+        return $data;
+    }
+
+    /** @param  array<string, mixed>  $data */
+    public static function saveCard(Customer $record, string $key, array $data): void
+    {
+        if ($key === 'account') {
+            static::savePics($record, (array) ($data['pics'] ?? []));
+            unset($data['pics']);
+        }
+
+        $record->update($data);
+        \Filament\Notifications\Notification::make()->title((self::CARDS[$key] ?? 'Customer').' saved')->success()->send();
     }
 
     /** The customer page, opened on its Special price tab. */

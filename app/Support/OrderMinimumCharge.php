@@ -10,6 +10,10 @@ use App\Enums\ServiceType;
  * (19 Oct 2026, applied automatically): the drop-off minimum of the route; for a Construction Site drop-off the
  * construction site minimum; for a Pick Up (collected from the consignor) the pick-up minimum. The highest one
  * applies; when the record's total is below it, a "Minimum charge" line tops it up (QuotationMatrix::sync).
+ *
+ * The company's Drop-off Minimum Charges (Master Data; user, 9 Dec 2026) join in: a Construction Site drop-off whose
+ * price rows carry no construction site minimum takes the company's one, and any other type (Shopping Centre,
+ * Hospital...) takes the company's minimum of that type. A type at RM 0 adds nothing.
  */
 class OrderMinimumCharge
 {
@@ -34,9 +38,10 @@ class OrderMinimumCharge
      * @param  int  $extraConsignees  the consignees after the first (Multiple consignees)
      * @return array{minimum: float, label: ?string, subtotal: float, top_up: float, pending: bool, note: ?string, extra_count: int, extra_unit: float, extra_total: float, extra_note: ?string}
      */
-    public function forDestination(?int $customerId, string $location, ?string $dropOffType, ?string $serviceType, array $lines, int $extraConsignees = 0): array
+    public function forDestination(?int $customerId, string $location, ?string $dropOffType, ?string $serviceType, array $lines, int $extraConsignees = 0, ?int $branchId = null): array
     {
-        $minimums = ['pickup' => 0.0, 'construction' => 0.0, 'drop_off' => 0.0];
+        $minimums = ['pickup' => 0.0, 'construction' => 0.0, 'drop_off' => 0.0, 'type' => 0.0];
+        $labels = self::LABELS + ['type' => (DropOffType::tryFrom((string) $dropOffType)?->getLabel() ?? 'Drop-off type').' minimum'];
         $extraUnit = 0.0;
         $subtotal = 0.0;
         $pending = false;
@@ -67,6 +72,15 @@ class OrderMinimumCharge
             }
         }
 
+        // the company's Drop-off Minimum Charges (user, 9 Dec 2026)
+        $typeMinimum = \App\Domains\MasterData\Models\DropOffMinCharge::amountFor($dropOffType, $branchId);
+
+        if ($construction) {
+            $minimums['construction'] = $minimums['construction'] > 0 ? $minimums['construction'] : $typeMinimum;
+        } else {
+            $minimums['type'] = $typeMinimum;
+        }
+
         $minimum = max($minimums);
         $key = $minimum > 0 ? array_search($minimum, $minimums, true) : null;
         $subtotal = round($subtotal, 2);
@@ -84,12 +98,12 @@ class OrderMinimumCharge
                 ? $extraCount.' more consignee'.($extraCount > 1 ? 's' : '').' × RM '.number_format($extraUnit, 2)
                 : null,
             'minimum' => $minimum,
-            'label' => $key ? self::LABELS[$key] : null,
+            'label' => $key ? $labels[$key] : null,
             'subtotal' => $subtotal,
             'top_up' => $topUp,
             'pending' => $pending,
             'note' => $topUp > 0
-                ? self::LABELS[$key].' RM '.number_format($minimum, 2).' · products RM '.number_format($subtotal, 2)
+                ? $labels[$key].' RM '.number_format($minimum, 2).' · products RM '.number_format($subtotal, 2)
                 : null,
         ];
     }

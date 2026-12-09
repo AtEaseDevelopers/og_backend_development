@@ -109,7 +109,7 @@ class QuotePdfController
             'extraCharges' => array_map(fn (array $line) => $line['label'].' ADD(+)  '.$this->rm($line['amount']).' PER SERVICE', \App\Support\QuoteExtraCharges::lines((array) $record->pairs, ((array) $record->form)['pickups'] ?? null, ((array) $record->form)['pickup_min_charge'] ?? null)),
         ])->setPaper('a4');
 
-        return \App\Support\PdfPageNumbers::stamp($pdf); // Page X of Y bottom right (client, 5 Nov 2026)
+        return \App\Support\PdfPageNumbers::stamp($pdf, capitals: true); // Page X of Y bottom right (client, 5 Nov 2026)
     }
 
     /**
@@ -324,7 +324,7 @@ class QuotePdfController
 
         // the standard minimums when the quoted rows carry none
         $notes['pickup'] = $notes['pickup'] ?? [(float) config('og.quotation.pickup_min_charge', 250)];
-        $notes['construction'] = $notes['construction'] ?? [(float) config('og.quotation.construction_min_charge', 80)];
+        $notes['construction'] = $notes['construction'] ?? [\App\Support\QuoteExtraCharges::companyConstructionMinimum()];
 
         // keyed in at the top of the quotation's section 3 (client, 1 Dec 2026): the pick-up and construction site minimums
         $form = (array) $quote->form;

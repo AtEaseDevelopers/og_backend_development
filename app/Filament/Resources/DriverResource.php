@@ -220,7 +220,8 @@ class DriverResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
+        // a click on a row opens its View window (user, 9 Dec 2026); Edit stays in the row's menu
+        return $table->recordUrl(null)->recordAction('view')->columns([
             // one search box finds a driver by any of these (client, 16 Nov 2026): code, name, phone, IC, lorry no.,
             // lorry company (name or code), attendant name or phone
             Tables\Columns\TextColumn::make('code')->searchable(),

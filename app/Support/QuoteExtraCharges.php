@@ -37,7 +37,8 @@ class QuoteExtraCharges
             ->filter(fn ($v) => is_numeric($v))->map(fn ($v) => (float) $v)->max();
         $pickupDefault = (float) ($carried('pickup_min_charge') ?: config('og.quotation.pickup_min_charge', 250));
         $pickup = is_numeric($form['pickup_min_charge'] ?? null) ? (float) $form['pickup_min_charge'] : $pickupDefault;
-        $constructionDefault = (float) ($carried('construction_min_charge') ?? config('og.quotation.construction_min_charge', 80));
+        // else the company's Drop-off Minimum Charge of Construction Site (Master Data; user, 9 Dec 2026)
+        $constructionDefault = (float) ($carried('construction_min_charge') ?? static::companyConstructionMinimum());
         $construction = is_numeric($form['construction_min_charge'] ?? null) ? (float) $form['construction_min_charge'] : $constructionDefault;
         $rm = fn (float $amount) => 'RM '.number_format($amount, 2, '.', '');
 
@@ -64,6 +65,13 @@ class QuoteExtraCharges
      *
      * @return list<string>
      */
+    /** The company's construction site minimum (Master Data, Drop-off Minimum Charges), else the standard one. */
+    public static function companyConstructionMinimum(): float
+    {
+        return (float) (\App\Domains\MasterData\Models\DropOffMinCharge::minimumFor('construction', \App\Support\CurrentCompany::branchId())
+            ?? config('og.quotation.construction_min_charge', 80));
+    }
+
     public static function siteNotes(array $pairs, array $form, bool $priceList, float $construction): array
     {
         $rm = fn (float $amount) => 'RM '.number_format($amount, 2, '.', '');
@@ -83,7 +91,9 @@ class QuoteExtraCharges
                 continue;
             }
 
-            $amount = $type === 'construction' ? $construction : (((array) ($form['drop_off_type_min'] ?? []))[$type] ?? null);
+            // any other type: the one keyed in, else the company's Drop-off Minimum Charge of the type (user, 9 Dec 2026)
+            $keyed = ((array) ($form['drop_off_type_min'] ?? []))[$type] ?? null;
+            $amount = $type === 'construction' ? $construction : (is_numeric($keyed) ? $keyed : \App\Domains\MasterData\Models\DropOffMinCharge::amountFor($type));
 
             if (is_numeric($amount) && (float) $amount > 0) {
                 $lines[] = $line($type === 'construction' ? 'construction site' : mb_strtolower($label), (float) $amount);

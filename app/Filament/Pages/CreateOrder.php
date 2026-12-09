@@ -1277,16 +1277,34 @@ class CreateOrder extends Page
     /** @return array<int, string> every active branch, prefix first */
     public function branchChoiceOptions(): array
     {
-        return SaLocation::query()->where('is_active', true)->orderBy('csn_prefix')->get()
+        return SaLocation::query()->where('is_active', true)
+            ->when($this->ownCompanyOnly(), fn ($q, $companyId) => $q->where('company_id', $companyId))
+            ->orderBy('csn_prefix')->get()
             ->mapWithKeys(fn (SaLocation $l) => [$l->id => $l->csn_prefix.' — '.$l->name])->all();
+    }
+
+    /**
+     * A company has several branches and a branch several stores (user, 9 Dec 2026): a super admin is offered every
+     * company's salespersons and branches; any other user only those of the company opened. The id of that company
+     * for such a user, null for a super admin. (The stores are the opened company's already: OrderFormOptions.)
+     */
+    protected function ownCompanyOnly(): ?int
+    {
+        return auth()->user()?->isSuperadmin() ? null : CurrentCompany::id();
     }
 
     public function salespersonOptions(): array
     {
         // salespersons and storekeepers (client, 8 Dec 2026), the role behind the name
-        return User::query()->orderHandlers()->with(['roles', 'saLocation'])->where('is_active', true)->orderBy('name')->get()
-            // the Staff ID is in the label so the list is searched by name or by staff ID (client, 16 Nov 2026); every
-            // branch's salespersons are offered
+        return User::query()->orderHandlers()->with(['roles', 'saLocation'])->where('is_active', true)
+            // not a super admin: the salespersons of the opened company only - by their branch, or by their company
+            // access when they have no branch (user, 9 Dec 2026)
+            ->when($this->ownCompanyOnly(), fn ($q, $companyId) => $q->where(fn ($w) => $w
+                ->whereHas('saLocation', fn ($l) => $l->where('company_id', $companyId))
+                ->orWhere(fn ($o) => $o->whereNull('sa_location_id')->whereHas('companies', fn ($c) => $c->whereKey($companyId)))))
+            ->orderBy('name')->get()
+            // the Staff ID is in the label so the list is searched by name or by staff ID (client, 16 Nov 2026); a
+            // super admin is offered every branch's salespersons
             ->mapWithKeys(fn (User $u) => [$u->id => $u->name.(filled($u->login_id) ? ' ('.$u->login_id.')' : '').($u->saLocation ? ' · '.$u->saLocation->code : '').$u->orderHandlerRoleLabel()])
             ->all();
     }
@@ -1727,6 +1745,14 @@ class CreateOrder extends Page
         }
 
         if ($key === 'salesperson_id') {
+            // the Branch beside it follows the salesperson's own branch (user, 9 Dec 2026); it can still be
+            // changed afterwards
+            $branch = filled($value) && $this->needsBranchChoice() ? User::query()->whereKey((int) $value)->value('sa_location_id') : null;
+
+            if ($branch && array_key_exists((int) $branch, $this->branchChoiceOptions())) {
+                $this->form['sa_location_id'] = (string) $branch;
+            }
+
             $this->refreshAllPrices();
         }
     }

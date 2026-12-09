@@ -1411,6 +1411,12 @@ class CreateQuotation extends CreateOrder
                 'special_for' => 'new',
                 'ranges_shown' => 1,
             ]);
+
+            // "+ New item" under a sub-category: the new product starts in that sub-category (user, 9 Dec 2026)
+            if ($m[3] === 'catalog_key' && filled($item['sub_category'] ?? null) && $item['sub_category'] !== '__new__' && blank($item['product']['sub_category'] ?? null)) {
+                $item['product'] = array_merge($this->itemTemplate()['product'], (array) ($item['product'] ?? []), ['sub_category' => (string) $item['sub_category']]);
+            }
+
             $item['item_name'] = $this->newProductName($item);
             $this->refreshItemPrice((int) $m[1], (int) $m[2]);
 

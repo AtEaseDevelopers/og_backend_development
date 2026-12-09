@@ -50,13 +50,8 @@ class LocationResource extends Resource
         return $form->schema([
             Forms\Components\Section::make()->schema([
                 Forms\Components\TextInput::make('name')->label('Area')->required()->maxLength(150),
-                Forms\Components\TextInput::make('code')->label('Code')->maxLength(50)->placeholder('e.g. SBN'),
+                // no Code and no Quotation column fields (user, 9 Dec 2026: not used); values saved before are kept
                 Forms\Components\TextInput::make('state')->label('State')->maxLength(100),
-                Forms\Components\TextInput::make('quote_column')
-                    ->label('Quotation column')
-                    ->maxLength(60)
-                    ->placeholder("e.g. S'BAN / MELAKA")
-                    ->helperText('Areas with the same label print as one column on the quotation PDF. Leave empty to print the area under its own name.'),
                 Forms\Components\Toggle::make('is_active')->label('Active')->default(true),
             ])->columns(2),
         ]);
@@ -65,10 +60,12 @@ class LocationResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            // a click on a row opens its View window (user, 9 Dec 2026); Edit stays in the row's menu
+            ->recordUrl(null)
+            ->recordAction('view')
             ->columns([
                 Tables\Columns\TextColumn::make('name')->label('Area')->searchable()->sortable()->weight('semibold'),
                 Tables\Columns\TextColumn::make('state')->label('State')->sortable()->placeholder('—')->toggleable(),
-                Tables\Columns\TextColumn::make('uom_rate_tiers_count')->counts('uomRateTiers')->label('Price rows')->alignCenter()->toggleable(),
                 Tables\Columns\IconColumn::make('is_active')->label('Active')->boolean(),
             ])
             ->defaultSort('name')

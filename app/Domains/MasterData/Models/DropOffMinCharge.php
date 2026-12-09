@@ -64,4 +64,19 @@ class DropOffMinCharge extends Model
 
         return $row ? (float) $row->minimum_charge : null;
     }
+
+    /**
+     * The company's minimum charge of a drop-off type (user, 9 Dec 2026: applied on Create order and Create
+     * quotation): 0 when the type has no active row, and for Default. The company being viewed unless one is given.
+     */
+    public static function amountFor(DropOffType|string|null $type, ?int $branchId = null): float
+    {
+        $value = $type instanceof DropOffType ? $type->value : $type;
+
+        if (! $value || $value === DropOffType::Default->value) {
+            return 0.0;
+        }
+
+        return (float) (static::minimumFor($value, $branchId ?? \App\Support\CurrentCompany::branchId()) ?? 0);
+    }
 }

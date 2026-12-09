@@ -20,7 +20,7 @@ class TransferCode extends Model
         return self::TYPES[$this->type] ?? ucfirst((string) $this->type);
     }
 
-    protected $fillable = ['company_id', 'code', 'name', 'destination_branch_id', 'type', 'main_lorry_percent', 'sub_lorry_percent', 'goods_rate_applies', 'auto_subsheet', 'is_active'];
+    protected $fillable = ['company_id', 'code', 'name', 'destination_branch_id', 'type', 'main_lorry_percent', 'sub_lorry_percent', 'company_percent', 'goods_rate_applies', 'auto_subsheet', 'is_active'];
 
     /**
      * Each company has its own transfer codes (user, 26 Nov 2026): the opened company's are the ones listed and looked
@@ -52,7 +52,7 @@ class TransferCode extends Model
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'goods_rate_applies' => 'boolean', 'auto_subsheet' => 'boolean', 'main_lorry_percent' => 'float', 'sub_lorry_percent' => 'float'];
+        return ['is_active' => 'boolean', 'goods_rate_applies' => 'boolean', 'auto_subsheet' => 'boolean', 'main_lorry_percent' => 'float', 'sub_lorry_percent' => 'float', 'company_percent' => 'float'];
     }
 
     public function destinationBranch(): BelongsTo

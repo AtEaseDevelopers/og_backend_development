@@ -415,7 +415,7 @@
                 </div>
                 @if ($this->needsBranchChoice())
                 <div class="ow-field">
-                    <label>Company / Branch <span class="ow-req">*</span></label>
+                    <label>Branch <span class="ow-req">*</span></label>
                     <select wire:model="orders.{{ $oi }}.form.sa_location_id" class="ow-select">
                         <option value="">— Choose —</option>
                         @foreach ($this->branchChoiceOptions() as $id => $label)

@@ -77,6 +77,9 @@ class LeadResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            // a click on a row opens its View window (user, 9 Dec 2026); Edit stays in the row's menu
+            ->recordUrl(null)
+            ->recordAction('view')
             ->columns([
                 Tables\Columns\TextColumn::make('name')->searchable()->sortable()->weight('medium'),
                 Tables\Columns\TextColumn::make('pic_name')->label('PIC name')->searchable()->placeholder('—'),

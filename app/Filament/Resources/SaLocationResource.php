@@ -79,6 +79,9 @@ class SaLocationResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            // a click on a row opens its View window (user, 9 Dec 2026); Edit stays in the row's menu
+            ->recordUrl(null)
+            ->recordAction('view')
             ->columns([
                 Tables\Columns\TextColumn::make('code')->searchable()->sortable(),
                 Tables\Columns\TextColumn::make('name')->searchable(),

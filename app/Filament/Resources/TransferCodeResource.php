@@ -44,10 +44,7 @@ class TransferCodeResource extends Resource
             Forms\Components\TextInput::make('code')->required()->maxLength(50)
                 ->unique(ignoreRecord: true, modifyRuleUsing: fn (\Illuminate\Validation\Rules\Unique $rule) => $rule->where('company_id', \App\Support\CurrentCompany::id())),
             Forms\Components\TextInput::make('name')->required()->maxLength(120),
-            Forms\Components\Select::make('destination_branch_id')
-                ->relationship('destinationBranch', 'name')
-                ->searchable()
-                ->nullable(),
+            // no Destination branch field (user, 9 Dec 2026: not used); a value saved before is kept
             Forms\Components\Select::make('type')
                 ->options(\App\Domains\MasterData\Models\TransferCode::TYPES)
                 ->required()
@@ -59,6 +56,15 @@ class TransferCodeResource extends Resource
             Forms\Components\TextInput::make('sub_lorry_percent')
                 ->label('Sub lorry / agency %')
                 ->numeric()->minValue(0)->maxValue(100)->suffix('%'),
+            // the company's share on the client's sheet (user, 9 Dec 2026); with the two lorry shares at most 100
+            Forms\Components\TextInput::make('company_percent')
+                ->label('Company %')
+                ->numeric()->minValue(0)->maxValue(100)->suffix('%')
+                ->rule(fn (Forms\Get $get) => function (string $attribute, $value, \Closure $fail) use ($get): void {
+                    if ((float) $value + (float) $get('main_lorry_percent') + (float) $get('sub_lorry_percent') > 100.005) {
+                        $fail('Main lorry %, Sub lorry / agency % and Company % are more than 100 together.');
+                    }
+                }),
             Forms\Components\Toggle::make('goods_rate_applies')
                 ->label('Main lorry: then × the goods rate')
                 ->default(true),
@@ -88,6 +94,9 @@ class TransferCodeResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            // a click on a row opens its View window (user, 9 Dec 2026); Edit stays in the row's menu
+            ->recordUrl(null)
+            ->recordAction('view')
             ->columns([
                 Tables\Columns\TextColumn::make('code')->searchable()->sortable(),
                 Tables\Columns\TextColumn::make('name')->searchable(),
@@ -95,6 +104,7 @@ class TransferCodeResource extends Resource
                 Tables\Columns\TextColumn::make('type')->badge()->formatStateUsing(fn ($state) => \App\Domains\MasterData\Models\TransferCode::TYPES[$state] ?? ucfirst((string) $state)),
                 Tables\Columns\TextColumn::make('main_lorry_percent')->label('Main lorry %')->suffix('%')->placeholder('—'),
                 Tables\Columns\TextColumn::make('sub_lorry_percent')->label('Sub lorry %')->suffix('%')->placeholder('—'),
+                Tables\Columns\TextColumn::make('company_percent')->label('Company %')->suffix('%')->placeholder('—'),
                 Tables\Columns\IconColumn::make('auto_subsheet')->label('Auto subsheet')->boolean()->toggleable(),
                 Tables\Columns\TextColumn::make('staff.name')->label('Staff')->listWithLineBreaks()->limitList(3)->expandableLimitedList()->placeholder('—'),
                 Tables\Columns\IconColumn::make('is_active')->boolean(),
