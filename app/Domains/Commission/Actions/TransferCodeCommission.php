@@ -18,7 +18,7 @@ use App\Support\CharteredLorryFit;
  *   Step 1 - the transfer code's share (Master Data -> Transfer codes): the main lorry's % and the sub lorry's %
  *            (A 80 / -, E J K P 40 / 40, L 80 / -, T 50 / 50).
  *   Step 2 - the goods rate: what the goods leave after the company's cut - general / loose goods, a 10 FT, 15 FT or
- *            3 Ton lorry 73%; 20 FT 81%; 30 FT 82.7%; 40 FT 87.2%. Fixed, not a setting.
+ *            3 Ton lorry 73%; 20 FT 81%; 30 FT 82.7%; 40 FT 87.2%. Set on Commission Rules (10 Dec 2026).
  *
  *   main lorry = amount x main % x 73% (general)   (no 73% for a code that says so: L and T)
  *   sub lorry  = amount x sub %                    (never the goods rate)
@@ -46,10 +46,19 @@ class TransferCodeCommission
     /** The companies paid by this sheet. */
     public const COMPANIES = ['KL'];
 
-    /** Lorry size => goods rate %; everything else is general goods. */
-    protected const LORRY_RATES = ['20 FT' => 81.0, '30 FT' => 82.7, '40 FT' => 87.2];
+    /**
+     * The goods rates are set on Commission Rules (user, 10 Dec 2026; fixed in the code before): the company's % by
+     * lorry size and for general goods; the lorry's rate is the rest (company 19% = 81%). A size without a row is
+     * general goods.
+     *
+     * @return array{general: float, sizes: array<string, float>} the lorry's rate %
+     */
+    protected function rates(?int $companyId): array
+    {
+        $set = \App\Domains\MasterData\Models\CommissionGoodsRate::forCompany($companyId);
 
-    public const GENERAL_RATE = 73.0;
+        return ['general' => 100 - $set['general'], 'sizes' => array_map(fn (float $percent): float => 100 - $percent, $set['sizes'])];
+    }
 
     /** @var array<int, bool> */
     protected static array $applies = [];
@@ -106,7 +115,7 @@ class TransferCodeCommission
 
         // with a transfer code the items are not looked at: the general rate (user, 3 Dec 2026)
         if ($code) {
-            $goods = ['rate' => self::GENERAL_RATE, 'label' => 'general'];
+            $goods = ['rate' => $this->rates($csn->company_id)['general'], 'label' => 'general'];
         }
 
         $mainTotal = round($amount * $mainPercent / 100 * ($withGoods ? $goods['rate'] / 100 : 1), 2);
@@ -196,18 +205,20 @@ class TransferCodeCommission
         $csn->loadMissing('lines');
         $lorryCodes = Uom::query()->withoutGlobalScopes()->where('category', Uom::LORRY)->whereIn('code', $csn->lines->pluck('uom')->filter()->unique())->pluck('code')->flip();
         $byRate = [];
+        $rates = $this->rates($csn->company_id);
+        $general = $rates['general'];
 
         foreach ($csn->lines as $line) {
             $size = $lorryCodes->has((string) $line->uom) ? CharteredLorryFit::size($line->item_name) : null;
-            $label = $size && isset(self::LORRY_RATES[$size['label']]) ? $size['label'] : ($size ? $size['label'] : 'general');
-            $rate = self::LORRY_RATES[$size['label'] ?? ''] ?? self::GENERAL_RATE;
+            $label = $size ? $size['label'] : 'general';
+            $rate = $rates['sizes'][mb_strtoupper($size['label'] ?? '')] ?? $general;
             $byRate[(string) $rate] ??= ['rate' => $rate, 'total' => 0.0, 'labels' => []];
             $byRate[(string) $rate]['total'] += max(0, (float) $line->line_total);
             $byRate[(string) $rate]['labels'][$label] = true;
         }
 
         if ($byRate === []) {
-            return ['rate' => self::GENERAL_RATE, 'label' => 'general'];
+            return ['rate' => $general, 'label' => 'general'];
         }
 
         if (count($byRate) === 1) {
@@ -219,7 +230,7 @@ class TransferCodeCommission
         $total = array_sum(array_column($byRate, 'total'));
 
         if ($total <= 0) {
-            return ['rate' => self::GENERAL_RATE, 'label' => 'general'];
+            return ['rate' => $general, 'label' => 'general'];
         }
 
         $rate = array_sum(array_map(fn (array $row) => $row['rate'] * $row['total'] / $total, $byRate));

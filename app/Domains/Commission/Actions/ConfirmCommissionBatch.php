@@ -29,6 +29,8 @@ class ConfirmCommissionBatch
                 $slip->lines()
                     ->where('is_eligible', false)
                     ->where('is_hidden', false)
+                    // a line of a voided order is not paid later (user, 10 Dec 2026)
+                    ->whereNull('voided_at')
                     ->update(['is_carry_forward' => true]);
 
                 $slip->update(['status' => 'confirmed']);

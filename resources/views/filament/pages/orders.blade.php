@@ -471,6 +471,10 @@
                                         @if (($row['kind'] ?? '') === 'order' && \App\Support\Permissions::allows('orders.create'))
                                             <a href="{{ \App\Filament\Pages\CreateOrder::getUrl().'?duplicate='.$row['id'] }}" role="menuitem" title="A new order with the same details">Duplicate order</a>
                                         @endif
+                                        {{-- void the order at any stage (user, 10 Dec 2026) --}}
+                                        @if ($row['can_void'] ?? false)
+                                            <a href="#" role="menuitem" style="color:rgb(185 28 28)" x-on:click.prevent="open = false" wire:click.prevent="mountAction('voidOrder', { order: {{ $row['id'] }} })">Void order</a>
+                                        @endif
                                     </div>
                                 </td>
                             </tr>

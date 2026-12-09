@@ -39,6 +39,10 @@
                 </div>
             </div>
             <div class="ow-actions">
+                {{-- void the order at any stage (user, 10 Dec 2026) --}}
+                @if ($can['void'] ?? false)
+                    <button type="button" wire:click="mountAction('voidOrder')" class="ow-btn" style="color:rgb(185 28 28);border-color:rgb(254 202 202)">Void order</button>
+                @endif
                 @if ($hasDocuments)
                     <button type="button" wire:click="setTab('documents')" class="ow-btn">View documents</button>
                 @endif

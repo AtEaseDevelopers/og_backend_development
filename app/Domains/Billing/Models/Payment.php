@@ -26,6 +26,27 @@ class Payment extends Model
         'quotation_id', 'payment_submission_id', 'approved_by', 'approved_at',
     ];
 
+    /**
+     * The payment's own line of Payment Records follows it (user, 10 Dec 2026): its amount and method when the
+     * payment is corrected or a COD collection is verified, cancelled when the payment is.
+     */
+    protected static function booted(): void
+    {
+        static::updated(function (Payment $payment): void {
+            if (! $payment->wasChanged(['amount', 'method', 'status', 'reference'])) {
+                return;
+            }
+
+            PaymentSubmission::query()->where('payment_id', $payment->id)->whereNull('quotation_id')->get()
+                ->each(fn (PaymentSubmission $record) => $record->update([
+                    'amount' => $payment->amount,
+                    'method' => $payment->method,
+                    'reference' => $payment->reference,
+                    'status' => $payment->status === 'cancelled' ? \App\Enums\PaymentSubmissionStatus::Cancelled : $record->status,
+                ]));
+        });
+    }
+
     public function quotation(): BelongsTo
     {
         return $this->belongsTo(\App\Domains\Quotation\Models\Quotation::class);

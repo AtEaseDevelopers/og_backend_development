@@ -381,6 +381,8 @@ class OrderListingData
             ])->values()->all(),
             // a Store order paid / released waiting for its goods: "Ready for CSN" on the row
             'ready_for_csn' => $stage['key'] === 'item' && $stage['next'] === 'Ready for CSN',
+            // Void in the row's menu (user, 10 Dec 2026)
+            'can_void' => \App\Domains\Quotation\Actions\VoidOrder::allowed($q),
             'is_closed' => $stage['closed'],
             'attention' => $stage['attention'],
             'ready_to_bill' => $stage['ready_to_bill'],

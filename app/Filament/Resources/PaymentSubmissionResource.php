@@ -37,11 +37,14 @@ class PaymentSubmissionResource extends Resource
 
     protected static ?string $navigationGroup = 'Billing';
 
-    protected static ?string $navigationLabel = 'Payment Review';
+    // named Payment Records in the menu and on its pages (user, 10 Dec 2026; Payment Review before)
+    protected static ?string $navigationLabel = 'Payment Records';
 
     protected static ?int $navigationSort = 18;
 
-    protected static ?string $modelLabel = 'payment submission';
+    protected static ?string $modelLabel = 'payment record';
+
+    protected static ?string $pluralModelLabel = 'payment records';
 
     public static function getNavigationBadge(): ?string
     {
@@ -57,14 +60,97 @@ class PaymentSubmissionResource extends Resource
         return false;
     }
 
+    /**
+     * One payment for several orders of a customer is one line (user, 10 Dec 2026): of the records paid together,
+     * only the first is listed; it shows the payment's total and opens the list of its orders.
+     */
+    public static function onePerPayment(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $w) => $w->whereNull('payment_submissions.payment_group')
+            ->orWhereRaw('payment_submissions.id = (select min(p2.id) from payment_submissions p2 where p2.payment_group = payment_submissions.payment_group)'));
+    }
+
+    /**
+     * The orders of the record's payment, each with its amount and documents.
+     *
+     * @return list<array{order: string, order_url: ?string, csns: list<array{number: string, url: string}>, documents: list<array{label: string, number: string, url: ?string}>, status: string, amount: float}>
+     */
+    public static function orderRows(PaymentSubmission $record): array
+    {
+        return $record->groupMembers()->map(function (PaymentSubmission $one): array {
+            $order = $one->quotation;
+            $documents = [];
+
+            // a payment recorded straight away (an invoice, a CSN at the counter, a driver's COD collection): what
+            // it paid, its CSNs, its invoice and the receipt
+            if (! $order) {
+                $invoice = $one->invoice;
+                $paidOrder = $one->payment?->quotation;
+                $csns = \App\Domains\Consignment\Models\ConsignmentNote::query()
+                    ->whereIn('id', ($invoice ? $invoice->lines()->whereNotNull('consignment_note_id')->pluck('consignment_note_id')->push($invoice->consignment_note_id) : collect())
+                        ->push($one->payment?->consignment_note_id)->filter()->unique())
+                    ->orderBy('id')->get();
+
+                return [
+                    'order' => (string) ($one->documentNumber() ?? '—'),
+                    'order_url' => $invoice ? InvoiceResource::getUrl('view', ['record' => $invoice]) : ($paidOrder ? \App\Filament\Pages\OrderDetail::urlFor('order', $paidOrder->id) : null),
+                    'csns' => $csns->map(fn ($csn) => ['number' => (string) $csn->number, 'url' => ConsignmentNoteResource::pdfUrl($csn)])->all(),
+                    'documents' => array_values(array_filter([
+                        $invoice ? ['label' => $invoice->isCashBill() ? 'Cash Bill' : 'Invoice', 'number' => (string) $invoice->number, 'url' => InvoiceResource::pdfUrl($invoice)] : null,
+                        ($receipt = $one->payment?->receipt?->number) ? ['label' => 'Receipt', 'number' => (string) $receipt, 'url' => null] : null,
+                    ])),
+                    'status' => (string) ($one->status?->getLabel() ?? ''),
+                    'amount' => (float) $one->amount,
+                ];
+            }
+
+            if ($one->proformaInvoice) {
+                $documents[] = ['label' => 'Proforma', 'number' => (string) $one->proformaInvoice->number, 'url' => null];
+            }
+
+            foreach ($order?->invoices()->where('status', '!=', 'cancelled')->orderBy('invoices.id')->get() ?? [] as $invoice) {
+                $documents[] = ['label' => $invoice->isCashBill() ? 'Cash Bill' : 'Invoice', 'number' => (string) $invoice->number, 'url' => InvoiceResource::pdfUrl($invoice)];
+            }
+
+            if ($receipt = $one->payment?->receipt?->number) {
+                $documents[] = ['label' => 'Receipt', 'number' => (string) $receipt, 'url' => null];
+            }
+
+            return [
+                'order' => (string) ($order?->orderNumber() ?? '—'),
+                'order_url' => $order ? \App\Filament\Pages\OrderDetail::urlFor('order', $order->id) : null,
+                'csns' => ($order?->consignmentNotes()->orderBy('id')->get() ?? collect())->map(fn ($csn) => ['number' => (string) $csn->number, 'url' => ConsignmentNoteResource::pdfUrl($csn)])->all(),
+                'documents' => $documents,
+                'status' => (string) ($one->status?->getLabel() ?? ''),
+                'amount' => (float) $one->amount,
+            ];
+        })->all();
+    }
+
+    /** The Official Receipt PDF of the record's payment, once something of it is approved. */
+    public static function receiptUrl(PaymentSubmission $record): ?string
+    {
+        return $record->groupMembers()->contains(fn (PaymentSubmission $one) => $one->status === PaymentSubmissionStatus::Approved)
+            ? route('filament.admin.payment-submissions.receipt', ['tenant' => \Filament\Facades\Filament::getTenant(), 'paymentSubmission' => $record])
+            : null;
+    }
+
+    /** What the action does on each record of the payment still open; the first error stops it. */
+    private static function eachOpen(PaymentSubmission $record, \Closure $do): array
+    {
+        return $record->groupMembers()->filter(fn (PaymentSubmission $one) => $one->isOpen())->map($do)->all();
+    }
+
     public static function infolist(Infolist $infolist): Infolist
     {
         return $infolist->schema([
             Infolists\Components\Section::make('Submission')->schema([
-                Infolists\Components\TextEntry::make('quotation.number')->label('Order'),
-                Infolists\Components\TextEntry::make('proformaInvoice.number')->label('Proforma'),
                 Infolists\Components\TextEntry::make('customer.company_name')->label('Customer'),
-                Infolists\Components\TextEntry::make('amount')->money('MYR'),
+                // the whole payment: every order paid with it (listed below)
+                Infolists\Components\TextEntry::make('amount')->label('Total amount')->money('MYR')->weight('bold')
+                    ->state(fn (PaymentSubmission $record) => (float) $record->groupMembers()->sum('amount')),
+                Infolists\Components\TextEntry::make('order_count')->label('Orders')
+                    ->state(fn (PaymentSubmission $record) => $record->groupMembers()->count()),
                 Infolists\Components\TextEntry::make('method')->badge(),
                 Infolists\Components\TextEntry::make('payment_date')->date('d/m/Y'),
                 Infolists\Components\TextEntry::make('bank_account')->placeholder('—'),
@@ -75,6 +161,9 @@ class PaymentSubmissionResource extends Resource
                 Infolists\Components\TextEntry::make('rejection_reason')->placeholder('—')->columnSpanFull(),
                 Infolists\Components\TextEntry::make('remarks')->placeholder('—')->columnSpanFull(),
             ])->columns(3),
+            Infolists\Components\Section::make('Orders of this payment')->schema([
+                Infolists\Components\ViewEntry::make('payment_orders')->hiddenLabel()->view('filament.infolists.payment-orders'),
+            ]),
             Infolists\Components\Section::make('Approvals')->schema([
                 Infolists\Components\TextEntry::make('level1Approver.name')->label('Level 1 (verified by)')->placeholder('—'),
                 Infolists\Components\TextEntry::make('level1_at')->dateTime('d/m/Y H:i')->placeholder('—'),
@@ -99,15 +188,29 @@ class PaymentSubmissionResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query) => static::onePerPayment($query))
             ->columns([
                 Tables\Columns\TextColumn::make('created_at')->label('Submitted')->dateTime('d/m/Y H:i')->sortable(),
                 // the order number only (user, 9 Dec 2026; the record's Q number with its proforma under it before)
-                Tables\Columns\TextColumn::make('quotation.number')->label('Order')
-                    ->state(fn (PaymentSubmission $r) => $r->quotation?->orderNumber())
-                    ->searchable(query: fn (Builder $query, string $search) => $query->whereHas('quotation', fn (Builder $o) => $o->where('number', 'like', "%{$search}%")
-                        ->orWhereHas('portalEnquiry', fn (Builder $e) => $e->where('order_number', 'like', "%{$search}%")))),
+                Tables\Columns\TextColumn::make('quotation.number')->label('Order / invoice / CSN')
+                    // every order of the payment, one under the other
+                    ->state(fn (PaymentSubmission $r) => $r->groupMembers()->map(fn (PaymentSubmission $one) => $one->documentNumber())->filter()->unique()->values()->all())
+                    ->listWithLineBreaks()
+                    ->searchable(query: function (Builder $query, string $search) {
+                        $orders = fn (Builder $o) => $o->where('number', 'like', "%{$search}%")->orWhereHas('portalEnquiry', fn (Builder $e) => $e->where('order_number', 'like', "%{$search}%"));
+
+                        $invoices = fn (Builder $i) => $i->where('number', 'like', "%{$search}%");
+
+                        $csns = fn (Builder $p) => $p->whereHas('consignmentNote', fn (Builder $c) => $c->where('number', 'like', "%{$search}%"))->orWhereHas('quotation', $orders);
+                        $any = fn (Builder $m) => $m->whereHas('quotation', $orders)->orWhereHas('invoice', $invoices)
+                            ->orWhere(fn (Builder $n) => $n->whereNull('payment_submissions.quotation_id')->whereHas('payment', $csns));
+
+                        return $query->where(fn (Builder $w) => $w->where($any)
+                            ->orWhereIn('payment_submissions.payment_group', PaymentSubmission::query()->whereNotNull('payment_group')->where($any)->select('payment_group')));
+                    }),
                 Tables\Columns\TextColumn::make('customer.company_name')->label('Customer')->searchable(),
-                Tables\Columns\TextColumn::make('amount')->money('MYR')->sortable(),
+                Tables\Columns\TextColumn::make('amount')->money('MYR')->sortable()
+                    ->state(fn (PaymentSubmission $r) => (float) $r->groupMembers()->sum('amount')),
                 Tables\Columns\TextColumn::make('method')->badge(),
                 Tables\Columns\TextColumn::make('reference')->searchable()->placeholder('—'),
                 Tables\Columns\TextColumn::make('status')->badge()
@@ -130,6 +233,12 @@ class PaymentSubmissionResource extends Resource
             ])
             ->actions([
                 Tables\Actions\ViewAction::make(),
+                // the Official Receipt of the payment: every order paid with it (user, 10 Dec 2026)
+                Tables\Actions\Action::make('receipt')
+                    ->label('Print official receipt')
+                    ->icon('heroicon-o-printer')
+                    ->visible(fn (PaymentSubmission $r) => static::receiptUrl($r) !== null)
+                    ->url(fn (PaymentSubmission $r) => static::receiptUrl($r), shouldOpenInNewTab: true),
                 Tables\Actions\Action::make('verify')
                     ->label('Verify (L1)')
                     ->icon('heroicon-o-eye')
@@ -139,7 +248,7 @@ class PaymentSubmissionResource extends Resource
                     ->modalDescription('Approval level 1: confirm the collection evidence is valid. A different user must then approve (level 2).')
                     ->action(function (PaymentSubmission $record) {
                         try {
-                            app(ReviewPaymentSubmission::class)->verify($record, auth()->user());
+                            static::eachOpen($record, fn (PaymentSubmission $one) => app(ReviewPaymentSubmission::class)->verify($one, auth()->user()));
                             Notification::make()->title('Payment verified — awaiting level 2 approval')->success()->send();
                         } catch (Throwable $e) {
                             Notification::make()->title($e->getMessage())->danger()->send();
@@ -151,19 +260,20 @@ class PaymentSubmissionResource extends Resource
                     ->color('success')
                     ->visible(fn (PaymentSubmission $r) => $r->isOpen())
                     ->form([Forms\Components\Textarea::make('remarks')->label('Remarks (optional)')])
-                    ->modalDescription(fn (PaymentSubmission $r) => 'Records the payment and receipt against '.$r->quotation?->number.'. A fully paid cash order proceeds to Cash Bill + CSN automatically.')
+                    ->modalDescription(fn (PaymentSubmission $r) => 'Records the payment and receipt against '.$r->groupMembers()->map(fn (PaymentSubmission $one) => $one->documentNumber())->filter()->unique()->implode(', ').'. A fully paid cash order proceeds to Cash Bill + CSN automatically.')
                     ->action(function (PaymentSubmission $record, array $data) {
                         try {
-                            $result = app(ReviewPaymentSubmission::class)->approve($record, auth()->user(), $data['remarks'] ?? null);
-                            $billing = $result['billing'];
+                            // every order of the payment is approved with it
+                            $results = static::eachOpen($record, fn (PaymentSubmission $one) => app(ReviewPaymentSubmission::class)->approve($one, auth()->user(), $data['remarks'] ?? null));
+                            $lines = collect($results)->map(fn (array $result) => ($billing = $result['billing'])
+                                ? ($billing['ok']
+                                    ? 'Cash Bill '.$billing['invoices']->pluck('number')->implode(', ').' issued · CSN '.$billing['csns']->pluck('number')->implode(', ')
+                                    : 'Billing failed: '.$billing['error'])
+                                : null)->filter();
 
                             Notification::make()
-                                ->title('Payment approved — receipt '.$result['payment']->receipt?->number)
-                                ->body($billing
-                                    ? ($billing['ok']
-                                        ? 'Cash Bill '.$billing['invoices']->pluck('number')->implode(', ').' issued · CSN '.$billing['csns']->pluck('number')->implode(', ')
-                                        : 'Billing failed: '.$billing['error'])
-                                    : null)
+                                ->title('Payment approved — receipt '.collect($results)->map(fn (array $result) => $result['payment']->receipt?->number)->filter()->implode(', '))
+                                ->body($lines->isNotEmpty() ? $lines->implode("\n") : null)
                                 ->success()
                                 ->send();
                         } catch (Throwable $e) {
@@ -177,7 +287,7 @@ class PaymentSubmissionResource extends Resource
                     ->form([Forms\Components\Textarea::make('reason')->label('Rejection reason (sent to the customer)')->required()])
                     ->action(function (PaymentSubmission $record, array $data) {
                         try {
-                            app(ReviewPaymentSubmission::class)->reject($record, auth()->user(), $data['reason']);
+                            static::eachOpen($record, fn (PaymentSubmission $one) => app(ReviewPaymentSubmission::class)->reject($one, auth()->user(), $data['reason']));
                             Notification::make()->title('Payment rejected — customer notified')->success()->send();
                         } catch (Throwable $e) {
                             Notification::make()->title($e->getMessage())->danger()->send();

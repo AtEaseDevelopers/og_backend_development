@@ -95,6 +95,12 @@ class RecordPayment
                 $this->refreshPaidAmount->execute($quotation);
             }
 
+            // a line of Payment Records (user, 10 Dec 2026: every payment is listed there); a payment approved
+            // from a payment record has its line already
+            if (empty($data['payment_submission_id'])) {
+                \App\Domains\Billing\Models\PaymentSubmission::forPayment($payment->fresh(), $actor, $data, $data['payment_group'] ?? null);
+            }
+
             return $payment->fresh(['receipt']);
         });
     }

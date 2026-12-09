@@ -1237,6 +1237,8 @@ class OrderDetailData
             'unblock_cod' => $order && $order->orderType() === OrderType::Cod && $order->cod_blocked,
             'generate_billing' => $order && $status === QuotationStatus::Confirmed && ($order->billingStatus() !== BillingStatus::Generated || $order->consignmentNotes->isEmpty()),
             'reopen' => $order && $status === QuotationStatus::Closed,
+            // void at any stage (user, 10 Dec 2026)
+            'void' => \App\Domains\Quotation\Actions\VoidOrder::allowed($order, $user),
             // close by hand (user, 26 Oct 2026): a rejected order or one awaiting the customer
             'close' => $order && $latest && in_array($status, [QuotationStatus::Rejected, QuotationStatus::Sent, QuotationStatus::PendingReview], true),
             'credit_decision' => $order && $status === QuotationStatus::PendingApproval && \App\Support\Permissions::allows('orders.credit_approval', $user) && CreditApprovalRequest::query()->where('quotation_id', $order->id)->where('status', 'pending')->exists(),

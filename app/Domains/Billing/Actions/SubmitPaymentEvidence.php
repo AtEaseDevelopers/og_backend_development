@@ -69,6 +69,8 @@ class SubmitPaymentEvidence
             'receipt_path' => $data['receipt_path'] ?? null,
             'receipt_paths' => $data['receipt_paths'] ?? null,
             'remarks' => $data['remarks'] ?? null,
+            // several orders paid together (user, 10 Dec 2026): one payment per customer
+            'payment_group' => filled($data['payment_group'] ?? null) ? $data['payment_group'].'-'.$quotation->customer_id : null,
             'status' => PaymentSubmissionStatus::Submitted,
         ]);
 

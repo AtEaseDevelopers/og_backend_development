@@ -15,6 +15,8 @@ class CommissionLineItem extends Model
         'commission_slip_id', 'delivery_order_id', 'consignment_note_id',
         'driver_id', 'lorry_id', 'amount', 'system_amount', 'split_percent', 'line_type',
         'is_eligible', 'is_hidden', 'hidden_reason', 'is_carry_forward', 'notes',
+        // its order was voided (user, 10 Dec 2026): the line stays, shown grey
+        'voided_at',
     ];
 
     protected function casts(): array
@@ -25,6 +27,7 @@ class CommissionLineItem extends Model
             'is_eligible' => 'boolean',
             'is_hidden' => 'boolean',
             'is_carry_forward' => 'boolean',
+            'voided_at' => 'datetime',
         ];
     }
 

@@ -40,7 +40,7 @@ class OtherInvoiceResource extends Resource
 
     protected static ?string $navigationGroup = 'Billing';
 
-    protected static ?int $navigationSort = 22;
+    protected static ?int $navigationSort = 17;
 
     protected static ?string $navigationLabel = 'Other Invoices';
 

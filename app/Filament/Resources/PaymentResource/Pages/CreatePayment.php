@@ -74,6 +74,7 @@ class CreatePayment extends CreateRecord
         return DB::transaction(function () use ($invoices, $amount, $base): Payment {
             $left = $amount;
             $last = null;
+            $group = null;
 
             foreach ($invoices as $invoice) {
                 $due = PaymentResource::outstanding($invoice);
@@ -91,6 +92,8 @@ class CreatePayment extends CreateRecord
                     'quotation_id' => $invoice->quotation_id,
                     'amount' => $part,
                     'expected_amount' => $due,
+                    // one line of Payment Records for the invoices paid together (user, 10 Dec 2026)
+                    'payment_group' => $group ??= (string) \Illuminate\Support\Str::uuid(),
                 ]), auth()->user());
                 $this->recordedNumbers[] = PaymentListingData::paymentNumber($last);
                 $left = round($left - $part, 2);

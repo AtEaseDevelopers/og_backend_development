@@ -124,33 +124,38 @@ class FleetVehicleResource extends Resource
     {
         $entry = fn (string $name, string $label) => \Filament\Infolists\Components\TextEntry::make($name)->label($label)->placeholder('—');
 
+        // compact cards side by side, label beside value, as the customer's view page (user, 10 Dec 2026: the whole
+        // lorry on one screen, no scrolling)
         return $infolist->schema([
+            \Filament\Infolists\Components\ViewEntry::make('compact_style')->hiddenLabel()->view('filament.infolists.customer-compact-style')->columnSpanFull(),
+            \Filament\Infolists\Components\Grid::make(['default' => 1, 'lg' => 2])->extraAttributes(['class' => 'cv-compact'])->columnSpanFull()->schema([
             \Filament\Infolists\Components\Section::make('Lorry')->schema([
                 $entry('registration_no', 'Lorry no.'),
                 $entry('type', 'Lorry type'),
                 $entry('capacity', 'Capacity (tonne)')->formatStateUsing(fn ($state) => static::tonnes($state)),
                 \Filament\Infolists\Components\IconEntry::make('is_active')->label('Active')->boolean(),
-            ])->columns(4)->compact(),
+            ])->columns(1)->inlineLabel()->compact()->columnSpan(1),
             \Filament\Infolists\Components\Section::make('Lorry company')->schema([
                 $entry('lorryCompany.name', 'Name'),
                 $entry('lorryCompany.pic', 'PIC'),
                 $entry('lorryCompany.contact', 'Telephone'),
                 $entry('lorryCompany.email', 'Email'),
-            ])->columns(4)->compact(),
+            ])->columns(1)->inlineLabel()->compact()->columnSpan(1),
             \Filament\Infolists\Components\Section::make('Driver')->schema([
                 $entry('defaultDriver.name', 'Name'),
                 $entry('defaultDriver.ic_number', 'IC'),
                 $entry('defaultDriver.phone', 'Mobile no.'),
                 $entry('defaultDriver.emergency_contact', 'Emergency contact'),
-                $entry('defaultDriver.address', 'Address')->columnSpanFull(),
-            ])->columns(4)->compact(),
+                $entry('defaultDriver.address', 'Address'),
+            ])->columns(1)->inlineLabel()->compact()->columnSpan(1),
             \Filament\Infolists\Components\Section::make('Attendant')->schema([
                 $entry('defaultDriver.attendant_name', 'Name'),
                 $entry('defaultDriver.attendant_ic', 'IC'),
                 $entry('defaultDriver.attendant_phone', 'Mobile no.'),
                 $entry('defaultDriver.attendant_emergency_contact', 'Emergency contact'),
-                $entry('defaultDriver.attendant_address', 'Address')->columnSpanFull(),
-            ])->columns(4)->compact(),
+                $entry('defaultDriver.attendant_address', 'Address'),
+            ])->columns(1)->inlineLabel()->compact()->columnSpan(1),
+            ]),
         ]);
     }
 

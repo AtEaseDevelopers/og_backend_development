@@ -903,4 +903,50 @@ class Orders extends Page
                 }
             });
     }
+
+    /**
+     * Void the order (user, 10 Dec 2026), at any stage: its CSN, lorry jobs, the drivers' commission and its bill are
+     * cancelled with it (VoidOrder); a payment already received stays in Payment Records.
+     */
+    public function voidOrderAction(): \Filament\Actions\Action
+    {
+        return \Filament\Actions\Action::make('voidOrder')
+            ->label('Void order')
+            ->color('danger')
+            ->modalIcon('heroicon-o-no-symbol')
+            ->modalHeading(fn (array $arguments) => 'Void '.($this->orderOfRow($arguments)?->orderNumber() ?? 'this order').'?')
+            ->modalDescription('The order is cancelled. Its CSN and lorry jobs are cancelled, the drivers\' commission of it is voided (shown grey on the commission sheet), and its Cash Bill / invoice is cancelled. A payment already received stays in Payment Records. This cannot be undone.')
+            ->form([\Filament\Forms\Components\Textarea::make('reason')->label('Reason')->rows(2)->required()->maxLength(500)])
+            ->modalSubmitActionLabel('Void order')
+            ->action(function (array $data, array $arguments): void {
+                $order = $this->orderOfRow($arguments);
+
+                if (! $order) {
+                    \Filament\Notifications\Notification::make()->title('Order not found')->danger()->send();
+
+                    return;
+                }
+
+                try {
+                    $done = app(\App\Domains\Quotation\Actions\VoidOrder::class)->execute($order, auth()->user(), (string) ($data['reason'] ?? ''));
+                    $parts = array_filter([
+                        $done['csns'] ? $done['csns'].' CSN cancelled' : null,
+                        $done['commission_lines'] ? $done['commission_lines'].' commission line(s) voided' : null,
+                        $done['invoices'] ? 'Bill '.implode(', ', $done['invoices']).' cancelled' : null,
+                        $done['payments_kept'] > 0 ? 'RM '.number_format($done['payments_kept'], 2).' already received stays in Payment Records' : null,
+                    ]);
+                    \Filament\Notifications\Notification::make()->title('Order '.$order->orderNumber().' voided')->body(implode(' · ', $parts) ?: null)->success()->send();
+                } catch (\Throwable $e) {
+                    \Filament\Notifications\Notification::make()->title($e->getMessage())->danger()->send();
+                }
+            });
+    }
+
+    /** The order of a row's action, of the opened company only. */
+    private function orderOfRow(array $arguments): ?\App\Domains\Quotation\Models\Quotation
+    {
+        $order = \App\Domains\Quotation\Models\Quotation::query()->find($arguments['order'] ?? 0);
+
+        return $order && (! CurrentCompany::id() || (int) $order->company_id === (int) CurrentCompany::id()) ? $order : null;
+    }
 }

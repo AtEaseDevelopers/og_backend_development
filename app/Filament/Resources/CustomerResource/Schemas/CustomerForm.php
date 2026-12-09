@@ -485,14 +485,22 @@ class CustomerForm
         ];
     }
 
+    /**
+     * The automatic debtor code (client, 10 Dec 2026): 3000-, the first letter of the name, then a running number of
+     * that letter from 001: 3000-A001, 3000-A002, 3000-B001. A name without a letter uses its first digit. Every
+     * customer counts (deleted ones too), so a number is never given twice. Before: 6 letters of the name and 4
+     * random digits; codes already given are kept.
+     */
     public static function generateDebtorCode(?string $companyName): string
     {
-        $prefix = Str::upper(Str::limit(Str::slug($companyName ?? 'DEB', ''), 6, ''));
+        $name = Str::upper(Str::ascii((string) $companyName));
+        $letter = preg_match('/[A-Z]/', $name, $m) ? $m[0] : (preg_match('/[0-9]/', $name, $m) ? $m[0] : 'X');
+        $prefix = '3000-'.$letter;
 
-        if ($prefix === '') {
-            $prefix = 'DEB';
-        }
+        $last = \Illuminate\Support\Facades\DB::table('customers')->where('code', 'like', $prefix.'%')->pluck('code')
+            ->map(fn ($code) => preg_match('/^'.preg_quote($prefix, '/').'(\d+)$/', (string) $code, $m) ? (int) $m[1] : 0)
+            ->max() ?? 0;
 
-        return $prefix.'-'.str_pad((string) random_int(1, 9999), 4, '0', STR_PAD_LEFT);
+        return $prefix.str_pad((string) ($last + 1), 3, '0', STR_PAD_LEFT);
     }
 }

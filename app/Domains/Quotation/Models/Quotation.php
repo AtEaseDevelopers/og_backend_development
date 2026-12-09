@@ -58,6 +58,8 @@ class Quotation extends Model
         // photos per product: {product name: [{path, name, mime, …}]}
         'attachments', 'item_attachments', 'destination_types', 'pricing_reconfirmation_required',
         'rejection_category', 'pending_review_since', 'closed_at', 'closed_reason',
+        // voided (user, 10 Dec 2026): VoidOrder
+        'voided_at', 'voided_by', 'void_reason',
         'cod_blocked', 'cod_block_reason', 'cod_blocked_by', 'cod_blocked_at',
         'released_at', 'released_by', 'release_reason', 'release_outstanding',
         'billing_status', 'billing_error', 'billed_at', 'paid_amount',
@@ -115,6 +117,7 @@ class Quotation extends Model
             'release_outstanding' => 'decimal:2',
             'pending_review_since' => 'datetime',
             'closed_at' => 'datetime',
+            'voided_at' => 'datetime',
             'cod_blocked_at' => 'datetime',
             'released_at' => 'datetime',
             'billed_at' => 'datetime',

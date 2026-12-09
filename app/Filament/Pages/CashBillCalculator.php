@@ -478,6 +478,8 @@ class CashBillCalculator extends Page
             ->all();
 
         $receiptNumbers = [];
+        // what is paid together is one payment (one line per customer in Payment Records; user, 10 Dec 2026)
+        $paymentGroup = (string) \Illuminate\Support\Str::uuid();
 
         $partial = [];
 
@@ -503,6 +505,7 @@ class CashBillCalculator extends Page
                 'method' => $this->method,
                 'slip_path' => $slipPaths[0] ?? null,
                 'slip_paths' => $slipPaths !== [] ? $slipPaths : null,
+                'payment_group' => $paymentGroup,
             ], auth()->user());
 
             if ($payment->receipt?->number) {
@@ -512,7 +515,6 @@ class CashBillCalculator extends Page
 
         // Pending payment Cash orders: paid like Add payment on the order (fully paid → Cash Bill + CSN)
         $orderLines = [];
-
         foreach ($orders as $order) {
             $due = $this->dueForOrder($order);
             $amount = round((float) ($plan['amounts']['order_'.$order->id] ?? 0), 2);
@@ -534,6 +536,7 @@ class CashBillCalculator extends Page
                     'reference' => null,
                     'receipt_path' => $slipPaths[0] ?? null,
                     'receipt_paths' => $slipPaths !== [] ? $slipPaths : null,
+                    'payment_group' => $paymentGroup,
                     'remarks' => ($keepsBalance ? 'Partial payment.' : 'Full payment.').' Cash Bill Payment (Counter Use).',
                 ], auth()->user(), 'admin');
 

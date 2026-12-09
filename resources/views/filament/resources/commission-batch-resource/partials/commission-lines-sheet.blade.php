@@ -2,7 +2,11 @@
      8 Dec 2026): Job No., Date, BR, AC Amount, Expenses, Sales Amt, Master Cost, PSO Cost, PSI Cost, Total Cost,
      L. Income, Estimate, Adjustment, Gross Profit, AT Amount. Filled with what the system has (job, date, branch,
      sales amount, the adjustment made); the others are there and blank for now. A tick per row and the adjustment
-     above (% or RM) change the commission of the ticked rows; the commission stays editable row by row. --}}
+     above (% or RM) change the commission of the ticked rows; the commission stays editable row by row.
+     The columns the client asked for on 9 Dec 2026 (user, 10 Dec 2026: this page): Job No., Job Date, Amount,
+     Expenses, PSO, PSI, Total Cost, Adjustment, Return (Y/N) - then the system's commission and the one to pay.
+     Amount is the CSN's amount before tax; Return is Y when the CSN came back (its returned date in the batch);
+     Expenses, PSO, PSI and Total Cost have no figure in the system yet. --}}
 @php
     $rows = $lines->sortBy(fn ($line) => ($line->deliveryOrder?->jobSheet?->operating_date?->format('Y-m-d') ?? '9999').'|'.($line->deliveryOrder?->jobSheet?->number ?? '').'|'.$line->id)->values();
     $ids = $rows->pluck('id')->map(fn ($id) => (string) $id)->all();
@@ -10,6 +14,12 @@
     $salesTotal = (float) $rows->unique('consignment_note_id')->sum(fn ($line) => (float) ($line->consignmentNote?->amountBeforeTax() ?? 0));
     $commissionTotal = (float) $rows->sum(fn ($line) => $this->enteredAmount($line));
     $adjustTotal = (float) $rows->sum(fn ($line) => $this->enteredAmount($line) - $system($line));
+    // the CSNs of the batch that came back
+    $returned = \App\Domains\Commission\Models\CommissionBatchCsn::query()
+        ->where('commission_batch_id', $this->getBatch()->id)
+        ->whereIn('consignment_note_id', $rows->pluck('consignment_note_id')->filter()->unique())
+        ->whereNotNull('returned_at')
+        ->pluck('returned_at', 'consignment_note_id');
 @endphp
 <style>
     .cms-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin-bottom: .6rem; font-size: .8125rem; }
@@ -54,20 +64,14 @@
                         <th class="cms-tick"><input type="checkbox" aria-label="Tick all rows" x-bind:checked="ids.length > 0 && ticked.length === ids.length" x-on:change="ticked = $event.target.checked ? [...ids] : []"></th>
                     @endif
                     <th>Job No.</th>
-                    <th>Date</th>
-                    <th>BR</th>
-                    <th class="cml-num">AC Amount</th>
+                    <th>Job Date</th>
+                    <th class="cml-num">Amount</th>
                     <th class="cml-num">Expenses</th>
-                    <th class="cml-num">Sales Amt</th>
-                    <th class="cml-num">Master Cost</th>
-                    <th class="cml-num">PSO Cost</th>
-                    <th class="cml-num">PSI Cost</th>
+                    <th class="cml-num">PSO</th>
+                    <th class="cml-num">PSI</th>
                     <th class="cml-num">Total Cost</th>
-                    <th class="cml-num">L. Income</th>
-                    <th class="cml-num">Estimate</th>
                     <th class="cml-num">Adjustment</th>
-                    <th class="cml-num">Gross Profit</th>
-                    <th class="cml-num">AT Amount</th>
+                    <th style="text-align:center">Return (Y/N)</th>
                     <th class="cml-num cms-own">System</th>
                     <th class="cml-num cms-own">Commission (RM)</th>
                 </tr>
@@ -79,7 +83,8 @@
                         $sheet = $line->deliveryOrder?->jobSheet;
                         $adjust = round($this->enteredAmount($line) - $system($line), 2);
                     @endphp
-                    <tr wire:key="cms-{{ $line->id }}">
+                    {{-- a line of a voided order stays, grey (user, 10 Dec 2026) --}}
+                    <tr wire:key="cms-{{ $line->id }}" @if ($line->voided_at) style="color:rgb(148 163 184);background:rgb(248 250 252)" title="Order voided" @endif>
                         @if ($editable)
                             <td class="cms-tick"><input type="checkbox" value="{{ $line->id }}" x-model="ticked" aria-label="Tick {{ $csn?->number }}"></td>
                         @endif
@@ -93,19 +98,14 @@
                             <div class="cml-sub" style="white-space:nowrap">{{ $line->driver?->name ?? 'Driver removed' }}</div>
                         </td>
                         <td style="white-space:nowrap">{{ ($sheet?->operating_date ?? $csn?->issued_at)?->format('d/m/Y') ?? '—' }}</td>
-                        <td>{{ \Illuminate\Support\Str::of((string) $csn?->number)->match('/^[A-Z]+/') ?: '—' }}</td>
-                        <td class="cms-blank">—</td>
-                        <td class="cms-blank">—</td>
                         <td class="cml-num">{{ number_format((float) ($csn?->amountBeforeTax() ?? 0), 2) }}</td>
                         <td class="cms-blank">—</td>
                         <td class="cms-blank">—</td>
                         <td class="cms-blank">—</td>
                         <td class="cms-blank">—</td>
-                        <td class="cms-blank">—</td>
-                        <td class="cms-blank">—</td>
-                        <td class="cml-num @if ($adjust < 0) cms-neg @elseif ($adjust > 0) cms-pos @endif">{{ abs($adjust) >= 0.005 ? number_format($adjust, 2) : '' }}</td>
-                        <td class="cms-blank">—</td>
-                        <td class="cms-blank">—</td>
+                        {{-- the column stays, with no figure in it (user, 10 Dec 2026) --}}
+                        <td class="cml-num"></td>
+                        <td style="text-align:center;font-weight:600" title="{{ isset($returned[$line->consignment_note_id]) ? 'Returned '.\Illuminate\Support\Carbon::parse($returned[$line->consignment_note_id])->format('d/m/Y') : 'Not returned yet' }}">{{ isset($returned[$line->consignment_note_id]) ? 'Y' : 'N' }}</td>
                         <td class="cml-num cms-own">{{ number_format($system($line), 2) }}</td>
                         <td class="cml-num cms-own">
                             @if ($editable)
@@ -119,13 +119,11 @@
             </tbody>
             <tfoot>
                 <tr>
-                    <td colspan="{{ $editable ? 4 : 3 }}"><strong>{{ $rows->pluck('deliveryOrder.job_sheet_id')->filter()->unique()->count() }} job(s) · {{ $rows->pluck('consignment_note_id')->unique()->count() }} CSN(s)</strong></td>
-                    <td></td>
-                    <td></td>
+                    <td colspan="{{ $editable ? 3 : 2 }}"><strong>{{ $rows->pluck('deliveryOrder.job_sheet_id')->filter()->unique()->count() }} job(s) · {{ $rows->pluck('consignment_note_id')->unique()->count() }} CSN(s)</strong></td>
                     <td class="cml-num"><strong>{{ number_format($salesTotal, 2) }}</strong></td>
-                    <td colspan="6"></td>
-                    <td class="cml-num"><strong>{{ abs($adjustTotal) >= 0.005 ? number_format($adjustTotal, 2) : '' }}</strong></td>
-                    <td colspan="2"></td>
+                    <td colspan="4"></td>
+                    <td></td>
+                    <td></td>
                     <td class="cml-num cms-own"><strong>{{ number_format((float) $rows->sum(fn ($line) => $system($line)), 2) }}</strong></td>
                     <td class="cml-num cms-own"><strong>{{ number_format($commissionTotal, 2) }}</strong></td>
                 </tr>

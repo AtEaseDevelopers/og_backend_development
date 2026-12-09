@@ -92,7 +92,9 @@ class OrderStage
         $type = $q->orderType();
 
         $stage = match (true) {
-            $status === QuotationStatus::Converted || $hasCsn => ['csn', 6, 'CSN created', 'done', 'Released · Continue in CSN management', 'View CSN', false],
+            // voided (user, 10 Dec 2026): before the CSN check, a voided order keeps its cancelled CSN
+            $q->voided_at !== null => ['closed', 2, 'Voided', 'gray', 'Voided'.($q->void_reason ? ' · '.$q->void_reason : ''), 'View order', true],
+            $status === QuotationStatus::Converted || $hasCsn =>['csn', 6, 'CSN created', 'done', 'Released · Continue in CSN management', 'View CSN', false],
             // a Store order paid / released: its CSN waits for the goods at the store (user, 21 Oct 2026)
             $status === QuotationStatus::Confirmed && $billing === BillingStatus::Generated && $q->awaitsItem() => ['item', 5, 'Pending item', 'action', 'Paid · Waiting for the goods at the store · Confirm when they are in', 'Ready for CSN', false],
             // billing issued but its CSN not created (a release creates both, so only after an error)

@@ -28,7 +28,7 @@ class PaymentSubmission extends Model
         'company_id', 'branch_id', 'quotation_id', 'proforma_invoice_id', 'customer_id',
         'submitted_by', 'submitted_channel', 'amount', 'payment_date', 'method', 'bank_account',
         'reference', 'receipt_path', 'receipt_paths', 'status', 'rejection_reason',
-        'level1_by', 'level1_at', 'level2_by', 'level2_at', 'payment_id', 'remarks',
+        'level1_by', 'level1_at', 'level2_by', 'level2_at', 'payment_id', 'remarks', 'payment_group', 'invoice_id',
     ];
 
     protected function casts(): array
@@ -66,6 +66,55 @@ class PaymentSubmission extends Model
     public function quotation(): BelongsTo
     {
         return $this->belongsTo(Quotation::class);
+    }
+
+    /** The invoice this record paid, when it is the payment of an invoice and not of an order (user, 10 Dec 2026). */
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
+    }
+
+    /**
+     * Every payment is a line of Payment Records (user, 10 Dec 2026): one recorded straight away - against an
+     * invoice, a CSN at the counter, a driver's COD collection - gets its record here, approved as recorded (it has
+     * its receipt already). No order on the record (`quotation_id` empty): the order's own payment flow is not
+     * touched; what it paid is read from the payment (invoice, CSN, order).
+     */
+    public static function forPayment(Payment $payment, ?User $actor = null, array $data = [], ?string $group = null): self
+    {
+        $record = static::query()->create([
+            'company_id' => $payment->company_id,
+            'branch_id' => $payment->source_branch_id,
+            'quotation_id' => null,
+            'invoice_id' => $payment->invoice_id,
+            'customer_id' => $payment->customer_id,
+            'submitted_by' => $actor?->id ?? $payment->received_by,
+            'submitted_channel' => $payment->driver_id && $payment->method === 'cod' ? 'driver' : 'counter',
+            'amount' => $payment->amount,
+            'payment_date' => $data['payment_date'] ?? ($payment->created_at ?? now())->toDateString(),
+            'method' => $payment->method,
+            'bank_account' => $data['bank_account'] ?? null,
+            'reference' => $payment->reference,
+            'remarks' => $payment->remarks,
+            'payment_group' => filled($group) ? $group.'-'.$payment->customer_id : null,
+            'status' => PaymentSubmissionStatus::Approved,
+            'level2_by' => $actor?->id ?? $payment->received_by,
+            'level2_at' => $payment->created_at ?? now(),
+            'payment_id' => $payment->id,
+        ]);
+
+        // the payment keeps no link to it (payment_submission_id stays empty): the order page lists such a
+        // payment as recorded directly, as before
+        return $record;
+    }
+
+    /** What the record paid, as one number: the invoice, else the order, else the payment's CSN or order. */
+    public function documentNumber(): ?string
+    {
+        return $this->invoice?->number
+            ?? $this->quotation?->orderNumber()
+            ?? $this->payment?->consignmentNote?->number
+            ?? $this->payment?->quotation?->orderNumber();
     }
 
     public function proformaInvoice(): BelongsTo
@@ -115,6 +164,19 @@ class PaymentSubmission extends Model
     public function requiresTwoApprovals(): bool
     {
         return false;
+    }
+
+    /**
+     * The records of the one payment this record is part of (user, 10 Dec 2026: several orders of a customer paid
+     * together are one payment): itself alone when it was paid on its own.
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, self>
+     */
+    public function groupMembers(): \Illuminate\Database\Eloquent\Collection
+    {
+        return blank($this->payment_group)
+            ? $this->newCollection([$this])
+            : static::query()->where('payment_group', $this->payment_group)->orderBy('id')->get();
     }
 
     public function isOpen(): bool

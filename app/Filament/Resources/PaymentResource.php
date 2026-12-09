@@ -35,6 +35,9 @@ class PaymentResource extends Resource
 
     protected static ?string $navigationLabel = 'Payments & Receipts';
 
+    // not in the Billing menu any more (user, 10 Dec 2026); the page itself still opens from its links
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static ?int $navigationSort = 20;
 
     /**

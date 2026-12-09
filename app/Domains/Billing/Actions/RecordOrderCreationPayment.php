@@ -70,6 +70,7 @@ class RecordOrderCreationPayment
                     'reference' => filled($payment['reference'] ?? null) ? trim((string) $payment['reference']) : null,
                     'receipt_path' => $paths[0] ?? null,
                     'receipt_paths' => $paths !== [] ? $paths : null,
+                    'payment_group' => $payment['payment_group'] ?? null,
                     'remarks' => ($partial ? 'Partial payment (RM '.number_format($pay, 2).' of RM '.number_format($total, 2).').' : 'Full payment.').' Recorded when the order was created.',
                 ], $actor, 'admin');
 

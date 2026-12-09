@@ -3480,6 +3480,8 @@ class CreateOrder extends Page
         }
 
         $receiptPaths = null;
+        // the orders paid now are one payment (one line per customer in Payment review; user, 10 Dec 2026)
+        $paymentGroup = (string) \Illuminate\Support\Str::uuid();
 
         $created = [];
 
@@ -3521,6 +3523,7 @@ class CreateOrder extends Page
                     'receipt_paths' => $receiptPaths,
                     // null = in full; else this order's part of a short payment
                     'amount' => $payAmount,
+                    'payment_group' => $paymentGroup,
                 ], auth()->user());
             }
 

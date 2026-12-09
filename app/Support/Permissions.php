@@ -71,6 +71,8 @@ class Permissions
         'orders.credit_approval' => ['group' => 'Orders', 'label' => 'Approve or reject a credit approval', 'kinds' => ['Approve'], 'roles' => self::MANAGERS],
         // edit a confirmed order, its CSN follows (client, 26 Nov 2026) - mostly admins
         'orders.amend' => ['group' => 'Orders', 'label' => 'Amend a confirmed order (its CSN follows; a Cash order pays the balance)', 'kinds' => ['Edit'], 'roles' => self::ADMINS],
+        // void an order at any stage: its CSN, lorry jobs, commission and bill follow (user, 10 Dec 2026)
+        'orders.void' => ['group' => 'Orders', 'label' => 'Void an order (its CSN, lorry jobs, commission and bill are cancelled)', 'kinds' => ['Delete'], 'roles' => self::ADMINS],
         'orders.revise_confirmed' => ['group' => 'Orders', 'label' => 'Revise an order after it is confirmed', 'kinds' => ['Edit'], 'roles' => ['super_admin']],
         'orders.reassign_salesperson' => ['group' => 'Orders', 'label' => 'Change a locked salesperson of an order', 'kinds' => ['Edit'], 'roles' => ['super_admin']],
         'csn.claim' => ['group' => 'CSN & Dispatch', 'label' => 'Claim a consignment note', 'kinds' => ['Edit'], 'roles' => ['super_admin', 'branch_admin', 'branch_manager', 'dispatcher', 'storekeeper', 'counter']],

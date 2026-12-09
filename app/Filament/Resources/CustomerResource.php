@@ -93,7 +93,7 @@ class CustomerResource extends Resource
                             ->formatStateUsing(fn (?string $state) => $state === 'active' ? 'Active' : 'Inactive')
                             ->color(fn (?string $state) => $state === 'active' ? 'success' : 'gray'),
                         Infolists\Components\TextEntry::make('salesperson.name')->label('Salesperson')->placeholder('—'),
-                    ]))->compact()->inlineLabel()->columns(1)->columnSpan(fn ($livewire) => ($livewire->editingCard ?? null) === 'account' ? 'full' : 1),
+                    ]))->compact()->inlineLabel()->columns(1)->columnSpan(1),
                     Infolists\Components\Group::make([
                     Infolists\Components\Section::make('Credit term')->icon('heroicon-o-banknotes')->headerActions([static::editCard('credit')])->schema(static::cardSchema('credit', [
                         Infolists\Components\TextEntry::make('credit_term_days')->label('Credit term')
@@ -110,7 +110,7 @@ class CustomerResource extends Resource
                         Infolists\Components\TextEntry::make('mailing_statement_remark')->label('Mailing statement remarks')->placeholder('—'),
                         Infolists\Components\TextEntry::make('own_note')->label('Internal office note')->placeholder('—'),
                     ]))->compact()->inlineLabel()->columns(1),
-                    ])->columnSpan(fn ($livewire) => in_array($livewire->editingCard ?? null, ['credit', 'notes'], true) ? 'full' : 1),
+                    ]),
                     ]),
                 ]),
                 // read only: special prices come from the price-list import and accepted quotations only
@@ -184,7 +184,8 @@ class CustomerResource extends Resource
 
     /**
      * A card's Edit (user, 9 Dec 2026): the card itself turns into its form, with Save and Cancel - no window. The
-     * card takes the page's width while it is edited, so the fields have room. One card at a time.
+     * card keeps its place, size and rows (user, 10 Dec 2026): each value becomes its box, label on the left, in the
+     * card's own order - not the edit page's wide form. One card at a time.
      */
     private static function editCard(string $key): Infolists\Components\Actions\Action
     {
@@ -208,12 +209,49 @@ class CustomerResource extends Resource
     /** @return list<\Filament\Forms\Components\Component> */
     public static function cardFields(string $key): array
     {
-        return match ($key) {
+        $fields = static::flatFields(match ($key) {
             'account' => [...CustomerForm::accountFields(), ...CustomerForm::contactFields(relationship: false), ...CustomerForm::taxFields()],
             'credit' => CustomerForm::creditFields(),
             'notes' => CustomerForm::noteFields(),
             default => [],
-        };
+        });
+        // the card's own order; a field the card does not list (email notifications, portal approved) comes after
+        $order = array_flip(['code', 'default_order_type', 'company_name', 'brn', 'address', 'postcode', 'pics', 'mobile', 'email', 'gst_no',
+            'sst_registration_no', 'tax_type', 'tin', 'msic_code', 'msic_code_2', 'msic_code_3', 'status', 'salesperson_id']);
+        $name = fn ($field): string => method_exists($field, 'getName') ? (string) $field->getName() : '';
+        // the heading over the attention rows carries their style: kept with them, not shown (the card's CSS)
+        $positions = array_map(fn ($field, int $n) => [$name($field) === 'pic_table_head' ? $order['pics'] - 0.5 : ($order[$name($field)] ?? 100 + $n), $field], $fields, array_keys($fields));
+        usort($positions, fn (array $a, array $b) => $a[0] <=> $b[0]);
+
+        return array_map(function (array $one) use ($name) {
+            $field = $one[1]->columnSpan(array_fill_keys(['default', 'sm', 'md', 'lg', 'xl', '2xl'], 'full'));
+
+            if ($name($field) === 'pics') {
+                $field->hiddenLabel(false)->label('Attention & phone');
+            }
+
+            return method_exists($field, 'inlineLabel') && $name($field) !== 'pic_table_head' ? $field->inlineLabel() : $field;
+        }, $positions);
+    }
+
+    /**
+     * The fields of a form without its grids and groups, in their order.
+     *
+     * @return list<\Filament\Forms\Components\Component>
+     */
+    private static function flatFields(array $components): array
+    {
+        $flat = [];
+
+        foreach ($components as $component) {
+            if ($component instanceof \Filament\Forms\Components\Grid || $component instanceof \Filament\Forms\Components\Group) {
+                $flat = [...$flat, ...static::flatFields($component->getChildComponents())];
+            } else {
+                $flat[] = $component;
+            }
+        }
+
+        return $flat;
     }
 
     /** @return array<string, mixed> */

@@ -31,7 +31,7 @@ class InvoiceResource extends Resource
 
     protected static ?string $navigationGroup = 'Billing';
 
-    protected static ?int $navigationSort = 21;
+    protected static ?int $navigationSort = 16; // Invoices and Other Invoices above Payment Records (user, 10 Dec 2026)
 
     public static function form(Form $form): Form
     {
@@ -68,12 +68,20 @@ class InvoiceResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (\Illuminate\Database\Eloquent\Builder $query) => $query->with(['quotation.saLocation', 'sourceBranch']))
             ->columns([
                 Tables\Columns\TextColumn::make('number')->searchable()->sortable(),
-                Tables\Columns\TextColumn::make('sourceBranch.code')->label('Company'),
+                // the branch the invoice belongs to (user, 10 Dec 2026; the company's code before): its order's branch
+                Tables\Columns\TextColumn::make('branch')->label('Branch')
+                    ->state(fn (Invoice $record) => $record->quotation?->saLocation?->name ?? $record->sourceBranch?->name)
+                    ->placeholder('—'),
                 Tables\Columns\TextColumn::make('customer.company_name')->searchable(),
                 Tables\Columns\TextColumn::make('type')->badge(),
-                Tables\Columns\TextColumn::make('billing_month'),
+                // a Term invoice: its billing month; a Cash Bill / COD invoice: the date it was made (user, 10 Dec 2026)
+                Tables\Columns\TextColumn::make('billing_month')
+                    ->state(fn (Invoice $record) => in_array($record->type, ['cash_bill', 'cod'], true)
+                        ? ($record->invoice_date ?? $record->created_at)?->format('d/m/Y')
+                        : $record->billing_month),
                 Tables\Columns\TextColumn::make('status')->badge(),
                 Tables\Columns\TextColumn::make('total_amount')->money('MYR'),
                 Tables\Columns\TextColumn::make('due_date')->date(),
@@ -81,6 +89,7 @@ class InvoiceResource extends Resource
             ->filters([
                 Tables\Filters\SelectFilter::make('type')->options([
                     'cash_bill' => 'Cash Bill',
+                    'cod' => 'COD',
                     'term' => 'Term',
                     'forfeit' => 'Forfeit',
                     'additional' => 'Additional',
@@ -89,7 +98,14 @@ class InvoiceResource extends Resource
                     ->options(collect(InvoiceStatus::cases())->mapWithKeys(
                         fn ($c) => [$c->value => ucfirst(str_replace('_', ' ', $c->value))]
                     )),
-                Tables\Filters\SelectFilter::make('source_branch_id')->relationship('sourceBranch', 'name'),
+                Tables\Filters\SelectFilter::make('branch')
+                    ->label('Branch')
+                    ->options(fn () => \App\Domains\MasterData\Models\SaLocation::query()
+                        ->when(\App\Support\CurrentCompany::id(), fn ($q, $id) => $q->where('company_id', $id))
+                        ->orderBy('name')->pluck('name', 'id')->all())
+                    ->query(fn (\Illuminate\Database\Eloquent\Builder $query, array $data) => filled($data['value'] ?? null)
+                        ? $query->whereHas('quotation', fn ($q) => $q->where('sa_location_id', $data['value']))
+                        : $query),
             ])
             ->actions([
                 Tables\Actions\ViewAction::make(),

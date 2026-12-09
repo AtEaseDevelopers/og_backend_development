@@ -29,6 +29,7 @@ class ViewCustomer extends ViewRecord
     {
         return $form
             ->schema(fn (): array => $this->editingCard ? CustomerResource::cardFields($this->editingCard) : [])
+            ->columns(1)
             ->model($this->getRecord())
             ->operation('edit')
             ->statePath('cardData');
