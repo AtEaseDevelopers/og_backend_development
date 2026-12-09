@@ -106,9 +106,8 @@ class ConsignorConsigneeResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            // a click on a row opens its View window (user, 9 Dec 2026); Edit stays in the row's menu
-            ->recordUrl(null)
-            ->recordAction('view')
+            // a click on a row opens its view page (user, 9 Dec 2026); Edit stays in the row's menu
+            ->recordUrl(fn ($record): string => static::getUrl('view', ['record' => $record]))
             ->columns([
                 Tables\Columns\TextColumn::make('name')->searchable(query: fn (Builder $query, string $search) => $query->where(fn (Builder $q) => $q
                     ->where('name', 'like', "%{$search}%")
@@ -154,6 +153,7 @@ class ConsignorConsigneeResource extends Resource
         return [
             'index' => Pages\ListConsignorConsignees::route('/'),
             'create' => Pages\CreateConsignorConsignee::route('/create'),
+            'view' => Pages\ViewConsignorConsignee::route('/{record}'),
             'edit' => Pages\EditConsignorConsignee::route('/{record}/edit'),
         ];
     }

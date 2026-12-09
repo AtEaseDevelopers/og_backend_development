@@ -69,9 +69,8 @@ class OtherItemResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            // a click on a row opens its View window (user, 9 Dec 2026); Edit stays in the row's menu
-            ->recordUrl(null)
-            ->recordAction('view')
+            // a click on a row opens its view page (user, 9 Dec 2026); Edit stays in the row's menu
+            ->recordUrl(fn ($record): string => static::getUrl('view', ['record' => $record]))
             ->columns([
                 Tables\Columns\TextColumn::make('category')->label('Category')->searchable()->sortable()->placeholder('—'),
                 Tables\Columns\TextColumn::make('code')->label('Code')->searchable()->sortable()->placeholder('—'),
@@ -93,6 +92,7 @@ class OtherItemResource extends Resource
         return [
             'index' => Pages\ListOtherItems::route('/'),
             'create' => Pages\CreateOtherItem::route('/create'),
+            'view' => Pages\ViewOtherItem::route('/{record}'),
             'edit' => Pages\EditOtherItem::route('/{record}/edit'),
         ];
     }

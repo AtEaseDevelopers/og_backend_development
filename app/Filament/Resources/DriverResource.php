@@ -220,8 +220,8 @@ class DriverResource extends Resource
 
     public static function table(Table $table): Table
     {
-        // a click on a row opens its View window (user, 9 Dec 2026); Edit stays in the row's menu
-        return $table->recordUrl(null)->recordAction('view')->columns([
+        // a click on a row opens its view page (user, 9 Dec 2026); Edit stays in the row's menu
+        return $table->recordUrl(fn ($record): string => static::getUrl('view', ['record' => $record]))->columns([
             // one search box finds a driver by any of these (client, 16 Nov 2026): code, name, phone, IC, lorry no.,
             // lorry company (name or code), attendant name or phone
             Tables\Columns\TextColumn::make('code')->searchable(),
@@ -247,6 +247,7 @@ class DriverResource extends Resource
         return [
             'index' => Pages\ListDrivers::route('/'),
             'create' => Pages\CreateDriver::route('/create'),
+            'view' => Pages\ViewDriver::route('/{record}'),
             'edit' => Pages\EditDriver::route('/{record}/edit'),
         ];
     }

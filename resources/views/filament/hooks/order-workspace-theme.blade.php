@@ -484,6 +484,9 @@
     .ow-price-table td { padding: .5rem; vertical-align: top; border-bottom: 1px solid var(--ow-line-2); }
     .ow-price-hint { font-size: .68rem; color: var(--ow-muted); margin-top: .15rem; white-space: nowrap; }
     .ow-price-diff { color: #b45309; }
+    /* the warning under Unit price wraps (user, 9 Dec 2026): on one line it widened the column and the products table
+       got a sideways scroll bar that went away once a price was keyed in */
+    .ow-price-hint.ow-price-diff { white-space: normal; max-width: 11rem; margin-left: auto; line-height: 1.25; }
     .dark .ow-page .ow-price-diff { color: #fcd34d; }
     /* the customer's special price (else the default price) */
     .ow-price-special { color: #047857; font-weight: 600; }
@@ -551,6 +554,7 @@
     .ow-order-card-side { display: flex; align-items: center; gap: .5rem; }
     .ow-order-summary tbody tr { cursor: pointer; }
     .ow-order-summary tbody tr.ow-summary-open { cursor: default; background: var(--ow-done-bg); }
+    .ow-order-summary tbody tr.ow-summary-record td { font-size: .78rem; color: #64748b; padding-top: .2rem; padding-bottom: .2rem; border-top: 0; }
     .ow-order-summary tfoot td { border-top: 2px solid var(--ow-line); padding-top: .6rem; }
     .ow-pay-now { display: flex; gap: .6rem; align-items: flex-start; font-size: .88rem; }
     .ow-pay-now input { margin-top: .2rem; }

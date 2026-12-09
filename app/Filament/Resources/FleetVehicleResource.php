@@ -97,8 +97,8 @@ class FleetVehicleResource extends Resource
 
     public static function table(Table $table): Table
     {
-        // a click on a row opens its View window (user, 9 Dec 2026); Edit stays in the row's menu
-        return $table->recordUrl(null)->recordAction('view')->columns([
+        // a click on a row opens its view page (user, 9 Dec 2026); Edit stays in the row's menu
+        return $table->recordUrl(fn ($record): string => static::getUrl('view', ['record' => $record]))->columns([
             Tables\Columns\TextColumn::make('registration_no')->label('Lorry no.')->searchable()->sortable()->weight('semibold'),
             Tables\Columns\TextColumn::make('type')->label('Type')->placeholder('—'),
             Tables\Columns\TextColumn::make('transferCode.code')->label('Transfer code')->badge()->color('info')->placeholder('—')
@@ -159,6 +159,7 @@ class FleetVehicleResource extends Resource
         return [
             'index' => Pages\ListFleetVehicles::route('/'),
             'create' => Pages\CreateFleetVehicle::route('/create'),
+            'view' => Pages\ViewFleetVehicle::route('/{record}'),
             'edit' => Pages\EditFleetVehicle::route('/{record}/edit'),
         ];
     }

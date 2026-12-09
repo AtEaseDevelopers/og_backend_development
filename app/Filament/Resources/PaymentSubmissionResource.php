@@ -101,7 +101,11 @@ class PaymentSubmissionResource extends Resource
         return $table
             ->columns([
                 Tables\Columns\TextColumn::make('created_at')->label('Submitted')->dateTime('d/m/Y H:i')->sortable(),
-                Tables\Columns\TextColumn::make('quotation.number')->label('Order')->searchable()->description(fn (PaymentSubmission $r) => $r->proformaInvoice?->number),
+                // the order number only (user, 9 Dec 2026; the record's Q number with its proforma under it before)
+                Tables\Columns\TextColumn::make('quotation.number')->label('Order')
+                    ->state(fn (PaymentSubmission $r) => $r->quotation?->orderNumber())
+                    ->searchable(query: fn (Builder $query, string $search) => $query->whereHas('quotation', fn (Builder $o) => $o->where('number', 'like', "%{$search}%")
+                        ->orWhereHas('portalEnquiry', fn (Builder $e) => $e->where('order_number', 'like', "%{$search}%")))),
                 Tables\Columns\TextColumn::make('customer.company_name')->label('Customer')->searchable(),
                 Tables\Columns\TextColumn::make('amount')->money('MYR')->sortable(),
                 Tables\Columns\TextColumn::make('method')->badge(),
@@ -113,7 +117,8 @@ class PaymentSubmissionResource extends Resource
             ->defaultSort('created_at', 'desc')
             ->filters([
                 Tables\Filters\SelectFilter::make('status')
-                    ->options(collect(PaymentSubmissionStatus::cases())->mapWithKeys(fn ($c) => [$c->value => $c->getLabel()]))
+                    // four statuses to pick; Verified (L1) is not one of them (user, 9 Dec 2026)
+                    ->options(collect(PaymentSubmissionStatus::cases())->reject(fn ($c) => $c === PaymentSubmissionStatus::Verified)->mapWithKeys(fn ($c) => [$c->value => $c->getLabel()]))
                     ->default(null),
                 Tables\Filters\SelectFilter::make('method')->options(PaymentMethod::options()),
                 Tables\Filters\SelectFilter::make('customer_id')->relationship('customer', 'company_name')->searchable()->preload(),

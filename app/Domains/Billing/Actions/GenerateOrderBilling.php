@@ -33,8 +33,7 @@ use Throwable;
  *
  * One invoice per order (client, 11 Nov 2026: 1 Order → 2 CSNs → 1 Invoice): the records of one order (its
  * consignor–consignee pairs, each with its own CSN) with the same payment term share their billing document —
- * - Cash: the payments of the order's records taken together (same method and reference, the same day) are one
- *   Cash Bill; a payment made at another time is its own Cash Bill.
+ * - Cash: each record has its own Cash Bill (user, 9 Dec 2026; shared from 11 Nov 2026 until then).
  * - COD: one COD invoice once every COD record of the order with a CSN is fully paid.
  * - Term: Admin's invoice covers every Term record of the order that has its CSN and no invoice yet.
  */
@@ -192,15 +191,8 @@ class GenerateOrderBilling
                 continue;
             }
 
-            // one Cash Bill for the order: this payment joins the Cash Bill of the same payment on another record
-            if ($shared = $this->orderCashBill($quotation, $payment)) {
-                $bills->push($this->addToInvoice($shared, $quotation, (float) $payment->amount, [
-                    ['description' => sprintf('Cash Bill — %s payment%s for order %s', ucfirst(str_replace('_', ' ', (string) $payment->method)), $payment->reference ? ' ref '.$payment->reference : '', $quotation->number), 'amount' => (float) $payment->amount],
-                ], $payment));
-
-                continue;
-            }
-
+            // each record of an order has its own Cash Bill (user, 9 Dec 2026: two consignor & consignee records
+            // paid together were one Cash Bill of two lines; from 11 Nov 2026 they shared it)
             $bills->push($this->createInvoice($quotation, 'cash_bill', (float) $payment->amount, InvoiceStatus::Paid, [
                 ['description' => sprintf('Cash Bill — %s payment%s for order %s', ucfirst(str_replace('_', ' ', (string) $payment->method)), $payment->reference ? ' ref '.$payment->reference : '', $quotation->number), 'amount' => (float) $payment->amount],
             ], $payment));
@@ -217,10 +209,8 @@ class GenerateOrderBilling
                 throw new InvalidArgumentException('No approved payment found for this cash order.');
             }
 
-            // released without a payment: the order's outstanding Cash Bill of today takes this record too
-            $bills->push(($shared = $this->orderCashBill($quotation, null))
-                ? $this->addToInvoice($shared, $quotation, (float) $quotation->total_amount, $this->linesFromQuotation($quotation))
-                : $this->createInvoice($quotation, 'cash_bill', (float) $quotation->total_amount, InvoiceStatus::Outstanding, $this->linesFromQuotation($quotation)));
+            // released without a payment: the record's own outstanding Cash Bill
+            $bills->push($this->createInvoice($quotation, 'cash_bill', (float) $quotation->total_amount, InvoiceStatus::Outstanding, $this->linesFromQuotation($quotation)));
         }
 
         return $bills;
@@ -354,33 +344,6 @@ class GenerateOrderBilling
         return ! $this->billableSiblings($quotation)->contains(fn (Quotation $other) => ! $this->isFullyPaid($other)
             || Payment::query()->where('quotation_id', $other->id)->where('status', 'completed')->where('method', 'cod')
                 ->where(fn ($q) => $q->whereNull('reconciliation_status')->orWhere('reconciliation_status', 'pending'))->exists());
-    }
-
-    /**
-     * The order's Cash Bill a record joins instead of getting its own: issued today for another record of the order,
-     * for the same payment (method and reference) — or, without a payment, its outstanding Cash Bill of a release.
-     */
-    private function orderCashBill(Quotation $quotation, ?Payment $payment): ?Invoice
-    {
-        $siblingIds = $this->siblings($quotation)->pluck('id');
-
-        if ($siblingIds->isEmpty()) {
-            return null;
-        }
-
-        return Invoice::query()
-            ->where('type', 'cash_bill')
-            ->where('status', '!=', 'cancelled')
-            ->whereDate('invoice_date', now()->toDateString())
-            ->whereHas('quotations', fn ($q) => $q->whereIn('quotations.id', $siblingIds))
-            ->when(
-                $payment,
-                fn ($query) => $query->whereHas('payment', fn ($q) => $q->where('method', $payment->method)
-                    ->where(fn ($r) => filled($payment->reference) ? $r->where('reference', $payment->reference) : $r->whereNull('reference')->orWhere('reference', ''))),
-                fn ($query) => $query->whereNull('payment_id'),
-            )
-            ->orderBy('id')
-            ->first();
     }
 
     /**

@@ -59,9 +59,8 @@ class DropOffMinChargeResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            // a click on a row opens its View window (user, 9 Dec 2026); Edit stays in the row's menu
-            ->recordUrl(null)
-            ->recordAction('view')
+            // a click on a row opens its view page (user, 9 Dec 2026); Edit stays in the row's menu
+            ->recordUrl(fn ($record): string => static::getUrl('view', ['record' => $record]))
             ->columns([
                 // no Company column (the list is already the company's own rows) and no Remarks column (user, 9 Dec 2026)
                 Tables\Columns\TextColumn::make('drop_off_type')->badge(),
@@ -76,6 +75,7 @@ class DropOffMinChargeResource extends Resource
         return [
             'index' => Pages\ListDropOffMinCharges::route('/'),
             'create' => Pages\CreateDropOffMinCharge::route('/create'),
+            'view' => Pages\ViewDropOffMinCharge::route('/{record}'),
             'edit' => Pages\EditDropOffMinCharge::route('/{record}/edit'),
         ];
     }

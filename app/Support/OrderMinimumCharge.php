@@ -98,6 +98,8 @@ class OrderMinimumCharge
                 ? $extraCount.' more consignee'.($extraCount > 1 ? 's' : '').' × RM '.number_format($extraUnit, 2)
                 : null,
             'minimum' => $minimum,
+            // which minimum it is: pickup, drop_off, construction or type
+            'kind' => $key ?: null,
             'label' => $key ? $labels[$key] : null,
             'subtotal' => $subtotal,
             'top_up' => $topUp,

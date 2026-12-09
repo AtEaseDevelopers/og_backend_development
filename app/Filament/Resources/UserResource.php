@@ -235,8 +235,8 @@ class UserResource extends Resource
 
     public static function table(Table $table): Table
     {
-        // a click on a row opens its View window (user, 9 Dec 2026); Edit stays in the row's menu
-        return $table->recordUrl(null)->recordAction('view')->columns([
+        // a click on a row opens its view page (user, 9 Dec 2026); Edit stays in the row's menu
+        return $table->recordUrl(fn ($record): string => static::getUrl('view', ['record' => $record]))->columns([
             Tables\Columns\TextColumn::make('name')->searchable()->sortable(),
             Tables\Columns\TextColumn::make('login_id')->label('Staff ID')->searchable()->sortable()->copyable()->weight('semibold')->placeholder('—'),
             // the password an admin set on this page, beside the Staff ID (user, 16 Nov 2026); "—" for one with no copy
@@ -282,6 +282,7 @@ class UserResource extends Resource
         return [
             'index' => Pages\ListUsers::route('/'),
             'create' => Pages\CreateUser::route('/create'),
+            'view' => Pages\ViewUser::route('/{record}'),
             'edit' => Pages\EditUser::route('/{record}/edit'),
         ];
     }

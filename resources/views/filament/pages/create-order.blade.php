@@ -756,7 +756,26 @@
                                         </div>
                                         <div class="ow-field">
                                             <label>Consignee</label>
-                                            <input type="text" wire:model="orders.{{ $oi }}.pairs.{{ $i }}.dropoff_stops.{{ $si }}.name" class="ow-input" placeholder="Consignee name" @disabled($locked)>
+                                            {{-- the saved consignees, as on the first consignee (user, 9 Dec 2026): picking one fills the name,
+                                                 PIC, contact number and address; a consignee not in the list is typed in the box under it --}}
+                                            <select wire:model.live="orders.{{ $oi }}.pairs.{{ $i }}.dropoff_stops.{{ $si }}.party_id" class="ow-select" aria-label="Consignee {{ $si + 2 }}" @disabled($locked)>
+                                                <option value="">— Select consignee —</option>
+                                                @if (($savedConsignees['tagged'] ?? []) !== [])
+                                                    <optgroup label="{{ $customerName ?: 'This customer' }}">
+                                                        @foreach ($savedConsignees['tagged'] as $id => $party)
+                                                            <option value="{{ $id }}" @if ($party['tag'] !== '') data-og-tag="{{ $party['tag'] }}" @endif @if ($party['sub'] !== '') data-og-sub="{{ $party['sub'] }}" @endif>{{ $party['label'] }}</option>
+                                                        @endforeach
+                                                    </optgroup>
+                                                @endif
+                                                @if (($savedConsignees['others'] ?? []) !== [])
+                                                    <optgroup label="{{ ($savedConsignees['tagged'] ?? []) !== [] ? 'Others' : 'Consignees' }}">
+                                                        @foreach ($savedConsignees['others'] as $id => $party)
+                                                            <option value="{{ $id }}" @if ($party['tag'] !== '') data-og-tag="{{ $party['tag'] }}" @endif @if ($party['sub'] !== '') data-og-sub="{{ $party['sub'] }}" @endif>{{ $party['label'] }}</option>
+                                                        @endforeach
+                                                    </optgroup>
+                                                @endif
+                                            </select>
+                                            <input type="text" wire:model="orders.{{ $oi }}.pairs.{{ $i }}.dropoff_stops.{{ $si }}.name" class="ow-input" style="margin-top:.35rem" placeholder="Consignee name" @disabled($locked)>
                                         </div>
                                         <div class="ow-pic-grid">
                                             <div class="ow-field">
@@ -1199,6 +1218,26 @@
                                     @endif
                                     @unless ($isQuote)<td>{{ ($s['pay_now'] ?? false) ? 'Pay now · '.(($s['priced'] ?? false) ? 'RM '.number_format((float) ($s['cash_total'] ?? 0), 2) : 'not priced') : '—' }}</td>@endunless
                                 </tr>
+                                {{-- its consignor & consignee records, each with its own amount (user, 9 Dec 2026) --}}
+                                @if (count($s['rows'] ?? []) > 1)
+                                    @foreach ($s['rows'] as $n => $r)
+                                        <tr class="ow-summary-record" x-on:click="document.getElementById('ow-order-section1-{{ $order['index'] }}')?.scrollIntoView({ behavior: 'smooth', block: 'start' })">
+                                            @unless ($isQuote)<td></td>@endunless
+                                            <td></td>
+                                            <td colspan="2">{{ $n + 1 }}. {{ trim($r['parties']) === '→' ? 'Consignor & consignee '.($n + 1) : $r['parties'] }}</td>
+                                            <td>{{ $r['term'] ?? '—' }}</td>
+                                            @if ($s['priced'] ?? false)
+                                                <td class="ow-num">RM {{ number_format($r['items'], 2) }}</td>
+                                                <td class="ow-num">{{ $r['minimum'] > 0 ? 'RM '.number_format($r['minimum'], 2) : '—' }}</td>
+                                                <td class="ow-num">{{ $r['sst'] > 0 ? 'RM '.number_format($r['sst'], 2) : '—' }}</td>
+                                                <td class="ow-num">RM {{ number_format($r['total'], 2) }}</td>
+                                            @else
+                                                <td colspan="4"></td>
+                                            @endif
+                                            @unless ($isQuote)<td></td>@endunless
+                                        </tr>
+                                    @endforeach
+                                @endif
                             @endforeach
                         </tbody>
                         @if ($multiOrder)

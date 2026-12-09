@@ -163,7 +163,13 @@ class QuoteExtraCharges
         $groups = [];
 
         foreach (static::dropOffMinimums($pairs, true) as $line) {
-            $type = $line['type'] !== 'default' ? ' ('.mb_strtoupper((string) (\App\Enums\DropOffType::options()[$line['type']] ?? \Illuminate\Support\Str::headline($line['type']))).')' : '';
+            // only the Default drop-off's minimum is a line (user, 9 Dec 2026): a shopping centre's or a construction
+            // site's has its own "Minimum charge to ... per trip" line, "to JOHOR BAHRU (SHOPPING CENTRE)" is not printed
+            if ($line['type'] !== 'default') {
+                continue;
+            }
+
+            $type = '';
             // Courier (the quotation's font) has no ≤ or –: written as the product is in the table
             $product = $line['product'] ? ' - '.strtr($line['product'], ['≤' => '<', '≥' => '>', '–' => '-', '—' => '-', '·' => '-']) : '';
             $key = $type.'|'.$product.'|'.$line['amount'];

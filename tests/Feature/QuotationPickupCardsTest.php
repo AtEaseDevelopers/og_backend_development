@@ -219,7 +219,7 @@ class QuotationPickupCardsTest extends TestCase
         $this->assertSame('310', $quote->form['pickup_min_charge']);
         $this->assertSame([['label' => 'DROP OFF IPOH · DEFAULT', 'amount' => 60.0], ['label' => 'DROP OFF IPOH · HOTEL', 'amount' => 60.0]], \App\Support\QuoteExtraCharges::dropOffMinimums($quote->pairs));
         // under the PDF they are lines at the bottom, not a row under every product (client, 9 Dec 2026)
-        $this->assertSame(['Minimum drop-off charge to IPOH RM 60.00', 'Minimum drop-off charge to IPOH (HOTEL) RM 60.00'], \App\Support\QuoteExtraCharges::dropOffNotes($quote->pairs));
+        $this->assertSame(['Minimum drop-off charge to IPOH RM 60.00'], \App\Support\QuoteExtraCharges::dropOffNotes($quote->pairs));
         $this->assertSame('120', $quote->form['construction_min_charge']);
         // the notes under the PDF: the highest pick-up minimum, the construction site minimum keyed in
         // the notes under the PDF: the highest pick-up minimum; a site minimum only when its type is used, ticked and

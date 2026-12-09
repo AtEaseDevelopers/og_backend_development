@@ -83,9 +83,8 @@ class StoreResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            // a click on a row opens its View window (user, 9 Dec 2026); Edit stays in the row's menu
-            ->recordUrl(null)
-            ->recordAction('view')
+            // a click on a row opens its view page (user, 9 Dec 2026); Edit stays in the row's menu
+            ->recordUrl(fn ($record): string => static::getUrl('view', ['record' => $record]))
             ->columns([
                 Tables\Columns\TextColumn::make('name')->label('Store')->description(fn (Store $s) => $s->code)->searchable(['name', 'code'])->sortable(),
                 Tables\Columns\TextColumn::make('saLocation.name')->label('Branch')->badge()->sortable()->placeholder('—'),
@@ -105,6 +104,7 @@ class StoreResource extends Resource
         return [
             'index' => Pages\ListStores::route('/'),
             'create' => Pages\CreateStore::route('/create'),
+            'view' => Pages\ViewStore::route('/{record}'),
             'edit' => Pages\EditStore::route('/{record}/edit'),
         ];
     }

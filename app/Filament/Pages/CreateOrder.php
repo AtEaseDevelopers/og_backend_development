@@ -992,8 +992,22 @@ class CreateOrder extends Page
     {
         $totals = $this->pairTotals();
         $cash = 0.0;
+        // each consignor & consignee record with its own amount (user, 9 Dec 2026: two records were one summed line)
+        $rows = [];
 
         foreach ($this->pairs as $i => $pair) {
+            $products = round(array_sum($totals['lines'][$i] ?? []), 2);
+            $minimum = round((float) ($totals['minimums'][$i]['top_up'] ?? 0) + (float) ($totals['minimums'][$i]['extra_total'] ?? 0), 2);
+            $tax = round((float) ($totals['taxes'][$i] ?? 0), 2);
+            $rows[] = [
+                'parties' => trim((string) ($pair['consignor_name'] ?? '')).' → '.trim((string) ($pair['consignee_name'] ?? '')),
+                'term' => OrderType::tryFrom((string) ($pair['order_type'] ?? ''))?->getLabel(),
+                'items' => $products,
+                'minimum' => $minimum,
+                'sst' => $tax,
+                'total' => round($products + $minimum + $tax, 2),
+            ];
+
             if (($pair['order_type'] ?? '') === OrderType::Cash->value) {
                 $cash += array_sum($totals['lines'][$i] ?? []) + (float) ($totals['minimums'][$i]['top_up'] ?? 0) + (float) ($totals['minimums'][$i]['extra_total'] ?? 0) + (float) ($totals['taxes'][$i] ?? 0);
             }
@@ -1002,6 +1016,7 @@ class CreateOrder extends Page
         return [
             'customer' => $this->customerName(),
             'records' => count($this->pairs),
+            'rows' => $rows,
             'items' => $totals['items'],
             'minimum' => $totals['minimum'],
             'sst' => $totals['sst'],
@@ -1905,6 +1920,25 @@ class CreateOrder extends Page
             return;
         }
 
+        // a saved consignee picked on Consignee 2, 3... (user, 9 Dec 2026): its name, PIC, telephone and address fill
+        // that consignee's box; they can still be changed
+        if (preg_match('/^(\d+)\.dropoff_stops\.(\d+)\.party_id$/', $key, $m)) {
+            $party = filled($value)
+                ? ConsignorConsignee::query()->when(CurrentCompany::id(), fn ($q, $id) => $q->where('company_id', $id))->find($value)
+                : null;
+
+            if ($party && isset($this->pairs[(int) $m[1]]['dropoff_stops'][(int) $m[2]])) {
+                $this->pairs[(int) $m[1]]['dropoff_stops'][(int) $m[2]] = array_merge($this->pairs[(int) $m[1]]['dropoff_stops'][(int) $m[2]], [
+                    'name' => (string) $party->name,
+                    'pic_name' => (string) $party->pic_name,
+                    'pic_phone' => (string) $party->phone,
+                    'location' => (string) $party->address,
+                ]);
+            }
+
+            return;
+        }
+
         // a saved consignor / consignee (user, 21 Oct 2026): its name, address, PIC, telephone and area fill the block
         if (preg_match('/^(\d+)\.(consignor_party_id|consignee_party_id)$/', $key, $m)) {
             $index = (int) $m[1];
@@ -1961,8 +1995,14 @@ class CreateOrder extends Page
                 $pair['drop_off_location'] = (string) $party->address;
             }
 
-            if ($deliver && $party->location_id) {
-                $pair['to_location_id'] = (string) $party->location_id;
+            // the To: the consignee's area; a consignee saved without one takes the area named in its address
+            // (user, 9 Dec 2026, as the From of a consignor). It can still be changed.
+            $area = $party->location_id
+                ? (string) $party->location_id
+                : OrderFormOptions::areaIdFromAddress($party->address, CurrentCompany::branch()?->code);
+
+            if ($deliver && filled($area) && (string) $area !== (string) ($pair['to_location_id'] ?? '')) {
+                $pair['to_location_id'] = (string) $area;
                 unset($pair);
                 $this->refreshPairPrices($index);
             }
@@ -3492,7 +3532,7 @@ class CreateOrder extends Page
 
             // products kept without a price yet (no price-list rate): priced under Items & pricing
             $unpriced = $orders->flatMap(fn ($order) => $order->lines->whereNull('unit_price')->pluck('item_name'))->unique()->values();
-            $lines[] = 'Order '.$enquiry->orderNumber().': '.$orders->pluck('number')->implode(', ')
+            $lines[] = 'Order '.$result['enquiries']->map->orderNumber()->implode(', ').': '.$orders->pluck('number')->implode(', ')
                 .($paid !== [] ? ' · '.collect($paid)->map(fn (array $p) => $p['number'].' '.$p['message'])->implode('; ') : '')
                 .(! $enquiry->salesperson_id ? ' · assign a salesperson to continue' : '')
                 .($enquiry->salesperson_id && $unpriced->isNotEmpty() ? ' · no price yet for '.$unpriced->implode(', ') : '');
@@ -3505,7 +3545,7 @@ class CreateOrder extends Page
         $first = $created[0]['orders']->first();
 
         Notification::make()
-            ->title(count($created) === 1 ? 'Order '.$created[0]['enquiry']->orderNumber().' created · '.$created[0]['orders']->count().' record(s)' : count($created).' orders created')
+            ->title(collect($created)->sum(fn (array $one) => $one['enquiries']->count()) === 1 ? 'Order '.$created[0]['enquiry']->orderNumber().' created' : collect($created)->sum(fn (array $one) => $one['enquiries']->count()).' orders created')
             ->body(implode("\n", $lines))
             ->success()
             ->persistent()
@@ -3538,9 +3578,12 @@ class CreateOrder extends Page
         }
 
         // "Confirm, pay & print": the order page opens the Cash Bill and CSN to print
+        // several orders (also the consignor & consignee blocks of one form, each its own order): the Orders list
+        $single = collect($created)->sum(fn (array $one) => $one['enquiries']->count()) === 1;
+
         $this->redirect(match (true) {
-            count($created) === 1 && $this->printAfterSave => OrderDetail::urlFor('order', $first->id).'?tab=documents&print=1',
-            count($created) === 1 => OrderDetail::urlFor('order', $first->id).'?tab=pricing',
+            $single && $this->printAfterSave => OrderDetail::urlFor('order', $first->id).'?tab=documents&print=1',
+            $single => OrderDetail::urlFor('order', $first->id).'?tab=pricing',
             default => Orders::getUrl(),
         }, navigate: false);
     }
@@ -3631,6 +3674,27 @@ class CreateOrder extends Page
             $blocks = array_values($this->pairs);
             $pairs = array_map(fn (array $pair, int $index) => $this->pairDataWithPhotos($pair, $index), $blocks, array_keys($blocks));
 
+            // each consignor & consignee is an order of its own (user, 9 Dec 2026): its own order number, with its
+            // own branch's prefix (a Shah Alam store record and a KL pick-up were both OFSA...), and its own Cash
+            // Bill / invoice. Until then the blocks of one form were records of one order number.
+            $enquiries = collect();
+            $orders = collect();
+
+            foreach ($pairs as $pair) {
+                $one = $this->createOrderOf([$pair], $branch, $company);
+                $enquiries->push($one['enquiry']);
+                $orders = $orders->merge($one['orders']);
+            }
+
+            return ['enquiry' => $enquiries->first(), 'enquiries' => $enquiries, 'orders' => $orders];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $pairs
+     * @return array{enquiry: \App\Domains\Quotation\Models\PortalEnquiry, orders: \Illuminate\Support\Collection}
+     */
+    protected function createOrderOf(array $pairs, Branch $branch, ?\App\Domains\MasterData\Models\Company $company): array
+    {
             return app(CreateAdminOrder::class)->execute([
                 'customer_id' => $this->form['customer_id'],
                 // one billing address for the whole order (each record's customer_address)

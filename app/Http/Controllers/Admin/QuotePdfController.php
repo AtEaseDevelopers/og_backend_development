@@ -223,10 +223,11 @@ class QuotePdfController
 
                 $label = $name.($dropLabel ? ' ('.$dropLabel.')' : '');
                 $unit = $uom?->category === \App\Domains\MasterData\Models\Uom::MEASUREMENT ? $this->unitAbbreviation((string) $uom->sub_category) : null;
-                $single = count($ranges) === 1 && (float) $ranges[0][0] <= 1 && $ranges[0][1] === null;
 
+                // a product with one price is also a heading with its line under it ("1 CTN & ABOVE"), as a product
+                // with several quantity ranges (user, 9 Dec 2026; one line before)
                 foreach ($ranges as $range) {
-                    $groups[$label][$single ? '' : $this->quantityLabel($range[0], $range[1], $unit)][$destination][] = [$range[2], $range[3] ?? null];
+                    $groups[$label][$this->quantityLabel(max(1.0, (float) $range[0]), $range[1], $unit)][$destination][] = [$range[2], $range[3] ?? null];
                 }
 
                 // the product's drop-off minimum is a line under the tables (client, 9 Dec 2026; a row under the
@@ -317,7 +318,9 @@ class QuotePdfController
         }
 
         foreach ($blocks as $block) {
-            if (($block['minimum']['minimum'] ?? null) !== null && ! isset($notes['pickup'])) {
+            // only a pick-up minimum: a drop-off type's minimum (the company's RM 80 of a construction site) was
+            // printed as "Minimum charges per pick up" in place of the standard RM 250 (user, 9 Dec 2026)
+            if (($block['minimum']['minimum'] ?? null) !== null && ($block['minimum']['kind'] ?? null) === 'pickup' && ! isset($notes['pickup'])) {
                 $notes['pickup'][] = (float) $block['minimum']['minimum'];
             }
         }
