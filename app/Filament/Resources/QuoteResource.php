@@ -160,6 +160,33 @@ class QuoteResource extends Resource
                     ->color('gray')
                     ->url(fn (Quote $record) => $record->customer ? CustomerResource::specialPriceUrl($record->customer) : null)
                     ->visible(fn (Quote $record) => ! $record->isPending() && $record->customer !== null),
+                // a quotation with no customer (user, 10 Dec 2026): Accept asks which customer accepted it, then it
+                // is that customer's accepted quotation as any other (number, special prices)
+                Tables\Actions\Action::make('acceptFor')
+                    ->label('Accept by customer')
+                    ->icon('heroicon-o-check-badge')
+                    ->color('primary')
+                    ->visible(fn (Quote $record) => $record->isPending() && ! $record->customer_id && ! $record->lead_id)
+                    ->modalHeading(fn (Quote $record) => 'Customer accepted '.$record->number)
+                    ->modalDescription(static::acceptText())
+                    ->modalSubmitActionLabel('Accept')
+                    ->modalWidth('lg')
+                    ->form([
+                        Forms\Components\Select::make('customer_id')
+                            ->label('Customer')
+                            ->searchable()
+                            ->getSearchResultsUsing(fn (string $search): array => \App\Domains\MasterData\Models\Customer::query()
+                                ->when(\App\Support\CurrentCompany::id(), fn ($q, $id) => $q->where('company_id', $id))
+                                ->where(fn ($q) => $q->where('company_name', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"))
+                                ->orderBy('company_name')->limit(30)->get()
+                                ->mapWithKeys(fn (\App\Domains\MasterData\Models\Customer $c) => [$c->id => trim(($c->code ? $c->code.' — ' : '').$c->company_name)])->all())
+                            ->getOptionLabelUsing(fn ($value): ?string => ($c = \App\Domains\MasterData\Models\Customer::query()->find($value)) ? trim(($c->code ? $c->code.' — ' : '').$c->company_name) : null)
+                            ->required(),
+                        Forms\Components\TextInput::make('accepted_by')->label('Accepted by (customer contact)')->required()->maxLength(255),
+                    ])
+                    ->action(fn (Quote $record, array $data) => static::accept(collect([$record]), $data['accepted_by'] ?? null, \App\Domains\MasterData\Models\Customer::query()
+                        ->when(\App\Support\CurrentCompany::id(), fn ($q, $id) => $q->where('company_id', $id))
+                        ->find($data['customer_id'] ?? null))),
                 Tables\Actions\DeleteAction::make()->visible(fn (Quote $record) => $record->isPending()),
                 ])->icon('heroicon-m-ellipsis-vertical')->tooltip('Actions')->dropdownPlacement('bottom-end'),
             ])
@@ -193,14 +220,14 @@ class QuoteResource extends Resource
     }
 
     /** Each quotation is accepted (by the customer contact given): its prices become the customer's special prices. */
-    public static function accept(\Illuminate\Support\Collection $records, ?string $acceptedBy): void
+    public static function accept(\Illuminate\Support\Collection $records, ?string $acceptedBy, ?\App\Domains\MasterData\Models\Customer $chosen = null): void
     {
         $done = [];
         $failed = [];
 
         foreach ($records as $quote) {
             try {
-                $result = app(AcceptQuote::class)->execute($quote, (string) $acceptedBy);
+                $result = app(AcceptQuote::class)->execute($quote, (string) $acceptedBy, $chosen);
                 $done[] = $quote->number.' → '.$result['prices'].' special price row(s) for '.$result['customer']->company_name;
             } catch (Throwable $e) {
                 $failed[] = $quote->number.': '.$e->getMessage();

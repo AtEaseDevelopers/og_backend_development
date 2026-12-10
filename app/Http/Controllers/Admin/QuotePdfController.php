@@ -341,7 +341,7 @@ class QuotePdfController
         }
 
         // the standard minimums when the quoted rows carry none
-        $notes['pickup'] = $notes['pickup'] ?? [(float) config('og.quotation.pickup_min_charge', 250)];
+        $notes['pickup'] = $notes['pickup'] ?? [\App\Support\QuoteExtraCharges::companyPickupMinimum()];
         $notes['construction'] = $notes['construction'] ?? [\App\Support\QuoteExtraCharges::companyConstructionMinimum()];
 
         // keyed in at the top of the quotation's section 3 (client, 1 Dec 2026): the pick-up and construction site minimums

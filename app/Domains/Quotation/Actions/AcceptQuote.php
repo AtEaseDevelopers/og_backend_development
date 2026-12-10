@@ -29,18 +29,26 @@ use InvalidArgumentException;
 class AcceptQuote
 {
     /** @return array{customer: Customer, prices: int} */
-    public function execute(Quote $quote, string $acceptedBy): array
+    public function execute(Quote $quote, string $acceptedBy, ?Customer $chosen = null): array
     {
-        return DB::transaction(function () use ($quote, $acceptedBy) {
+        return DB::transaction(function () use ($quote, $acceptedBy, $chosen) {
             $quote = Quote::query()->lockForUpdate()->with(['customer', 'lead', 'branch'])->findOrFail($quote->id);
 
             if (! $quote->isPending()) {
                 throw new InvalidArgumentException('already accepted');
             }
 
-            // a price list is a document only (user, 29 Oct 2026): the default price list stays the price for everyone
+            // a quotation with no customer (a price list) is accepted for the customer chosen in the window (user,
+            // 10 Dec 2026): from then on it is that customer's accepted quotation. Without one it stays a document only
+            // (user, 29 Oct 2026)
+            if (! $quote->customer && ! $quote->lead && $chosen) {
+                $quote->setRelation('customer', $chosen);
+                $quote->customer_id = $chosen->id;
+                $quote->type = Quote::TYPE_CUSTOMER;
+            }
+
             if ($quote->isPriceList()) {
-                throw new InvalidArgumentException('a price list is a document only: it sets no special price');
+                throw new InvalidArgumentException('a price list is a document only: choose the customer who accepts it');
             }
 
             if (trim($acceptedBy) === '') {
@@ -57,6 +65,7 @@ class AcceptQuote
 
             $quote->update([
                 'number' => $quote->number,
+                'type' => $quote->type,
                 'customer_id' => $customer->id,
                 'accepted_by' => trim($acceptedBy),
                 'accepted_at' => now(),

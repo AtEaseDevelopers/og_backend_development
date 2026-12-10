@@ -53,8 +53,8 @@ class QuotationPickupCardsTest extends TestCase
             // section 3: the default charges to fill in on top, the result under them with the notes of the PDF
             ->assertSee('Default charges')
             ->assertSee('Pick-up minimum (RM)')
-            // the construction site box always shows (client via user, 10 Dec 2026); not ticked = no line
-            ->assertSee('Construction site minimum (RM)')
+            // no Construction Site drop-off in section 2: no box and no line for it (user, 8 and 10 Dec 2026)
+            ->assertDontSee('Construction site minimum (RM)')
             ->assertSee('Minimum charges per pick up RM 250.00')
             ->assertDontSee('Minimum drop-off charge to construction site')
             ->assertSee('ADDITIONAL SURCHARGE WILL BE APPLY')
@@ -144,7 +144,7 @@ class QuotationPickupCardsTest extends TestCase
             // cleared = the drop-off location's again
             ->assertSee('Hotel site minimum (RM)')
             ->assertSee('Hospital site minimum (RM)')
-            ->assertSee('Construction site minimum (RM)')
+            ->assertDontSee('Construction site minimum (RM)')
             ->set('orders.0.form.drop_off_type_min.hotel', '90')
             ->assertSet('orders.0.pairs.1.items.0.special.drop_off_min_charge', '90')
             // only the construction site minimum has a tick (user, 9 Dec 2026): another type's line is printed as

@@ -1589,7 +1589,7 @@ class CreateQuotation extends CreateOrder
                         // the site minimums of section 3, only of the types still in section 2 (user, 8 Dec 2026)
                         'drop_off_type_min' => $this->dropOffTypeMinimums(),
                         // the site minimum lines to print: the ticked types still in section 2
-                        'site_min_note' => array_map(fn () => true, array_filter(array_intersect_key((array) ($this->form['site_min_note'] ?? []), $this->dropOffMinimumTypes($this->pairs) + ['construction' => 1]))),
+                        'site_min_note' => array_map(fn () => true, array_filter(array_intersect_key((array) ($this->form['site_min_note'] ?? []), $this->dropOffMinimumTypes($this->pairs) + ($this->usesConstructionSite($this->pairs) ? ['construction' => 1] : [])))),
                     ],
                     'pairs' => $this->quotePairs(),
                     'total_amount' => $this->pairTotals()['total'],

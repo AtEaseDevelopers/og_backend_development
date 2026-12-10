@@ -89,6 +89,8 @@ class ConsignorConsigneeResource extends Resource
             ])->columnSpan(1),
             Forms\Components\Section::make('Customer tagging')->schema([
                 Forms\Components\Group::make([
+                    // "Search tagged customers": marks the matching tags in the field under it (user, 13 Nov 2026); the count and the search are on top, the tags below (user, 10 Dec 2026)
+                    Forms\Components\View::make('filament.forms.components.tag-search'),
                     Forms\Components\Select::make('customers')
                         ->label('Customer tagging')
                         ->helperText('The customers this consignor / consignee is used for: Create order lists it first for them.')
@@ -99,8 +101,6 @@ class ConsignorConsigneeResource extends Resource
                         ->multiple()
                         ->searchable()
                         ->extraAttributes(['class' => 'og-tag-select']),
-                    // "Search tagged customers": marks the matching tags in the field above (user, 13 Nov 2026)
-                    Forms\Components\View::make('filament.forms.components.tag-search'),
                 ]),
             ])->columnSpan(1),
         ])->columns(['default' => 1, 'lg' => 2]);

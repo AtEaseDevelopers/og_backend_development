@@ -17,7 +17,8 @@ enum PaymentSubmissionStatus: string implements HasColor, HasLabel
     {
         return match ($this) {
             self::Submitted => 'Submitted',
-            self::Verified => 'Verified (L1)',
+            // one approval step now (user, 10 Dec 2026): a record verified at the old level 1 still waits for Approve
+            self::Verified => 'Pending approval',
             self::Approved => 'Approved',
             self::Rejected => 'Rejected',
             self::Cancelled => 'Cancelled',
@@ -28,7 +29,7 @@ enum PaymentSubmissionStatus: string implements HasColor, HasLabel
     {
         return match ($this) {
             self::Submitted => 'warning',
-            self::Verified => 'info',
+            self::Verified => 'warning',
             self::Approved => 'success',
             self::Rejected => 'danger',
             self::Cancelled => 'gray',

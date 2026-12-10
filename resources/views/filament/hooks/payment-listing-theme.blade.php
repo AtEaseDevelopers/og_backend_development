@@ -1,4 +1,7 @@
 <style>
+    /* Payment Records: the All / Pending approval tabs on the left, not in the middle (user, 10 Dec 2026) */
+    .fi-resource-payment-submissions.fi-resource-list-records-page .fi-tabs { margin-left: 0; margin-right: auto; }
+
     .fi-resource-payments.fi-resource-list-records-page .fi-header-heading {
         font-size: 1.75rem;
         font-weight: 700;

@@ -56,7 +56,8 @@ class ListPaymentSubmissions extends ListRecords
     {
         return [
             Actions\Action::make('recordCounterPayment')
-                ->label('Record counter payment')
+                // the button and its window are named "Record payment" (user, 10 Dec 2026; was "Record counter payment")
+                ->label('Record payment')
                 ->icon('heroicon-o-banknotes')
                 // several orders and invoices in one payment (user, 10 Dec 2026), as Cash Bill Payment (Counter Use):
                 // pick them, key in the amount received; less than their total = how much each one is paid

@@ -1,4 +1,4 @@
-{{-- "Search tagged customers" under the Customer tagging field (user, 13 Nov 2026): the tags stay in the field as before;
+{{-- "Search tagged customers" above the Customer tagging field (user, 13 Nov 2026; above since 10 Dec 2026): the tags stay in the field as before;
      typing here marks the tags that match and fades the others, with a count, so a long list can be checked without
      reading every tag. Done in the browser only — nothing is sent or saved by it. --}}
 <div wire:ignore class="og-tagsearch"
@@ -38,7 +38,7 @@
 
 @once
     <style>
-        .og-tagsearch { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: -.25rem; }
+        .og-tagsearch { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
         .og-tagsearch-count { font-size: .8rem; font-weight: 600; color: rgb(71 85 105); }
         .og-tagsearch-input { flex: 1 1 14rem; max-width: 22rem; padding: .3rem .6rem; font-size: .8rem; border: 1px solid rgb(203 213 225); border-radius: .5rem; background: #fff; color: inherit; }
         .og-tagsearch-result { font-size: .8rem; font-weight: 600; }

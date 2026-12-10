@@ -43,14 +43,30 @@ class ListRefundNotes extends ListRecords
                         ->getOptionLabelUsing(fn ($value): ?string => ($c = Customer::query()->find($value)) ? trim(($c->code ? $c->code.' — ' : '').$c->company_name) : null)
                         ->required()
                         ->live()
-                        ->afterStateUpdated(fn (Forms\Set $set) => $set('invoice_id', null)),
-                    Forms\Components\Select::make('invoice_id')
-                        ->label('Knock-off invoice / cash bill')
-                        ->helperText('Optional: the invoice or cash bill the refund is for. Its order follows.')
-                        ->options(fn (Forms\Get $get): array => filled($get('customer_id'))
-                            ? Invoice::query()->where('customer_id', $get('customer_id'))->where('status', '!=', 'cancelled')->latest('id')->limit(200)->get()
-                                ->mapWithKeys(fn (Invoice $i) => [$i->id => $i->number.' · RM '.number_format((float) $i->total_amount, 2).($i->invoice_date ? ' · '.$i->invoice_date->format('d/m/Y') : '')])->all()
-                            : [])
+                        ->afterStateUpdated(fn (Forms\Set $set) => $set('source', null)),
+                    // the payment record or the credit note the refund is for (user, 10 Dec 2026; was the invoice /
+                    // cash bill): its invoice and order follow
+                    Forms\Components\Select::make('source')
+                        ->label('Payment record / credit note')
+                        ->helperText('Optional: the payment record or the credit note the refund is for. Its invoice and order follow.')
+                        ->options(fn (Forms\Get $get): array => filled($get('customer_id')) ? array_filter([
+                            'Payment records' => \App\Domains\Billing\Models\Payment::query()->with(['receipt', 'invoice:id,number'])
+                                ->where('customer_id', $get('customer_id'))->where('status', '!=', 'cancelled')->latest('id')->limit(200)->get()
+                                ->mapWithKeys(fn (\App\Domains\Billing\Models\Payment $p) => ['p:'.$p->id => implode(' · ', array_filter([
+                                    $p->receipt?->number ?: 'Payment '.$p->id,
+                                    'RM '.number_format((float) $p->amount, 2),
+                                    $p->created_at?->format('d/m/Y'),
+                                    $p->invoice?->number,
+                                ]))])->all(),
+                            'Credit notes' => \App\Domains\Billing\Models\CreditNote::query()->with('invoice:id,number')
+                                ->where('customer_id', $get('customer_id'))->latest('id')->limit(200)->get()
+                                ->mapWithKeys(fn (\App\Domains\Billing\Models\CreditNote $c) => ['c:'.$c->id => implode(' · ', array_filter([
+                                    $c->number,
+                                    'RM '.number_format((float) $c->total_amount, 2),
+                                    $c->credit_date?->format('d/m/Y'),
+                                    $c->invoice?->number,
+                                ]))])->all(),
+                        ]) : [])
                         ->searchable(),
                     Forms\Components\TextInput::make('amount')->label('Refund amount (RM)')->numeric()->minValue(0.01)->required(),
                     Forms\Components\TextInput::make('bank_account')->label('Refund bank account')->helperText('Optional now: asked again on Complete refund.')->maxLength(255),

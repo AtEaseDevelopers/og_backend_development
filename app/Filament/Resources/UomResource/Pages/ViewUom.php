@@ -14,47 +14,118 @@ use Filament\Resources\Pages\ViewRecord;
 
 class ViewUom extends ViewRecord
 {
+    // the details and the limits are cards edited on the page, each with its own Edit, as the customer's page (user,
+    // 10 Dec 2026: Edit opened another page); the prices beside them, their Edit opens the price rows on this page
+    use \App\Filament\Concerns\EditsCardsInPlace {
+        getForms as cardForms;
+    }
     use \App\Filament\Concerns\MasterDataBreadcrumbs;
 
     protected static string $resource = UomResource::class;
 
+    protected static string $view = 'filament.resources.uom-resource.pages.view-uom';
+
+    /** The card of the default price rows (the third section of the product's form). */
+    public const PRICE_CARD = 'c2';
+
     protected function getHeaderActions(): array
     {
-        return [
-            Actions\EditAction::make(),
-        ];
+        return [];
+    }
+
+    /** The page shows the form (the cards) and the infolist (the prices) side by side: the form is filled as on a page without an infolist. */
+    protected function hasInfolist(): bool
+    {
+        return false;
+    }
+
+    protected function getForms(): array
+    {
+        $forms = $this->cardForms();
+        $form = $forms['form'];
+        $components = $form->getComponents(withHidden: true);
+        $price = $components[3] ?? null;
+
+        // the price rows keep their own layout (the cards' fields are one under the other), full width, and show only
+        // while they are edited: read, the prices are the tables on the right
+        if ($price instanceof \Filament\Forms\Components\Section) {
+            $originals = static::getResource()::form($this->makeForm()->operation('edit')->model($this->getRecord())->statePath($this->getFormStatePath()))
+                ->getComponents(withHidden: true);
+            $original = $originals[2] ?? null;
+
+            // the limits stay boxes in rows, as the product line of Create quotation (user, 10 Dec 2026: not one
+            // label and value under the other); the boxes open with the card's Edit
+            if (($limits = $components[2] ?? null) instanceof \Filament\Forms\Components\Section && isset($originals[1])) {
+                $limits->schema([
+                    \Filament\Forms\Components\Group::make($originals[1]->getChildComponents())
+                        ->columns(array_fill_keys(['default', 'sm', 'md', 'lg', 'xl', '2xl'], 4))
+                        ->disabled(fn (): bool => $this->editingCard !== 'c1'),
+                ])->extraAttributes(['class' => 'cv-compact md-card']);
+            }
+
+            $price->schema($original?->getChildComponents() ?? [])
+                ->columnSpanFull()
+                ->extraAttributes(['class' => 'md-card'])
+                ->visible(fn (): bool => $this->editingCard === self::PRICE_CARD);
+        }
+
+        // while the price rows are edited the two cards above them are not shown (no scrolling past them)
+        foreach ([1, 2] as $n) {
+            ($components[$n] ?? null)?->visible(fn (): bool => $this->editingCard !== self::PRICE_CARD);
+        }
+
+        $form->columns(1);
+
+        return $forms;
+    }
+
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $data['price_rows'] = \App\Support\UomPriceRows::fromTiers(
+            $this->getRecord()->rateTiers()->whereNull('customer_code')->with('location:id,name')->get()
+        );
+
+        return $data;
+    }
+
+    /** Saved as the edit page saves: the product through productData, the price rows through UomPriceRows. */
+    public function saveCard(): void
+    {
+        abort_unless($this->editingCard !== null && static::getResource()::canEdit($this->getRecord()), 403);
+
+        $state = $this->form->getState();
+        $record = $this->getRecord();
+
+        if ($this->editingCard === self::PRICE_CARD) {
+            \App\Support\UomPriceRows::sync($record, array_values($state['price_rows'] ?? []));
+        } else {
+            unset($state['price_rows']);
+            $record->update(static::getResource()::productData(array_merge(
+                array_intersect_key($record->getAttributes(), array_flip($record->getFillable())),
+                $state,
+            )));
+            static::getResource()::productSaved($record);
+        }
+
+        $this->editingCard = null;
+        $this->hasCachedForms = false;
+        $this->cachedForms = null;
+        $this->record = $record->fresh();
+        $this->fillForm();
+
+        \Filament\Notifications\Notification::make()->title('Saved')->success()->send();
     }
 
     public function infolist(Infolist $infolist): Infolist
     {
         return $infolist->schema([
-            Infolists\Components\Section::make('UOM details')->schema([
-                Infolists\Components\TextEntry::make('name'),
-                Infolists\Components\IconEntry::make('is_active')->boolean(),
-                Infolists\Components\TextEntry::make('category')->formatStateUsing(fn (?string $state) => $state ? (Uom::CATEGORIES[$state] ?? ucfirst($state)) : null)->placeholder('—'),
-                Infolists\Components\TextEntry::make('sub_category')->placeholder('—'),
-                Infolists\Components\TextEntry::make('base_item')->label('Item')->placeholder('—'),
-            ])->columns(3),
-            // the product's limits, as the price list template's columns (Measurement: size and weight; Item: weight)
-            Infolists\Components\Section::make('Size and weight limits')
-                ->visible(fn (Uom $record) => filled($record->category))
-                ->schema([
-                    ...collect([
-                        'min_lwh' => 'Min L+W+H (CM)', 'max_lwh' => 'Max L+W+H (CM)',
-                        'min_length' => 'Min Length, L (CM)', 'max_length' => 'Max Length, L (CM)',
-                        'max_width' => 'Max Width, W (CM)', 'max_height' => 'Max Height, H (CM)',
-                    ])->map(fn (string $label, string $column) => Infolists\Components\TextEntry::make($column)
-                        ->label(fn (Uom $record) => $record->category === Uom::LORRY
-                            ? (['min_length' => 'Min Length (CM)', 'max_length' => 'Max Length (CM)', 'max_width' => 'Max Sides 1 (CM)', 'max_height' => 'Max Sides 2 (CM)'][$column] ?? $label)
-                            : $label)
-                        ->placeholder('—')
-                        ->formatStateUsing(fn ($state) => static::number($state))
-                        ->visible(fn (Uom $record) => in_array($record->category, [Uom::MEASUREMENT, Uom::LORRY], true)))->values()->all(),
-                    Infolists\Components\TextEntry::make('min_weight')->label('Min Weight (KG)')->placeholder('—')->formatStateUsing(fn ($state) => static::number($state)),
-                    Infolists\Components\TextEntry::make('max_weight')->label('Max Weight (KG)')->placeholder('—')->formatStateUsing(fn ($state) => static::number($state)),
-                ])->columns(4),
             Infolists\Components\Section::make('Location rate tiers')
                 ->description('Unit price (RM) by quantity range and location. The default price is used unless the selected customer has a special price; the range that matches the order quantity is applied.')
+                ->headerActions([
+                    Infolists\Components\Actions\Action::make('editPrices')->label('Edit')->icon('heroicon-m-pencil-square')->size('sm')->link()
+                        ->visible(fn (): bool => $this->editingCard === null && static::getResource()::canEdit($this->getRecord()))
+                        ->action(fn () => $this->editCard(self::PRICE_CARD)),
+                ])
                 ->schema([
                     Infolists\Components\ViewEntry::make('rate_matrix')
                         ->hiddenLabel()

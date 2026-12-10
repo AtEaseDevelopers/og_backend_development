@@ -35,7 +35,7 @@ class QuoteExtraCharges
     {
         $carried = fn (string $key) => collect($pairs)->flatMap(fn ($pair) => array_map(fn ($item) => ((array) ($item['special'] ?? []))[$key] ?? null, (array) ($pair['items'] ?? [])))
             ->filter(fn ($v) => is_numeric($v))->map(fn ($v) => (float) $v)->max();
-        $pickupDefault = (float) ($carried('pickup_min_charge') ?: config('og.quotation.pickup_min_charge', 250));
+        $pickupDefault = (float) ($carried('pickup_min_charge') ?: static::companyPickupMinimum());
         $pickup = is_numeric($form['pickup_min_charge'] ?? null) ? (float) $form['pickup_min_charge'] : $pickupDefault;
         // else the company's Drop-off Minimum Charge of Construction Site (Master Data; user, 9 Dec 2026)
         $constructionDefault = (float) ($carried('construction_min_charge') ?? static::companyConstructionMinimum());
@@ -72,6 +72,17 @@ class QuoteExtraCharges
             ?? config('og.quotation.construction_min_charge', 80));
     }
 
+    /**
+     * The company's default pick-up minimum (user, 10 Dec 2026): set on Master Data -> Drop-off Minimum Charges, else
+     * the standard RM 250.
+     */
+    public static function companyPickupMinimum(): float
+    {
+        $own = \App\Support\CurrentCompany::branch()?->pickup_min_charge;
+
+        return (float) (is_numeric($own) && (float) $own > 0 ? $own : config('og.quotation.pickup_min_charge', 250));
+    }
+
     public static function siteNotes(array $pairs, array $form, bool $priceList, float $construction): array
     {
         $rm = fn (float $amount) => 'RM '.number_format($amount, 2, '.', '');
@@ -88,9 +99,8 @@ class QuoteExtraCharges
         foreach (\App\Enums\DropOffType::options() as $type => $label) {
             // only the construction site minimum has a tick (user, 9 Dec 2026): any other type's is printed whenever
             // it has an amount
-            // the construction site minimum: its tick alone decides (client via user, 10 Dec 2026), whether or not a
-            // Construction Site row is in section 2
-            if ($type === 'default' || ($type === 'construction' ? empty(((array) $form['site_min_note'])[$type]) : ! in_array($type, $used, true))) {
+            // the construction site minimum needs a Construction Site row in section 2 and its tick (user, 10 Dec 2026)
+            if ($type === 'default' || ! in_array($type, $used, true) || ($type === 'construction' && empty(((array) $form['site_min_note'])[$type]))) {
                 continue;
             }
 
@@ -197,7 +207,7 @@ class QuoteExtraCharges
     {
         $rows = [];
         $pairs = array_values($pairs);
-        $standard = (float) config('og.quotation.pickup_min_charge', 250);
+        $standard = static::companyPickupMinimum();
 
         // the quotation's own pickups (client, 1 Dec 2026): one line each - the pick-up minimum (the highest the
         // quoted rows carry, else the standard one) plus that pickup's extra charges

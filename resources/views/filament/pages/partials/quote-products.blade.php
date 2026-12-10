@@ -393,13 +393,15 @@
         </label>
         {{-- a site minimum box for each drop-off type chosen in section 2 (user, 8 Dec 2026): Construction Site its
              own, any other type (Hospital, Hotel...) the minimum of its rows; empty = the drop-off location's --}}
-        {{-- always shown (client via user, 10 Dec 2026): with no Construction Site row in section 2 the default (RM 80) still
-             shows here, and the tick alone decides whether it is printed under the quotation --}}
+        {{-- only when a Construction Site drop-off type is chosen in section 2 (user, 10 Dec 2026: it was always shown
+             for a few hours that day); its tick decides whether the line is printed under the quotation --}}
+        @if ($this->usesConstructionSite($pairs))
             <label class="ow-dim">
                 <span><input type="checkbox" wire:model.live="orders.{{ $oi }}.form.site_min_note.construction" title="Print this minimum under the quotation" aria-label="Print the construction site minimum under the quotation" style="margin-right:.3rem;vertical-align:middle">Construction site minimum (RM)</span>
                 <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.construction_min_charge" class="ow-input" placeholder="{{ number_format($quoteNotes['construction_default'], 2, '.', '') }}" aria-label="Construction site minimum" x-on:input="{{ $decimalOnly }}">
                 @error($ep.'form.construction_min_charge')<div class="ow-field-error">{{ $message }}</div>@enderror
             </label>
+        @endif
         @foreach ($this->dropOffMinimumTypes($pairs) as $typeKey => $typeLabel)
             <label class="ow-dim" wire:key="ow-q{{ $oi }}-type-min-{{ $typeKey }}">
                 {{-- no tick: only the construction site minimum has one (user, 9 Dec 2026); this one prints when filled --}}

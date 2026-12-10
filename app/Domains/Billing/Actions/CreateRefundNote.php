@@ -62,18 +62,24 @@ class CreateRefundNote
         }
 
         $customer = \App\Domains\MasterData\Models\Customer::query()->findOrFail($data['customer_id']);
-        $invoice = filled($data['invoice_id'] ?? null)
-            ? \App\Domains\Billing\Models\Invoice::query()->where('customer_id', $customer->id)->findOrFail($data['invoice_id'])
+        // "p:12" = a payment record, "c:5" = a credit note (user, 10 Dec 2026): the refund is for it, its invoice follows
+        [$kind, $sourceId] = array_pad(explode(':', (string) ($data['source'] ?? ''), 2), 2, null);
+        $payment = $kind === 'p' ? Payment::query()->where('customer_id', $customer->id)->findOrFail($sourceId) : null;
+        $creditNote = $kind === 'c' ? \App\Domains\Billing\Models\CreditNote::query()->where('customer_id', $customer->id)->findOrFail($sourceId) : null;
+        $invoiceId = $payment?->invoice_id ?? $creditNote?->invoice_id ?? ($data['invoice_id'] ?? null);
+        $invoice = filled($invoiceId)
+            ? \App\Domains\Billing\Models\Invoice::query()->where('customer_id', $customer->id)->find($invoiceId)
             : null;
         $branchId = $invoice?->source_branch_id ?: ($branch instanceof \App\Domains\MasterData\Models\Branch ? $branch->id : $branch);
 
-        return RefundNote::query()->create([
+        $note = RefundNote::query()->create([
             'number' => $this->numbering->next((int) $branchId, DocumentType::RefundNote),
             'company_id' => $invoice?->company_id ?? $customer->company_id,
             'source_branch_id' => $branchId,
             'customer_id' => $customer->id,
-            'quotation_id' => $invoice?->quotation_id,
+            'quotation_id' => $payment?->quotation_id ?? $invoice?->quotation_id,
             'invoice_id' => $invoice?->id,
+            'payment_id' => $payment?->id,
             'amount' => $amount,
             'bank_account' => filled($data['bank_account'] ?? null) ? trim((string) $data['bank_account']) : null,
             'knock_off_invoice_number' => $invoice?->number,
@@ -81,6 +87,13 @@ class CreateRefundNote
             'status' => RefundNote::STATUS_DRAFT,
             'created_by' => $actor->id,
         ]);
+
+        // the credit note keeps its refund note (only when it has none yet)
+        if ($creditNote && ! $creditNote->refund_note_id) {
+            $creditNote->forceFill(['refund_note_id' => $note->id])->save();
+        }
+
+        return $note;
     }
 
     public function complete(RefundNote $note, User $actor, ?string $bankAccount = null, ?string $remarks = null): RefundNote

@@ -88,6 +88,18 @@ class UomResource extends Resource
         'max_weight' => 'Max Weight (KG)',
     ];
 
+    /** The limits on the product's form: Create quotation's order and words (user, 10 Dec 2026). */
+    public const LIMIT_FIELDS = [
+        'min_length' => 'L (cm) from',
+        'max_length' => 'L (cm) to',
+        'max_width' => 'W (cm) to',
+        'max_height' => 'H (cm) to',
+        'min_weight' => 'Weight (kg) from',
+        'max_weight' => 'Weight (kg) to',
+        'min_lwh' => 'L+W+H (cm) from',
+        'max_lwh' => 'L+W+H (cm) to',
+    ];
+
     /**
      * The template columns a category's rows have data in (both price list files, 21 Oct 2026): Measurement and Item
      * rows use every column (some Item rows have a length, width or L+W+H too); Chartered Lorry rows only the item,
@@ -149,11 +161,16 @@ class UomResource extends Resource
                         ->default(false)->inline(false),
                 ])))->columns(3),
             Forms\Components\Section::make($lorry ? 'Weight limit' : 'Size and weight limits')
+                // one row, in the order and the words of Create quotation's product line (user, 10 Dec 2026): L, W, H,
+                // Weight, then L+W+H
                 ->schema(array_map(
-                    fn (string $column) => Forms\Components\TextInput::make($column)->label(self::LIMITS[$column])->numeric()->minValue(0)->maxValue(self::MAX_QUANTITY),
-                    $columns['limits'],
+                    fn (string $column) => Forms\Components\TextInput::make($column)->label(self::LIMIT_FIELDS[$column])
+                        ->validationAttribute(self::LIMITS[$column])->numeric()->minValue(0)->maxValue(self::MAX_QUANTITY),
+                    array_values(array_intersect(array_keys(self::LIMIT_FIELDS), $columns['limits'])),
                 ))
-                ->columns(4),
+                // one number, not a set per screen size: the view page's card puts its fields one under the other with
+                // columns(1), which replaces this only when it is given the same way (user, 10 Dec 2026: the card's boxes were squeezed)
+                ->columns(8),
             Forms\Components\Section::make('Default price')
                 ->description(($lorry
                     ? 'One row per drop-off location, as in the price list template: the price of one trip.'
@@ -259,13 +276,15 @@ class UomResource extends Resource
         }
 
         $minimumLabels = [
-            'pickup_min_charge' => 'Pick Up Minimum Charge (RM)',
-            'construction_min_charge' => 'Construction Site Drop Off Minimum Charge (RM)',
-            'drop_off_min_charge' => 'Drop Off Minimum Charge (RM)',
+            // the words of Create quotation (user, 10 Dec 2026)
+            'pickup_min_charge' => 'Pick-up minimum (RM)',
+            'construction_min_charge' => 'Construction site minimum (RM)',
+            'drop_off_min_charge' => 'Drop-off minimum (RM)',
         ];
+        $hasDropOffMinimum = in_array('drop_off_min_charge', $columns['minimums'], true);
 
         return [
-            Forms\Components\Grid::make(4)->schema([
+            Forms\Components\Grid::make(['default' => 2, 'lg' => 4])->schema([
                 Forms\Components\Select::make('branch_id')
                     ->label('Company')
                     ->options(fn () => Branch::query()->orderBy('name')->pluck('name', 'id')->all())
@@ -278,36 +297,24 @@ class UomResource extends Resource
                     ->dehydrateStateUsing(fn ($state) => filled($state) ? $state : \App\Support\CurrentCompany::branchId())
                     ->required(),
                 Forms\Components\TextInput::make('pickup_location')
-                    ->label('Pickup Location')
+                    ->label('Pickup location')
                     ->maxLength(100)
                     ->datalist(fn () => UomRateTier::query()->whereNotNull('pickup_location')->distinct()->orderBy('pickup_location')->pluck('pickup_location')->all()),
                 Forms\Components\Select::make('location_id')
-                    ->label('Drop-Off Location')
+                    ->label('Drop-off location')
                     ->options(fn () => static::locationNames())
                     ->searchable()
                     ->required(),
+                // beside its location, as on Create quotation's drop-off card
+                ...($hasDropOffMinimum ? [$money('drop_off_min_charge', $minimumLabels['drop_off_min_charge'])->placeholder('None')] : []),
                 Forms\Components\Select::make('drop_off_type')
-                    ->label('Drop-Off Type')
+                    ->label('Drop-off type')
                     ->options(DropOffType::options())
                     ->default(DropOffType::Default->value)
                     ->selectablePlaceholder(false)
                     ->live()
                     ->required(),
             ]),
-            Forms\Components\Grid::make(['default' => 2, 'md' => 3, 'xl' => 6])->schema(array_values(array_filter([
-                // the construction site minimum shows only on a Construction Site row (user, 10 Dec 2026: it showed on a
-                // Default row too); a value already saved on another row is kept, not shown
-                ...array_map(fn (string $column) => $column === 'construction_min_charge'
-                    ? $money($column, $minimumLabels[$column])
-                        ->visible(fn (Forms\Get $get): bool => (string) $get('drop_off_type') === DropOffType::Construction->value)
-                        ->dehydratedWhenHidden()
-                    : $money($column, $minimumLabels[$column]), $columns['minimums']),
-                // per extra consignee of an order with Multiple consignees (user, 10 Nov 2026); empty = none
-                $money('extra_drop_charge', 'Extra Drop-Off Charge (RM)')
-                    ->helperText('Each consignee after the first (Multiple consignees). Empty = none.'),
-                Forms\Components\DatePicker::make('effective_from')->label('Effective Date')->native(false)->displayFormat('d/m/Y'),
-                $columns['expiry'] ? Forms\Components\DatePicker::make('expires_on')->label('Expiry Date')->native(false)->displayFormat('d/m/Y')->afterOrEqual('effective_from') : null,
-            ]))),
             Forms\Components\Fieldset::make($columns['ranges'] > 1 ? 'Quantity ranges' : 'Quantity and price')
                 ->schema($asTable ? [
                     ...$ranges,
@@ -316,6 +323,20 @@ class UomResource extends Resource
                 ] : $ranges)
                 ->columns($asTable ? array_fill_keys(['default', 'sm', 'md', 'lg', 'xl', '2xl'], $columns['quantity_to'] ? 4 : 3) : ($columns['quantity_to'] ? 3 : 2))
                 ->extraAttributes($asTable ? ['class' => 'og-range-table'] : []),
+            Forms\Components\Grid::make(['default' => 2, 'md' => 3, 'xl' => 6])->schema(array_values(array_filter([
+                // the construction site minimum shows only on a Construction Site row (user, 10 Dec 2026: it showed on a
+                // Default row too); a value already saved on another row is kept, not shown
+                ...array_map(fn (string $column) => $column === 'construction_min_charge'
+                    ? $money($column, $minimumLabels[$column])
+                        ->visible(fn (Forms\Get $get): bool => (string) $get('drop_off_type') === DropOffType::Construction->value)
+                        ->dehydratedWhenHidden()
+                    : $money($column, $minimumLabels[$column]), array_values(array_diff($columns['minimums'], ['drop_off_min_charge']))),
+                // per extra consignee of an order with Multiple consignees (user, 10 Nov 2026); empty = none
+                $money('extra_drop_charge', 'Extra drop-off charge (RM)')
+                    ->helperText('Each consignee after the first (Multiple consignees). Empty = none.'),
+                Forms\Components\DatePicker::make('effective_from')->label('Effective date')->native(false)->displayFormat('d/m/Y'),
+                $columns['expiry'] ? Forms\Components\DatePicker::make('expires_on')->label('Expiry date')->native(false)->displayFormat('d/m/Y')->afterOrEqual('effective_from') : null,
+            ]))),
             Forms\Components\Hidden::make('source'),
         ];
     }

@@ -88,7 +88,7 @@
     <p class="muted" style="margin-top:10px">{{ \App\Support\AmountInWords::ringgit((float) $note->total_amount) }}</p>
     <p>This amount is taken off invoice {{ $invoice?->number }}.@if ((float) $note->refund_amount > 0) RM {{ number_format((float) $note->refund_amount, 2) }} is paid back to the customer.@endif</p>
 
-    <div class="sign">Authorised signature</div>
-    <p class="muted" style="margin-top:24px">This is a computer-generated credit note.</p>
+    {{-- no signature line (user, 10 Dec 2026): the credit note is computer generated --}}
+    <p class="muted" style="margin-top:24px">This is a computer-generated credit note. No signature is required.</p>
 </body>
 </html>
