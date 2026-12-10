@@ -153,7 +153,7 @@ class EditRecordedPayment
 
             if ($paidAfter > (float) $order->total_amount + 0.005) {
                 throw new InvalidArgumentException(sprintf(
-                    'This change makes the total paid RM %s, more than the order total RM %s. Record the extra amount with "Add payment" so its refund note is issued.',
+                    'This change makes the total paid RM %s, more than the order total RM %s. Record the extra amount with "Add payment", then create its refund note on Billing → Refund Notes.',
                     number_format($paidAfter, 2),
                     number_format((float) $order->total_amount, 2),
                 ));

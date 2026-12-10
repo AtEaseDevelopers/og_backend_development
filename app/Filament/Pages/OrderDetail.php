@@ -820,7 +820,7 @@ class OrderDetail extends Page
     /**
      * Records a payment (counter / slip) through the same flow as the customer portal: SubmitPaymentEvidence, then
      * approved at once when the actor may review payments (Cash / Pay at Counter are verified and need a second user).
-     * Approval recomputes paid / outstanding, issues a refund note on overpayment and bills a fully paid cash order.
+     * Approval recomputes paid / outstanding, records an overpayment as paid (its refund note is made on Billing → Refund Notes) and bills a fully paid cash order.
      *
      * @param  array{amount: mixed, method: string, payment_date: string, reference?: ?string, attachment?: ?string, remarks?: ?string}  $data
      */
@@ -1105,7 +1105,7 @@ class OrderDetail extends Page
         $warnings = [];
 
         if ($order && RefreshOrderPaidAmount::liveOutstanding($order) <= 0.004) {
-            $warnings[] = 'This order is already fully paid: the amount is recorded as an overpayment and a Refund Note is issued when it is approved.';
+            $warnings[] = 'This order is already fully paid: the amount is recorded as an overpayment. Create its Refund Note on Billing → Refund Notes.';
         }
 
         if ($order && $order->billingStatus() === BillingStatus::Generated) {
@@ -1332,20 +1332,74 @@ class OrderDetail extends Page
                 $due = $this->balanceDue();
 
                 return $due
-                    ? 'The order total is now RM '.number_format($due['total'], 2).'; RM '.number_format($due['billed'], 2).' was billed on Cash Bill '.$due['first']->number.'. A new Cash Bill will be issued for the balance of RM '.number_format($due['balance'], 2).', referring to '.$due['first']->number.'. Record the payment as usual.'
+                    ? 'The order total is now RM '.number_format($due['total'], 2).'; RM '.number_format($due['billed'], 2).' was billed on Cash Bill '.$due['first']->number.'. A new Cash Bill will be issued for the balance of RM '.number_format($due['balance'], 2).', referring to '.$due['first']->number.'. The customer pays it now: fill in the payment below.'
                     : 'Nothing more to bill.';
             })
+            // the customer pays the balance at once (user, 10 Dec 2026): the payment of this Cash Bill only, in the
+            // same window, as Record counter payment
+            ->form([
+                Forms\Components\Toggle::make('pay_now')->label('Customer pays this Cash Bill now')->default(true)->live(),
+                Forms\Components\Grid::make(2)->visible(fn (Forms\Get $get): bool => (bool) $get('pay_now'))->schema([
+                    Forms\Components\TextInput::make('amount')
+                        ->label('Amount received')
+                        ->numeric()
+                        ->minValue(0.01)
+                        ->maxValue(fn () => (float) ($this->balanceDue()['balance'] ?? 0))
+                        ->prefix('RM')
+                        ->default(fn () => number_format((float) ($this->balanceDue()['balance'] ?? 0), 2, '.', ''))
+                        ->required(),
+                    Forms\Components\Select::make('method')->options(\App\Enums\PaymentMethod::recordable())->default(\App\Enums\PaymentMethod::Cash->value)->required(),
+                    Forms\Components\DatePicker::make('payment_date')->default(now()),
+                    Forms\Components\TextInput::make('reference'),
+                    Forms\Components\TextInput::make('bank_account')->label('Bank / account'),
+                    Forms\Components\TextInput::make('remarks'),
+                ]),
+            ])
             ->modalSubmitActionLabel(fn () => 'Issue Cash Bill RM '.number_format((float) ($this->balanceDue()['balance'] ?? 0), 2))
             ->modalCancelActionLabel('Later')
             ->visible(fn () => $this->balanceDue() !== null)
-            ->action(function (): void {
+            ->action(function (array $data): void {
                 try {
                     $invoice = app(\App\Domains\Quotation\Actions\AmendOrder::class)->issueBalanceBill($this->order(), auth()->user());
-                    Notification::make()->title('Cash Bill '.$invoice->number.' issued for RM '.number_format((float) $invoice->total_amount, 2))->body('It is under Linked records. Record the payment with + Add payment.')->success()->send();
-                    $this->refreshDetail();
                 } catch (Throwable $e) {
                     Notification::make()->title($e->getMessage())->danger()->send();
+
+                    return;
                 }
+
+                $title = 'Cash Bill '.$invoice->number.' issued for RM '.number_format((float) $invoice->total_amount, 2);
+
+                if (! ($data['pay_now'] ?? false)) {
+                    Notification::make()->title($title)->body('It is under Linked records. Record the payment with + Add payment.')->success()->send();
+                    $this->refreshDetail();
+
+                    return;
+                }
+
+                // the payment of this Cash Bill only, as Record counter payment records an invoice
+                try {
+                    $payment = app(\App\Domains\Billing\Actions\RecordPayment::class)->execute([
+                        'source_branch_id' => $invoice->source_branch_id ?: \App\Support\CurrentCompany::branchId(),
+                        'company_id' => $invoice->company_id,
+                        'customer_id' => $invoice->customer_id,
+                        'invoice_id' => $invoice->id,
+                        'consignment_note_id' => $invoice->consignment_note_id,
+                        'quotation_id' => $invoice->quotation_id,
+                        'amount' => round((float) $data['amount'], 2),
+                        'expected_amount' => (float) $invoice->total_amount,
+                        'method' => $data['method'],
+                        'reference' => $data['reference'] ?? null,
+                        'remarks' => $data['remarks'] ?? null,
+                        'payment_group' => (string) \Illuminate\Support\Str::uuid(),
+                        'payment_date' => $data['payment_date'] ?? null,
+                        'bank_account' => $data['bank_account'] ?? null,
+                    ], auth()->user());
+                    Notification::make()->title($title)->body('Paid RM '.number_format((float) $payment->amount, 2).' · receipt '.($payment->receipt?->number ?? '—'))->success()->send();
+                } catch (Throwable $e) {
+                    Notification::make()->title($title)->body('The payment was not recorded: '.$e->getMessage().' Record it with + Add payment.')->warning()->persistent()->send();
+                }
+
+                $this->refreshDetail();
             });
     }
 
@@ -1519,8 +1573,8 @@ class OrderDetail extends Page
             ->color('danger')
             ->modalIcon('heroicon-o-no-symbol')
             ->modalHeading(fn (array $arguments) => 'Void '.($this->order()?->orderNumber() ?? 'this order').'?')
-            ->modalDescription('The order is cancelled. Its CSN and lorry jobs are cancelled, the drivers\' commission of it is voided (shown grey on the commission sheet), and its Cash Bill / invoice is cancelled. A payment already received stays in Payment Records. This cannot be undone.')
-            ->form([\Filament\Forms\Components\Textarea::make('reason')->label('Reason')->rows(2)->required()->maxLength(500)])
+            ->modalDescription('The order is cancelled. Its CSN and lorry jobs are cancelled and the drivers\' commission of it is voided (shown grey on the commission sheet). A CSN already billed gets a Credit Note against its Cash Bill / invoice. A payment already received stays in Payment Records. Nothing is deleted.')
+            ->form(\App\Domains\Quotation\Actions\VoidOrder::formSchema())
             ->modalSubmitActionLabel('Void order')
             ->action(function (array $data, array $arguments): void {
                 $order = $this->order();
@@ -1532,14 +1586,8 @@ class OrderDetail extends Page
                 }
 
                 try {
-                    $done = app(\App\Domains\Quotation\Actions\VoidOrder::class)->execute($order, auth()->user(), (string) ($data['reason'] ?? ''));
-                    $parts = array_filter([
-                        $done['csns'] ? $done['csns'].' CSN cancelled' : null,
-                        $done['commission_lines'] ? $done['commission_lines'].' commission line(s) voided' : null,
-                        $done['invoices'] ? 'Bill '.implode(', ', $done['invoices']).' cancelled' : null,
-                        $done['payments_kept'] > 0 ? 'RM '.number_format($done['payments_kept'], 2).' already received stays in Payment Records' : null,
-                    ]);
-                    \Filament\Notifications\Notification::make()->title('Order '.$order->orderNumber().' voided')->body(implode(' · ', $parts) ?: null)->success()->send();
+                    $done = app(\App\Domains\Quotation\Actions\VoidOrder::class)->execute($order, auth()->user(), (string) ($data['reason'] ?? ''), \App\Domains\Quotation\Actions\VoidOrder::chargeOf($data));
+                    \App\Domains\Quotation\Actions\VoidOrder::notify($order->orderNumber(), $done);
                 } catch (\Throwable $e) {
                     \Filament\Notifications\Notification::make()->title($e->getMessage())->danger()->send();
                 }

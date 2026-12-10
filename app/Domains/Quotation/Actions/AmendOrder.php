@@ -21,8 +21,8 @@ use InvalidArgumentException;
 /**
  * Amend an order after it is confirmed (client, 26 Nov 2026): an admin with 'Amend a confirmed order' edits it on
  * Edit order like any other - items added or changed, the consignee, the address - and its CSN follows (same CSN
- * number). A Cash order whose total went up gets a Cash Bill for the balance, referring to the first one; a lower
- * total, COD and Credit / Term need nothing more.
+ * number). A Cash order whose total went up gets a Cash Bill for the balance, referring to the first one; a billed
+ * order whose total went down gets a Credit Note for the difference (IssueCreditNote::forAmendedOrder, user 10 Dec 2026).
  */
 class AmendOrder
 {

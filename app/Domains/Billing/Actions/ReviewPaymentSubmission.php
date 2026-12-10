@@ -19,7 +19,7 @@ use Throwable;
  * Section F: Finance / Admin review of a payment submission.
  *  - verify  = approval level 1 (evidence checked) — only Cash / Pay-at-Counter need it
  *  - approve = approval level 2 / release: the payment + receipt are recorded, paid and
- *              outstanding amounts updated, overpayment creates a Refund Note, and a fully
+ *              outstanding amounts updated (an overpayment is only recorded), and a fully
  *              paid cash order proceeds to Cash Bill + CSN automatically
  *  - reject  = returned to the customer with a mandatory reason (evidence is kept)
  */
@@ -27,7 +27,6 @@ class ReviewPaymentSubmission
 {
     public function __construct(
         private RecordPayment $recordPayment,
-        private CreateRefundNote $refund,
         private GenerateOrderBilling $billing,
         private SendNotification $notify,
         private RefreshOrderPaidAmount $refreshPaid,
@@ -112,19 +111,8 @@ class ReviewPaymentSubmission
 
         $quotation->refresh();
 
-        // Overpayment → automatic Refund Note (section F)
-        $excess = round((float) $quotation->paid_amount - (float) $quotation->total_amount, 2);
-
-        if ($excess > 0) {
-            $this->refund->execute(
-                $quotation,
-                $excess,
-                $actor,
-                $payment,
-                $submission->bank_account,
-                'Overpayment on submission #'.$submission->id.' ('.$submission->reference.')',
-            );
-        }
+        // no Refund Note here (user, 10 Dec 2026): an overpayment is only recorded; a refund note is created by hand on
+        // Billing -> Refund Notes
 
         $this->notifyCustomer($submission, $quotation, approved: true);
 

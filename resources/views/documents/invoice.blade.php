@@ -40,7 +40,7 @@
 
     {{-- the billing customer and the invoice details: no invoice number, type or payment term here (client, 6 Nov 2026) --}}
     <table class="inv-parties">
-        <tr><th colspan="2" class="bt-heading">Billing Information</th></tr>
+        <tr><th colspan="2" class="bt-heading">{{ ! empty($return_slip) ? 'Customer Information' : 'Billing Information' }}</th></tr>
         <tr class="bt-body">
             <td class="inv-party-col">
                 @include('pdf.partials.bill-to', ['heading' => false, 'code' => (($meta['account_no'] ?? '—') !== '—') ? $meta['account_no'] : null, 'name' => $billTo['name'] ?? null, 'reg_no' => $billTo['reg_no'] ?? null, 'address' => $billTo['address'] ?? null, 'pic' => $billTo['attention'] ?? null, 'phone' => $billTo['phone'] ?? null, 'email' => $billTo['email'] ?? null])
@@ -53,10 +53,22 @@
                     @endif
                     @if(filled($meta['salesperson'] ?? null))<tr><td class="inv-meta-k">Salesperson</td><td class="inv-meta-v">{{ $meta['salesperson'] }}</td></tr>@endif
                     @if(filled($meta['order_no'] ?? null))<tr><td class="inv-meta-k">Order no.</td><td class="inv-meta-v">{{ $meta['order_no'] }}</td></tr>@endif
+                    {{-- further rows of a document on this layout (a Goods Return Slip: CSN no., customer DO no.) --}}
+                    @foreach (($meta['extra'] ?? []) as $extraLabel => $extraValue)
+                        @if (filled($extraValue))<tr><td class="inv-meta-k">{{ $extraLabel }}</td><td class="inv-meta-v">{{ $extraValue }}</td></tr>@endif
+                    @endforeach
                 </table>
             </td>
         </tr>
     </table>
+
+    {{-- a Goods Return Slip on the invoice's layout (user, 10 Dec 2026): its items, reason and signatures; no
+         totals, payment notes or terms --}}
+    @if (! empty($return_slip))
+        @include('documents.partials.return-slip-lines', ['lines' => $lines, 'slip' => $return_slip])
+</div>
+        @php return; @endphp
+    @endif
 
     @if (! empty($other))
         @include('documents.partials.other-lines', ['lines' => $lines, 'remarks' => $remarks ?? null])

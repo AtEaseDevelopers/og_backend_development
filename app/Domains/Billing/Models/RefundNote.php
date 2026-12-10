@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Refund Note created automatically on overpayment (section F). Synchronised to
+ * Refund Note, created by hand on Billing -> Refund Notes (user, 10 Dec 2026). Synchronised to
  * AutoCount once completed (queued with the applicable EOD in a later phase).
  */
 class RefundNote extends Model

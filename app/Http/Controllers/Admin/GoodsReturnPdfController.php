@@ -15,15 +15,59 @@ class GoodsReturnPdfController
 {
     public function slip(string $tenant, int|string $slip): Response
     {
-        $record = GoodsReturnSlip::query()->with(['consignmentNote', 'customer', 'company.branch', 'sourceBranch', 'creator'])->findOrFail($slip);
+        $record = GoodsReturnSlip::query()->with(['consignmentNote', 'customer.pics', 'company.branch', 'sourceBranch', 'creator'])->findOrFail($slip);
         $this->authorise($record);
 
-        return Pdf::loadView('pdf.goods-return-slip', [
-            'slip' => $record,
-            'csn' => $record->consignmentNote,
-            'customer' => $record->customer,
-            'letterhead' => static::letterhead($record),
-        ])->setPaper('a4')->stream($record->number.'.pdf');
+        // on the invoice's layout (user, 10 Dec 2026): its letterhead, barcode and customer block; no amounts
+        $document = static::slipDocument($record);
+        $pdf = Pdf::loadView('pdf.invoice', ['document' => $document, 'meta' => $document['meta']])->setPaper('a4');
+        \App\Support\PdfPageNumbers::stamp($pdf);
+
+        return $pdf->stream($record->number.'.pdf');
+    }
+
+    /** @return array<string, mixed>  the invoice document's shape (documents.invoice), with `return_slip` set */
+    public static function slipDocument(GoodsReturnSlip $record): array
+    {
+        $csn = $record->consignmentNote;
+        $customer = $record->customer;
+        $pic = $customer?->pics()->orderByDesc('is_default')->orderBy('id')->first(['name', 'phone']);
+        $qty = fn ($value, ?string $uom): string => trim(\App\Domains\Billing\Actions\CreateGoodsReturnSlip::qty((float) $value).' '.$uom);
+
+        return [
+            'return_slip' => [
+                'reason' => $record->reasonLabel(),
+                'remarks' => $record->remarks,
+                'collected_by' => $record->collected_by,
+                'issued_by' => $record->creator?->name,
+            ],
+            'letterhead' => ['logo_src' => null] + static::letterhead($record),
+            'meta' => [
+                'number' => $record->number,
+                'title' => 'GOODS RETURN SLIP',
+                'invoice_date' => $record->return_date?->format('d/m/Y'),
+                'account_no' => $customer?->code ?: '—',
+                'extra' => [
+                    'CSN no.' => $csn?->number,
+                    'Customer DO no.' => $csn?->customer_do_number,
+                    'Consignor' => $csn?->consignor_name,
+                    'Consignee' => $csn?->consignee_name,
+                ],
+            ],
+            'bill_to' => [
+                'name' => $customer?->company_name ?: $csn?->customer_name ?: '—',
+                'reg_no' => $customer?->brn,
+                'address' => $customer?->address ?: '—',
+                'attention' => $customer?->attention ?: $pic?->name,
+                'phone' => $customer?->phone ?: $pic?->phone,
+                'email' => $customer?->email,
+            ],
+            'lines' => collect($record->items ?? [])->map(fn (array $item) => [
+                'item' => (string) ($item['item_name'] ?? ''),
+                'returned' => $qty($item['quantity'] ?? 0, $item['uom'] ?? null),
+                'of' => $qty($item['of'] ?? 0, $item['uom'] ?? null),
+            ])->values()->all(),
+        ];
     }
 
     public function creditNote(string $tenant, int|string $creditNote): Response

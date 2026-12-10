@@ -116,6 +116,132 @@ class IssueCreditNote
         });
     }
 
+    /**
+     * The Credit Note of a voided CSN (user, 10 Dec 2026: made by itself when the CSN is voided): what is left of the
+     * CSN's amount, against the invoice / cash bill that bills it, so the invoice's balance, the statement and the
+     * customer's credit used go down. Null when the CSN is on no invoice (nothing was billed) or nothing is left.
+     */
+    public function forVoidedCsn(ConsignmentNote $csn, User $actor, string $reason): ?CreditNote
+    {
+        $invoice = static::invoiceOf($csn);
+
+        if (! $invoice || $invoice->status === InvoiceStatus::Draft->value) {
+            return null;
+        }
+
+        $total = round(min(
+            (float) $csn->total_amount - (float) CreditNote::query()->where('consignment_note_id', $csn->id)->sum('total_amount'),
+            static::creditable($invoice),
+        ), 2);
+
+        if ($total <= 0) {
+            return null;
+        }
+
+        $share = static::taxShare($csn);
+        $subtotal = round($total / (1 + $share), 2);
+
+        $note = CreditNote::query()->create([
+            'number' => $this->numbering->next((int) $invoice->source_branch_id, DocumentType::CreditNote),
+            'company_id' => $invoice->company_id,
+            'source_branch_id' => $invoice->source_branch_id,
+            'customer_id' => $invoice->customer_id,
+            'invoice_id' => $invoice->id,
+            'consignment_note_id' => $csn->id,
+            'credit_date' => now()->toDateString(),
+            'reason' => 'CSN '.$csn->number.' voided: '.$reason,
+            'subtotal' => $subtotal,
+            'tax_amount' => round($total - $subtotal, 2),
+            'total_amount' => $total,
+            'refund_amount' => 0,
+            'created_by' => $actor->id,
+        ]);
+
+        // LHDN not reached: the void still goes through; the note is sent again from Billing -> Credit Notes
+        try {
+            $this->submitEinvoice($note, $invoice, $actor);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        static::refreshInvoice($invoice);
+        activity()->performedOn($csn)->causedBy($actor)->log('Credit Note '.$note->number.' issued against '.$invoice->number.' (CSN voided): RM '.number_format($total, 2));
+
+        return $note->fresh();
+    }
+
+    /**
+     * An order billed for more than it is now worth (user, 10 Dec 2026: billed RM 100, the customer changed an item,
+     * now RM 80 - a Credit Note for the RM 20): Credit Notes for the difference against the bills issued for the
+     * order (its Cash Bill / invoice, the newest first), made by itself when the order is amended. Nothing when the
+     * order has no bill of its own, or is not billed for more than its total.
+     *
+     * @return list<CreditNote>
+     */
+    public function forAmendedOrder(\App\Domains\Quotation\Models\Quotation $order, User $actor, ?float $oldTotal = null): array
+    {
+        // the order's bills: its own, or linked to it (a bill may carry several orders)
+        $bills = Invoice::query()->withoutGlobalScopes()
+            ->where(fn ($q) => $q->where('quotation_id', $order->id)->orWhereHas('quotations', fn ($w) => $w->where('quotations.id', $order->id)))
+            ->whereIn('type', ['cash_bill', 'cod'])
+            ->whereNotIn('status', [InvoiceStatus::Cancelled->value, InvoiceStatus::Draft->value])
+            ->with('quotations')
+            ->orderByDesc('id')
+            ->get();
+
+        if ($bills->isEmpty()) {
+            return [];
+        }
+
+        // what those bills should come to: this order's total and the totals of the other live orders on them
+        $others = $bills->flatMap->quotations->unique('id')
+            ->reject(fn ($other) => (int) $other->id === (int) $order->id || in_array($other->status, [\App\Enums\QuotationStatus::Cancelled, \App\Enums\QuotationStatus::Superseded], true));
+        $worth = (float) $order->total_amount + (float) $others->sum('total_amount');
+        $excess = round($bills->sum(fn (Invoice $bill) => static::creditable($bill)) - $worth, 2);
+        $csn = $order->consignmentNotes()->where('status', '!=', \App\Enums\CsnStatus::Cancelled->value)->orderBy('id')->first();
+        $notes = [];
+
+        foreach ($bills as $bill) {
+            $part = round(min($excess, static::creditable($bill)), 2);
+
+            if ($part < 0.01) {
+                continue;
+            }
+
+            $tax = (float) $bill->total_amount > 0 ? round($part * (float) $bill->tax_amount / (float) $bill->total_amount, 2) : 0.0;
+
+            $note = CreditNote::query()->create([
+                'number' => $this->numbering->next((int) $bill->source_branch_id, DocumentType::CreditNote),
+                'company_id' => $bill->company_id,
+                'source_branch_id' => $bill->source_branch_id,
+                'customer_id' => $bill->customer_id,
+                'invoice_id' => $bill->id,
+                'consignment_note_id' => $csn?->id,
+                'credit_date' => now()->toDateString(),
+                'reason' => 'Order '.$order->orderNumber().' amended: total '.($oldTotal !== null ? 'RM '.number_format($oldTotal, 2).' → ' : '').'RM '.number_format((float) $order->total_amount, 2),
+                'subtotal' => round($part - $tax, 2),
+                'tax_amount' => $tax,
+                'total_amount' => $part,
+                'refund_amount' => 0,
+                'created_by' => $actor->id,
+            ]);
+
+            try {
+                $this->submitEinvoice($note, $bill, $actor);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+
+            static::refreshInvoice($bill);
+            activity()->performedOn($order)->causedBy($actor)->log('Credit Note '.$note->number.' issued against '.$bill->number.' (order amended): RM '.number_format($part, 2));
+
+            $notes[] = $note->fresh();
+            $excess = round($excess - $part, 2);
+        }
+
+        return $notes;
+    }
+
     /** A credit note e-invoice to LHDN, only when the invoice itself had a valid one (it refers to the invoice's UUID). */
     public function submitEinvoice(CreditNote $note, Invoice $invoice, ?User $actor = null): CreditNote
     {

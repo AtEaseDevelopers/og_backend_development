@@ -65,8 +65,9 @@ class ViewConsignmentNote extends ViewRecord
                     }
                 }),
             // goods given back to the customer (client, 6 Dec 2026): the slip to sign, then - when the invoice amount
-            // changes - a Credit Note from it. Two buttons of their own, no "Goods return" menu (user, 10 Dec 2026);
-            // Issue Credit Note shows once a slip waits for one
+            // changes - a Credit Note from it. A button of its own, no "Goods return" menu; no Issue Credit Note any
+            // more: the return is the slip only, money paid back is a refund note made on Billing -> Refund Notes
+            // (user, 10 Dec 2026)
             ...[
                 Actions\Action::make('goodsReturnSlip')
                     ->label('Goods Return Slip')
@@ -107,67 +108,6 @@ class ViewConsignmentNote extends ViewRecord
                                     \Filament\Notifications\Actions\Action::make('open')
                                         ->label('Open slip (PDF)')
                                         ->url(route('filament.admin.goods-return-slips.pdf', ['tenant' => \Filament\Facades\Filament::getTenant(), 'slip' => $slip->id]), shouldOpenInNewTab: true),
-                                ])
-                                ->send();
-                        } catch (Throwable $e) {
-                            Notification::make()->title($e->getMessage())->danger()->send();
-                        }
-                    }),
-                Actions\Action::make('issueCreditNote')
-                    ->label('Issue Credit Note')
-                    ->color('gray')
-                    ->icon('heroicon-o-receipt-refund')
-                    ->modalHeading('Issue Credit Note')
-                    ->modalSubmitActionLabel('Issue Credit Note')
-                    ->visible(fn (): bool => Permissions::allows('billing.credit_note')
-                        && $record->goodsReturnSlips()->whereDoesntHave('creditNote')->exists())
-                    ->form(function () use ($record): array {
-                        $slips = $record->goodsReturnSlips()->whereDoesntHave('creditNote')->orderBy('id')->get();
-                        $invoice = IssueCreditNote::invoiceOf($record);
-
-                        return [
-                            Forms\Components\Placeholder::make('invoice')
-                                ->label('Invoice')
-                                ->content($invoice
-                                    ? $invoice->number.' · RM '.number_format(max(0, IssueCreditNote::creditable($invoice)), 2).' left to credit'
-                                    : 'This CSN is not on an invoice yet.'),
-                            Forms\Components\Select::make('slip_id')
-                                ->label('Goods Return Slip')
-                                ->options($slips->mapWithKeys(fn (GoodsReturnSlip $slip) => [$slip->id => $slip->number.' · '.$slip->itemsSummary()])->all())
-                                ->default($slips->first()?->id)
-                                ->selectablePlaceholder(false)
-                                ->required()
-                                ->live()
-                                ->afterStateUpdated(fn ($state, Forms\Set $set) => $set('amount', number_format(IssueCreditNote::suggest($slips->firstWhere('id', (int) $state) ?? $slips->first())['subtotal'], 2, '.', ''))),
-                            Forms\Components\TextInput::make('amount')
-                                ->label('Credit amount before tax (RM)')
-                                ->numeric()
-                                ->minValue(0.01)
-                                ->default($slips->first() ? number_format(IssueCreditNote::suggest($slips->first())['subtotal'], 2, '.', '') : null)
-                                ->required(),
-                            Forms\Components\TextInput::make('refund_amount')
-                                ->label('Money paid back to the customer (RM)')
-                                ->numeric()
-                                ->minValue(0)
-                                ->default(0),
-                        ];
-                    })
-                    ->action(function (array $data) use ($record): void {
-                        try {
-                            $slip = $record->goodsReturnSlips()->findOrFail($data['slip_id']);
-                            $note = app(IssueCreditNote::class)->execute($slip, $data, auth()->user());
-                            Notification::make()
-                                ->title('Credit Note '.$note->number.' issued')
-                                ->body(implode(' ', array_filter([
-                                    'RM '.number_format((float) $note->total_amount, 2).' off invoice '.$note->invoice?->number.'.',
-                                    $note->einvoice_status === 'valid' ? 'Sent to LHDN.' : ($note->einvoice_status === 'failed' ? 'LHDN did not accept it: send it again from Billing, Credit Notes.' : null),
-                                    $note->refund_note_id ? 'A refund note waits in Billing, Refund Notes.' : null,
-                                ])))
-                                ->success()
-                                ->actions([
-                                    \Filament\Notifications\Actions\Action::make('open')
-                                        ->label('Open credit note (PDF)')
-                                        ->url(route('filament.admin.credit-notes.pdf', ['tenant' => \Filament\Facades\Filament::getTenant(), 'creditNote' => $note->id]), shouldOpenInNewTab: true),
                                 ])
                                 ->send();
                         } catch (Throwable $e) {

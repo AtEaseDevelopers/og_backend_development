@@ -96,13 +96,23 @@ class GoodsReturnCreditNoteTest extends TestCase
             $this->assertStringContainsString('only 8', $e->getMessage());
         }
 
-        // scenario 2: a Credit Note from the slip - RM 20 worked out from the items (+ RM 1.20 SST), RM 5 paid back
-        Livewire::test(ViewConsignmentNote::class, ['record' => $csn->getRouteKey()])
-            ->mountAction('issueCreditNote')
-            ->assertActionDataSet(['slip_id' => $slip->id, 'amount' => '20.00'])
-            ->setActionData(['refund_amount' => 5])
-            ->callMountedAction()
-            ->assertHasNoActionErrors();
+        // the slip prints on the invoice's layout: its number, title, items and reason, no amounts (user, 10 Dec 2026)
+        $document = \App\Http\Controllers\Admin\GoodsReturnPdfController::slipDocument($slip->fresh(['consignmentNote', 'customer', 'company', 'sourceBranch', 'creator']));
+        $html = view('pdf.invoice', ['document' => $document, 'meta' => $document['meta']])->render();
+        $this->assertStringContainsString('GOODS RETURN SLIP', $html);
+        $this->assertStringContainsString($slip->number, $html);
+        $this->assertStringContainsString($csn->number, $html);
+        $this->assertStringContainsString('Qty returned', $html);
+        $this->assertStringContainsString('chop &amp; signature', $html);
+        $this->assertStringNotContainsString('Sub Total', $html);
+        $this->assertStringNotContainsString('Terms &amp; Conditions', $html);
+
+        // the CSN page has no Issue Credit Note button any more (user, 10 Dec 2026): the return is the slip only
+        Livewire::test(ViewConsignmentNote::class, ['record' => $csn->getRouteKey()])->assertActionDoesNotExist('issueCreditNote');
+
+        // a Credit Note of before (kept for the ones issued): RM 20 worked out from the items (+ RM 1.20 SST), RM 5 paid back
+        $this->assertSame(20.0, IssueCreditNote::suggest($slip)['subtotal']);
+        app(IssueCreditNote::class)->execute($slip->fresh(), ['amount' => 20, 'refund_amount' => 5], $admin);
 
         $note = CreditNote::query()->where('goods_return_slip_id', $slip->id)->firstOrFail();
         $this->assertMatchesRegularExpression('/^CN\d{4}00001$/', $note->number);

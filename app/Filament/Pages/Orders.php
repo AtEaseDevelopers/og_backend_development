@@ -224,9 +224,11 @@ class Orders extends Page
                     ->closeOnDateSelection()
                     ->live(),
                 Forms\Components\CheckboxList::make('order_ids')
-                    ->label(fn (Forms\Get $get) => 'Orders at Pending item ('.count((array) $get('order_ids')).' ticked)')
-                    ->options(fn (Forms\Get $get) => $this->pendingItemOrders($get('order_date'))->mapWithKeys(fn (Quotation $o) => [$o->id => $o->orderNumber()])->all())
-                    ->descriptions(fn (Forms\Get $get) => $this->pendingItemOrders($get('order_date'))->mapWithKeys(fn (Quotation $o) => [$o->id => collect([
+                    // also the orders whose CSN is created but not on a lorry yet (user, 10 Dec 2026)
+                    ->label(fn (Forms\Get $get) => 'Orders at Pending item / CSN created, no lorry yet ('.count((array) $get('order_ids')).' ticked)')
+                    ->options(fn (Forms\Get $get) => $this->bulkOrders($get('order_date'))->mapWithKeys(fn (Quotation $o) => [$o->id => $o->orderNumber()])->all())
+                    ->descriptions(fn (Forms\Get $get) => $this->bulkOrders($get('order_date'))->mapWithKeys(fn (Quotation $o) => [$o->id => collect([
+                        $o->consignmentNotes->isNotEmpty() ? 'CSN '.$o->consignmentNotes->pluck('number')->implode(', ').' · no lorry yet' : 'Pending item',
                         $o->customer?->company_name,
                         $o->consignee_name,
                         $o->created_at?->format('d/m/Y'),
@@ -249,7 +251,7 @@ class Orders extends Page
             ])
             ->modalSubmitActionLabel(fn () => filled(data_get($this->mountedActionsData, '0.lorry_id')) ? 'Verify, create CSN & assign to lorry' : 'Verify & create CSN')
             ->action(function (array $data): void {
-                $orders = $this->pendingItemOrders()->whereIn('id', array_map('intval', (array) ($data['order_ids'] ?? [])));
+                $orders = $this->bulkOrders()->whereIn('id', array_map('intval', (array) ($data['order_ids'] ?? [])));
 
                 if ($orders->isEmpty()) {
                     Notification::make()->title('No order ticked')->warning()->send();
@@ -262,13 +264,17 @@ class Orders extends Page
 
                 foreach ($orders as $order) {
                     try {
-                        $created = app(\App\Domains\Quotation\Actions\MarkStoreItemReady::class)->execute($order, auth()->user());
+                        // CSN created already: its CSNs without a lorry go on; Pending item: verified, CSNs created
+                        $created = $order->consignmentNotes->isNotEmpty()
+                            ? $order->consignmentNotes
+                            : app(\App\Domains\Quotation\Actions\MarkStoreItemReady::class)->execute($order, auth()->user());
 
                         foreach ($created as $csn) {
                             $csn = $csn->fresh(['subsheets', 'deliveryOrder', 'sourceBranch']);
 
-                            // a transfer code chosen: a subsheet with that code goes on the lorry
-                            if ($code !== '') {
+                            // a transfer code chosen: a subsheet with that code goes on the lorry (a CSN that has
+                            // subsheets already keeps them)
+                            if ($code !== '' && $csn->subsheets->isEmpty()) {
                                 app(\App\Domains\Dispatch\Actions\CreateSubsheet::class)->forCsn($csn, [
                                     'transfer_code' => $code,
                                     'task_type' => 'transfer',
@@ -328,6 +334,28 @@ class Orders extends Page
             ->get()
             ->filter(fn (Quotation $order) => $order->isBilledAwaitingItem())
             ->values();
+    }
+
+    /**
+     * The orders of Bulk order processing: those at Pending item, then those whose CSN is created but on no lorry yet
+     * (user, 10 Dec 2026), each with only those CSNs loaded.
+     */
+    public function bulkOrders(?string $date = null): Collection
+    {
+        $open = fn ($q) => $q->whereNotIn('status', [\App\Enums\CsnStatus::Cancelled->value, \App\Enums\CsnStatus::Delivered->value])
+            ->whereDoesntHave('deliveryOrders');
+
+        $unassigned = Quotation::query()
+            ->when(CurrentCompany::id(), fn ($q, $id) => $q->where('company_id', $id))
+            ->when(filled($date), fn ($q) => $q->whereDate('created_at', \Illuminate\Support\Carbon::parse((string) $date)->toDateString()))
+            ->whereNull('voided_at')
+            ->whereHas('consignmentNotes', $open)
+            ->with(['customer:id,company_name', 'consignmentNotes' => $open])
+            ->latest('id')
+            ->limit(300)
+            ->get();
+
+        return $this->pendingItemOrders($date)->concat($unassigned)->values();
     }
 
     /** The active transfer codes, "A — From Johor … to KL". @return array<string, string> */
@@ -915,8 +943,8 @@ class Orders extends Page
             ->color('danger')
             ->modalIcon('heroicon-o-no-symbol')
             ->modalHeading(fn (array $arguments) => 'Void '.($this->orderOfRow($arguments)?->orderNumber() ?? 'this order').'?')
-            ->modalDescription('The order is cancelled. Its CSN and lorry jobs are cancelled, the drivers\' commission of it is voided (shown grey on the commission sheet), and its Cash Bill / invoice is cancelled. A payment already received stays in Payment Records. This cannot be undone.')
-            ->form([\Filament\Forms\Components\Textarea::make('reason')->label('Reason')->rows(2)->required()->maxLength(500)])
+            ->modalDescription('The order is cancelled. Its CSN and lorry jobs are cancelled and the drivers\' commission of it is voided (shown grey on the commission sheet). A CSN already billed gets a Credit Note against its Cash Bill / invoice. A payment already received stays in Payment Records. Nothing is deleted.')
+            ->form(\App\Domains\Quotation\Actions\VoidOrder::formSchema())
             ->modalSubmitActionLabel('Void order')
             ->action(function (array $data, array $arguments): void {
                 $order = $this->orderOfRow($arguments);
@@ -928,14 +956,8 @@ class Orders extends Page
                 }
 
                 try {
-                    $done = app(\App\Domains\Quotation\Actions\VoidOrder::class)->execute($order, auth()->user(), (string) ($data['reason'] ?? ''));
-                    $parts = array_filter([
-                        $done['csns'] ? $done['csns'].' CSN cancelled' : null,
-                        $done['commission_lines'] ? $done['commission_lines'].' commission line(s) voided' : null,
-                        $done['invoices'] ? 'Bill '.implode(', ', $done['invoices']).' cancelled' : null,
-                        $done['payments_kept'] > 0 ? 'RM '.number_format($done['payments_kept'], 2).' already received stays in Payment Records' : null,
-                    ]);
-                    \Filament\Notifications\Notification::make()->title('Order '.$order->orderNumber().' voided')->body(implode(' · ', $parts) ?: null)->success()->send();
+                    $done = app(\App\Domains\Quotation\Actions\VoidOrder::class)->execute($order, auth()->user(), (string) ($data['reason'] ?? ''), \App\Domains\Quotation\Actions\VoidOrder::chargeOf($data));
+                    \App\Domains\Quotation\Actions\VoidOrder::notify($order->orderNumber(), $done);
                 } catch (\Throwable $e) {
                     \Filament\Notifications\Notification::make()->title($e->getMessage())->danger()->send();
                 }

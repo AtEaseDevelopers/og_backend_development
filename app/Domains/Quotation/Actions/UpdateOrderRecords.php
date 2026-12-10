@@ -1182,6 +1182,14 @@ class UpdateOrderRecords
             $changes[] = 'total RM '.number_format($oldTotal, 2).' → RM '.number_format((float) $order->total_amount, 2);
         }
 
+        // the total went down on an order already billed (user, 10 Dec 2026): a Credit Note for the difference against
+        // its bill, made here; money to give back is a refund note made on Billing -> Refund Notes
+        if ((float) $order->total_amount < $oldTotal - 0.005) {
+            foreach (app(\App\Domains\Billing\Actions\IssueCreditNote::class)->forAmendedOrder($order, $actor, $oldTotal) as $creditNote) {
+                $changes[] = 'Credit Note '.$creditNote->number.' RM '.number_format((float) $creditNote->total_amount, 2).' against '.$creditNote->invoice?->number;
+            }
+        }
+
         activity()
             ->performedOn($order)
             ->causedBy($actor)

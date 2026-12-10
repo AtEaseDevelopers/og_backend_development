@@ -11,7 +11,7 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 
-/** Section F: refund notes created on overpayment; completed notes join the AutoCount sync. */
+/** Refund notes: created by hand with New refund note on this page only (user, 10 Dec 2026); completed notes join the AutoCount sync. */
 class RefundNoteResource extends Resource
 {
     use \App\Filament\Concerns\HasModulePermissions;
@@ -50,6 +50,7 @@ class RefundNoteResource extends Resource
                 Tables\Columns\TextColumn::make('amount')->money('MYR'),
                 Tables\Columns\TextColumn::make('knock_off_invoice_number')->label('Knock-off invoice')->placeholder('—'),
                 Tables\Columns\TextColumn::make('bank_account')->placeholder('—'),
+                Tables\Columns\TextColumn::make('remarks')->label('Remarks')->limit(40)->tooltip(fn (RefundNote $r) => $r->remarks)->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('status')->badge()->color(fn ($state) => $state === 'completed' ? 'success' : 'warning'),
                 Tables\Columns\TextColumn::make('autocount_sync_status')->label('AutoCount')->badge()->color('gray'),
             ])

@@ -143,44 +143,56 @@ class PaymentSubmissionResource extends Resource
 
     public static function infolist(Infolist $infolist): Infolist
     {
+        // compact (user, 10 Dec 2026): the payment's details on the left, the evidence on the right, label
+        // beside value as the customer's view page; the orders of the payment under them
         return $infolist->schema([
-            Infolists\Components\Section::make('Submission')->schema([
-                Infolists\Components\TextEntry::make('customer.company_name')->label('Customer'),
-                // the whole payment: every order paid with it (listed below)
-                Infolists\Components\TextEntry::make('amount')->label('Total amount')->money('MYR')->weight('bold')
-                    ->state(fn (PaymentSubmission $record) => (float) $record->groupMembers()->sum('amount')),
-                Infolists\Components\TextEntry::make('order_count')->label('Orders')
-                    ->state(fn (PaymentSubmission $record) => $record->groupMembers()->count()),
-                Infolists\Components\TextEntry::make('method')->badge(),
-                Infolists\Components\TextEntry::make('payment_date')->date('d/m/Y'),
-                Infolists\Components\TextEntry::make('bank_account')->placeholder('—'),
-                Infolists\Components\TextEntry::make('reference')->placeholder('—'),
-                Infolists\Components\TextEntry::make('submitted_channel')->label('Channel'),
-                Infolists\Components\TextEntry::make('submitter.name')->label('Submitted by')->placeholder('—'),
-                Infolists\Components\TextEntry::make('status')->badge(),
-                Infolists\Components\TextEntry::make('rejection_reason')->placeholder('—')->columnSpanFull(),
-                Infolists\Components\TextEntry::make('remarks')->placeholder('—')->columnSpanFull(),
-            ])->columns(3),
-            Infolists\Components\Section::make('Orders of this payment')->schema([
-                Infolists\Components\ViewEntry::make('payment_orders')->hiddenLabel()->view('filament.infolists.payment-orders'),
-            ]),
-            Infolists\Components\Section::make('Approvals')->schema([
-                Infolists\Components\TextEntry::make('level1Approver.name')->label('Level 1 (verified by)')->placeholder('—'),
-                Infolists\Components\TextEntry::make('level1_at')->dateTime('d/m/Y H:i')->placeholder('—'),
-                Infolists\Components\TextEntry::make('level2Approver.name')->label('Level 2 (approved by)')->placeholder('—'),
-                Infolists\Components\TextEntry::make('level2_at')->dateTime('d/m/Y H:i')->placeholder('—'),
-                Infolists\Components\TextEntry::make('payment.receipt.number')->label('Receipt')->placeholder('—'),
-            ])->columns(5),
-            Infolists\Components\Section::make('Evidence')->schema([
-                Infolists\Components\ImageEntry::make('receipt_path')
-                    ->label('Receipt image')
-                    ->disk('public')
-                    ->visible(fn (PaymentSubmission $record) => $record->receipt_path && preg_match('/\.(jpe?g|png|webp)$/i', $record->receipt_path)),
-                Infolists\Components\TextEntry::make('receipt_path')
-                    ->label('Receipt file')
-                    ->formatStateUsing(fn ($state) => basename((string) $state))
-                    ->url(fn (PaymentSubmission $record) => $record->receipt_path ? Storage::disk('public')->url($record->receipt_path) : null, shouldOpenInNewTab: true)
-                    ->placeholder('No file uploaded'),
+            Infolists\Components\ViewEntry::make('compact_style')->hiddenLabel()->view('filament.infolists.customer-compact-style')->columnSpanFull(),
+            Infolists\Components\Grid::make(['default' => 1, 'lg' => 2])->extraAttributes(['class' => 'cv-compact'])->columnSpanFull()->schema([
+                Infolists\Components\Section::make('Payment')->schema([
+                    Infolists\Components\TextEntry::make('customer.company_name')->label('Customer'),
+                    // the whole payment: every order paid with it (listed below)
+                    Infolists\Components\TextEntry::make('amount')->label('Total amount')->money('MYR')->weight('bold')
+                        ->state(fn (PaymentSubmission $record) => (float) $record->groupMembers()->sum('amount')),
+                    Infolists\Components\TextEntry::make('order_count')->label('Orders')
+                        ->state(fn (PaymentSubmission $record) => $record->groupMembers()->count()),
+                    Infolists\Components\TextEntry::make('method')->badge(),
+                    Infolists\Components\TextEntry::make('payment_date')->date('d/m/Y'),
+                    Infolists\Components\TextEntry::make('bank_account')->placeholder('—'),
+                    Infolists\Components\TextEntry::make('reference')->placeholder('—'),
+                    Infolists\Components\TextEntry::make('submitted_channel')->label('Channel'),
+                    // who sent it and who approved it, here (user, 10 Dec 2026: no Approvals card, no Level 1 / Level 2)
+                    Infolists\Components\TextEntry::make('submitter.name')->label('Submitted by')
+                        ->state(fn (PaymentSubmission $record) => $record->submitter?->name ?? ($record->submitted_channel === 'portal' ? 'Customer (portal)' : null))
+                        ->placeholder('—'),
+                    Infolists\Components\TextEntry::make('status')->badge(),
+                    Infolists\Components\TextEntry::make('level2Approver.name')->label('Approved by')
+                        ->state(fn (PaymentSubmission $record) => $record->level2Approver?->name
+                            ? $record->level2Approver->name.($record->level2_at ? ' · '.$record->level2_at->format('d/m/Y H:i') : '')
+                            : null)
+                        ->placeholder('—'),
+                    Infolists\Components\TextEntry::make('payment.receipt.number')->label('Payment no.')
+                        ->state(fn (PaymentSubmission $record) => $record->groupMembers()->map(fn (PaymentSubmission $one) => $one->payment?->receipt?->number)->filter()->unique()->implode(', ') ?: null)
+                        ->placeholder('—'),
+                    Infolists\Components\TextEntry::make('rejection_reason')->visible(fn (PaymentSubmission $record) => filled($record->rejection_reason)),
+                    Infolists\Components\TextEntry::make('remarks')->placeholder('—'),
+                ])->columns(1)->inlineLabel()->compact()->columnSpan(1),
+                Infolists\Components\Group::make([
+                    Infolists\Components\Section::make('Evidence')->schema([
+                        Infolists\Components\ImageEntry::make('receipt_path')
+                            ->label('Receipt image')
+                            ->disk('public')
+                            ->height(120)
+                            ->visible(fn (PaymentSubmission $record) => $record->receipt_path && preg_match('/\.(jpe?g|png|webp)$/i', $record->receipt_path)),
+                        Infolists\Components\TextEntry::make('receipt_path')
+                            ->label('Receipt file')
+                            ->formatStateUsing(fn ($state) => basename((string) $state))
+                            ->url(fn (PaymentSubmission $record) => $record->receipt_path ? Storage::disk('public')->url($record->receipt_path) : null, shouldOpenInNewTab: true)
+                            ->placeholder('No file uploaded'),
+                    ])->columns(1)->inlineLabel()->compact(),
+                ])->columnSpan(1),
+                Infolists\Components\Section::make('Orders of this payment')->schema([
+                    Infolists\Components\ViewEntry::make('payment_orders')->hiddenLabel()->view('filament.infolists.payment-orders'),
+                ])->compact()->columnSpanFull(),
             ]),
         ]);
     }
@@ -191,13 +203,24 @@ class PaymentSubmissionResource extends Resource
             ->modifyQueryUsing(fn (Builder $query) => static::onePerPayment($query))
             ->columns([
                 Tables\Columns\TextColumn::make('created_at')->label('Submitted')->dateTime('d/m/Y H:i')->sortable(),
+                // the payment's number (user, 10 Dec 2026): its Official Receipt number, once the payment is approved
+                Tables\Columns\TextColumn::make('payment.receipt.number')->label('Payment no.')
+                    ->state(fn (PaymentSubmission $r) => $r->groupMembers()->map(fn (PaymentSubmission $one) => $one->payment?->receipt?->number)->filter()->unique()->values()->all())
+                    ->listWithLineBreaks()
+                    ->placeholder('—')
+                    ->searchable(query: fn (Builder $query, string $search) => $query->where(fn (Builder $w) => $w
+                        ->whereHas('payment.receipt', fn (Builder $r) => $r->where('number', 'like', "%{$search}%"))
+                        ->orWhereIn('payment_submissions.payment_group', PaymentSubmission::query()->whereNotNull('payment_group')
+                            ->whereHas('payment.receipt', fn (Builder $r) => $r->where('number', 'like', "%{$search}%"))->select('payment_group')))),
                 // the order number only (user, 9 Dec 2026; the record's Q number with its proforma under it before)
                 Tables\Columns\TextColumn::make('quotation.number')->label('Order / invoice / CSN')
                     // every order of the payment, one under the other
                     ->state(fn (PaymentSubmission $r) => $r->groupMembers()->map(fn (PaymentSubmission $one) => $one->documentNumber())->filter()->unique()->values()->all())
                     ->listWithLineBreaks()
                     ->searchable(query: function (Builder $query, string $search) {
-                        $orders = fn (Builder $o) => $o->where('number', 'like', "%{$search}%")->orWhereHas('portalEnquiry', fn (Builder $e) => $e->where('order_number', 'like', "%{$search}%"));
+                        // also by the CSN number of the order (user, 10 Dec 2026): the column shows the order only
+                        $orders = fn (Builder $o) => $o->where('number', 'like', "%{$search}%")->orWhereHas('portalEnquiry', fn (Builder $e) => $e->where('order_number', 'like', "%{$search}%"))
+                            ->orWhereHas('consignmentNotes', fn (Builder $c) => $c->where('number', 'like', "%{$search}%"));
 
                         $invoices = fn (Builder $i) => $i->where('number', 'like', "%{$search}%");
 
@@ -225,11 +248,7 @@ class PaymentSubmissionResource extends Resource
                     ->default(null),
                 Tables\Filters\SelectFilter::make('method')->options(PaymentMethod::options()),
                 Tables\Filters\SelectFilter::make('customer_id')->relationship('customer', 'company_name')->searchable()->preload(),
-                Tables\Filters\Filter::make('open')
-                    ->label('Open only')
-                    ->toggle()
-                    ->default()
-                    ->query(fn (Builder $q) => $q->whereIn('status', [PaymentSubmissionStatus::Submitted->value, PaymentSubmissionStatus::Verified->value])),
+                // no "Open only" switch (user, 10 Dec 2026): the Pending approval tag on top of the list is the filter
             ])
             ->actions([
                 Tables\Actions\ViewAction::make(),

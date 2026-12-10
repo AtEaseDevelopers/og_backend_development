@@ -98,12 +98,19 @@ class AmendOrderTest extends TestCase
         $this->assertStringContainsString('refer to Cash Bill '.$bills[0]->number, $bills[1]->lines()->value('description'));
         $this->assertNull(AmendOrder::cashBalance($order->fresh()));
 
-        // a lower total needs nothing: no bill is asked for
+        // a lower total: no bill is asked for, a Credit Note for the difference is made against the newest bill
         Livewire::test(EditOrder::class, ['type' => 'order', 'id' => $order->id])
             ->set($p.'items.0.quantity', 1)
             ->call('save')
             ->assertHasNoErrors()
             ->assertRedirect(OrderDetail::urlFor('order', $order->id));
         $this->assertSame('500.00', (string) $csn->fresh()->total_amount);
+
+        $note = \App\Domains\Billing\Models\CreditNote::query()->where('invoice_id', $bills[1]->id)->sole();
+        $this->assertSame('500.00', (string) $note->total_amount);
+        $this->assertStringContainsString('amended', $note->reason);
+        // the order page lists it under Linked records
+        Livewire::test(OrderDetail::class, ['type' => 'order', 'id' => $order->id])->assertSee($note->number);
+        $this->assertSame(0, \App\Domains\Billing\Models\CreditNote::query()->where('invoice_id', $bills[0]->id)->count());
     }
 }

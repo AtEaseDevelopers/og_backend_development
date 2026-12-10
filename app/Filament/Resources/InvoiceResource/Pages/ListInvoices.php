@@ -21,6 +21,30 @@ class ListInvoices extends ListRecords
 
     protected static string $resource = InvoiceResource::class;
 
+    /**
+     * Tags over the list to show one type of invoice (user, 10 Dec 2026): All, then each type that has invoices,
+     * with its count.
+     *
+     * @return array<string, \Filament\Resources\Components\Tab>
+     */
+    public function getTabs(): array
+    {
+        $labels = ['cash_bill' => 'Cash Bill', 'cod' => 'COD', 'term' => 'Term', 'forfeit' => 'Forfeit', 'additional' => 'Additional'];
+        $counts = InvoiceResource::getEloquentQuery()->reorder()->selectRaw('type, count(*) as n')->groupBy('type')->pluck('n', 'type');
+        $tabs = ['all' => \Filament\Resources\Components\Tab::make('All')->badge((int) $counts->sum())->badgeColor('gray')];
+
+        foreach ($labels as $type => $label) {
+            if ($type === 'cash_bill' || $type === 'cod' || $type === 'term' || ($counts[$type] ?? 0) > 0) {
+                $tabs[$type] = \Filament\Resources\Components\Tab::make($label)
+                    ->badge((int) ($counts[$type] ?? 0))
+                    ->badgeColor('gray')
+                    ->modifyQueryUsing(fn (\Illuminate\Database\Eloquent\Builder $query) => $query->where('invoices.type', $type));
+            }
+        }
+
+        return $tabs;
+    }
+
     protected function getHeaderActions(): array
     {
         return [

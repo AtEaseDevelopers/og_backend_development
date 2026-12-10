@@ -104,6 +104,12 @@ class CustomerResource extends Resource
                         Infolists\Components\TextEntry::make('statement_type')->label('Statement type')->placeholder('—')
                             ->formatStateUsing(fn (?string $state) => ['open_item' => 'Open item (O)', 'balance_forward' => 'Balance forward (B)', 'no_statement' => 'No statement (N)'][$state] ?? $state),
                     ]))->compact()->inlineLabel()->columns(1),
+                    // the credit limit now (user, 10 Dec 2026): the limit, what is used and what is left, and the
+                    // documents the used amount comes from; worked out each time the page opens, so a voided CSN
+                    // is off it at once
+                    Infolists\Components\Section::make('Credit limit now')->icon('heroicon-o-scale')->schema([
+                        Infolists\Components\ViewEntry::make('credit_usage')->hiddenLabel()->view('filament.infolists.customer-credit-usage'),
+                    ])->compact(),
                     Infolists\Components\Section::make('Notes')->icon('heroicon-o-chat-bubble-bottom-center-text')->headerActions([static::editCard('notes')])->schema(static::cardSchema('notes', [
                         Infolists\Components\TextEntry::make('account_opening_date')->label('Account opening date')->date('d/m/Y')->placeholder('—'),
                         Infolists\Components\TextEntry::make('mailing_address')->label('Mailing address')->placeholder('—'),

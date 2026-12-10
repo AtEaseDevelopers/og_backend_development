@@ -88,12 +88,49 @@ class EvaluateCreditEligibility
      */
     public static function outstanding(Customer $customer, ?Quotation $except = null): float
     {
+        return round(array_sum(array_column(static::breakdown($customer, $except), 'amount')), 2);
+    }
+
+    /**
+     * The documents that make up what the customer owes (the customer page lists them; user, 10 Dec 2026): each open
+     * invoice with its unpaid balance (its total less its payments and Credit Notes), then each Credit / Term CSN
+     * not on an invoice yet. A cancelled (voided) CSN is not counted; a voided CSN that was billed is taken off its
+     * invoice by its Credit Note.
+     *
+     * @return list<array{type: string, number: string, date: ?string, note: string, amount: float}>
+     */
+    public static function breakdown(Customer $customer, ?Quotation $except = null): array
+    {
+        $rows = [];
+
         $open = Invoice::query()
             ->with(['payments', 'creditNotes'])
             ->where('customer_id', $customer->id)
             ->whereIn('status', [InvoiceStatus::Confirmed->value, InvoiceStatus::Outstanding->value, InvoiceStatus::PartiallyPaid->value])
+            ->orderBy('invoice_date')->orderBy('id')
             ->get();
-        $invoiced = $open->sum(fn (Invoice $invoice) => max(0, (float) $invoice->total_amount - $invoice->creditedAmount() - (float) $invoice->payments->where('status', 'completed')->sum('amount')));
+
+        foreach ($open as $invoice) {
+            $paid = (float) $invoice->payments->where('status', 'completed')->sum('amount');
+            $credited = $invoice->creditedAmount();
+            $balance = round(max(0, (float) $invoice->total_amount - $credited - $paid), 2);
+
+            if ($balance <= 0) {
+                continue;
+            }
+
+            $rows[] = [
+                'type' => method_exists($invoice, 'documentLabel') ? $invoice->documentLabel() : 'Invoice',
+                'number' => (string) $invoice->number,
+                'date' => $invoice->invoice_date?->format('d/m/Y'),
+                'note' => implode(' · ', array_filter([
+                    'Total RM '.number_format((float) $invoice->total_amount, 2),
+                    $paid > 0 ? 'paid RM '.number_format($paid, 2) : null,
+                    $credited > 0 ? 'credit note RM '.number_format($credited, 2) : null,
+                ])),
+                'amount' => $balance,
+            ];
+        }
 
         $billedCsns = DB::table('invoice_lines')
             ->join('invoices', 'invoices.id', '=', 'invoice_lines.invoice_id')
@@ -109,8 +146,23 @@ class EvaluateCreditEligibility
             ->where('status', '!=', \App\Enums\CsnStatus::Cancelled->value)
             ->when($billedCsns->isNotEmpty(), fn ($q) => $q->whereNotIn('id', $billedCsns))
             ->when($except, fn ($q) => $q->where(fn ($w) => $w->whereNull('quotation_id')->orWhere('quotation_id', '!=', $except->id)))
-            ->sum('total_amount');
+            ->orderBy('id')
+            ->get(['id', 'number', 'total_amount', 'created_at']);
 
-        return round((float) $invoiced + (float) $unbilled, 2);
+        foreach ($unbilled as $csn) {
+            if ((float) $csn->total_amount == 0.0) {
+                continue;
+            }
+
+            $rows[] = [
+                'type' => 'CSN',
+                'number' => (string) $csn->number,
+                'date' => $csn->created_at?->format('d/m/Y'),
+                'note' => 'Not invoiced yet',
+                'amount' => round((float) $csn->total_amount, 2),
+            ];
+        }
+
+        return $rows;
     }
 }

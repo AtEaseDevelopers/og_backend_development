@@ -450,6 +450,19 @@ class OrderDetailData
             );
         }
 
+        // the Credit Notes against the order's bills (an amended lower total, a voided CSN, goods returned)
+        if ($order->invoices->isNotEmpty()) {
+            foreach (\App\Domains\Billing\Models\CreditNote::query()->with('invoice:id,number')->whereIn('invoice_id', $order->invoices->pluck('id'))->orderBy('id')->get() as $creditNote) {
+                $linked[] = $item(
+                    'Credit Note',
+                    $creditNote->number.' · RM '.number_format((float) $creditNote->total_amount, 2).' · against '.$creditNote->invoice?->number,
+                    'Issued',
+                    'done',
+                    $this->pdfUrl('credit-notes', 'creditNote', $creditNote),
+                );
+            }
+        }
+
         foreach ($order->consignmentNotes as $csn) {
             $linked[] = $item('CSN', $csn->number, $csn->status?->getLabel() ?? '—', 'progress', ConsignmentNoteResource::getUrl('view', ['record' => $csn]), [
                 ['label' => 'PDF', 'url' => $this->pdfUrl('consignment-notes', 'consignmentNote', $csn)],
