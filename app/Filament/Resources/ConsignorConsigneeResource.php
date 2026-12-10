@@ -63,8 +63,9 @@ class ConsignorConsigneeResource extends Resource
         $fromCustomer = fn (?ConsignorConsignee $record) => (bool) $record?->isFromCustomer();
 
         return $form->schema([
-            Forms\Components\Section::make()->schema([
-                // the details on the left, Customer tagging on the right (user, 9 Dec 2026)
+            // two sections side by side as the customer's page: the details on the left, Customer tagging on the
+            // right; on the view page each is a card with its own Edit (user, 10 Dec 2026)
+            Forms\Components\Section::make('Consignor / Consignee')->schema([
                 Forms\Components\Group::make([
                     Forms\Components\Placeholder::make('from_customer')
                         ->label('Customer')
@@ -85,6 +86,8 @@ class ConsignorConsigneeResource extends Resource
                         ->searchable(),
                     Forms\Components\Toggle::make('is_active')->label('Active')->default(true)->columnSpanFull(),
                 ])->columns(2),
+            ])->columnSpan(1),
+            Forms\Components\Section::make('Customer tagging')->schema([
                 Forms\Components\Group::make([
                     Forms\Components\Select::make('customers')
                         ->label('Customer tagging')
@@ -99,8 +102,8 @@ class ConsignorConsigneeResource extends Resource
                     // "Search tagged customers": marks the matching tags in the field above (user, 13 Nov 2026)
                     Forms\Components\View::make('filament.forms.components.tag-search'),
                 ]),
-            ])->columns(2),
-        ]);
+            ])->columnSpan(1),
+        ])->columns(['default' => 1, 'lg' => 2]);
     }
 
     public static function table(Table $table): Table

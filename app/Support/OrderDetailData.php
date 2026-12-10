@@ -298,7 +298,7 @@ class OrderDetailData
                 'text' => match ($stage['key']) {
                     'enquiry' => 'Assign a salesperson so the order has an owner, then check the route, quantities and DO number and prepare the customer\'s price.',
                     'quotation' => 'Salesperson assigned. Create the order record(s) and enter the charges.',
-                    'closed' => $stage['hint'],
+                    'closed', 'voided' => $stage['hint'],
                     default => 'Check the route, quantities and DO number, then prepare the customer\'s price.',
                 },
                 'quoted_total' => 'Not priced',

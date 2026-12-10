@@ -268,11 +268,11 @@
                                             <a href="{{ $d['pricing']['records_url'] }}" class="ow-btn ow-btn-primary">Open order →</a>
                                         @elseif ($can['start_pricing'])
                                             <button type="button" wire:click="startPricing" wire:loading.attr="disabled" class="ow-btn ow-btn-primary">Provide pricing →</button>
-                                        @elseif (! $hasOwner && $d['stage']['key'] !== 'closed')
+                                        @elseif (! $hasOwner && ! in_array($d['stage']['key'], ['closed', 'voided'], true))
                                             <button type="button" class="ow-btn ow-btn-primary" disabled title="Assign a salesperson first">Provide pricing →</button>
                                         @endif
                                     </div>
-                                    @if (! $hasOwner && $d['stage']['key'] !== 'closed')
+                                    @if (! $hasOwner && ! in_array($d['stage']['key'], ['closed', 'voided'], true))
                                         <div class="ow-note" style="margin-top:.4rem">Assign a salesperson under Ownership &amp; source to see prices and continue.</div>
                                     @endif
                                 @endif
@@ -310,9 +310,10 @@
                                         @endif
                                     </div>
                                     <div>
-                                        <div class="ow-dt">Payment term</div>
+                                        {{-- "Order type", not "Payment term" (user, 10 Dec 2026) --}}
+                                        <div class="ow-dt">Order type</div>
                                         @if ($this->editingDetails && $can['change_type'])
-                                            <select wire:model="details.order_type" class="ow-select" aria-label="Payment term">
+                                            <select wire:model="details.order_type" class="ow-select" aria-label="Order type">
                                                 @foreach ($this->paymentTermOptions() as $value => $label)
                                                     <option value="{{ $value }}">{{ $label }}</option>
                                                 @endforeach
@@ -322,7 +323,7 @@
                                             <div class="ow-dd">{{ $co['order_type'] }}</div>
                                         @endif
                                     </div>
-                                    <div><div class="ow-dt">Pricing consent</div><div class="ow-dd">{{ $co['consent'] }}</div></div>
+                                    {{-- no Pricing consent row (user, 10 Dec 2026): it is the customer's setting, kept on the customer card --}}
                                     {{-- the day the goods are picked up (client, 18 Nov 2026): CSN management lists the CSN on that day --}}
                                     <div>
                                         <div class="ow-dt">Pickup date</div>

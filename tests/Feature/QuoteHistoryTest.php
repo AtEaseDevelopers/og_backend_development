@@ -42,7 +42,7 @@ class QuoteHistoryTest extends TestCase
             ]],
         ]];
 
-        // numbered when first saved, from its customer and month
+        // numbered when first saved: GENERAL until the customer accepts (user, 10 Dec 2026)
         $quote = Quote::query()->create([
             'company_id' => $customer->company_id, 'branch_id' => $branch->id, 'customer_id' => $customer->id,
             'quote_date' => '2026-10-21', 'status' => Quote::PENDING, 'type' => Quote::TYPE_CUSTOMER,
@@ -50,7 +50,7 @@ class QuoteHistoryTest extends TestCase
             'total_amount' => 45, 'pairs' => $pairs($johor->id, '45'),
         ]);
         $number = $quote->number;
-        $this->assertStringStartsWith('QKL/'.strtoupper($customer->code).'/2610', $number);
+        $this->assertStringStartsWith('QKL/GENERAL/2610', $number);
 
         // an edit that changes nothing leaves no history
         $before = QuoteChangeLog::snapshot($quote);

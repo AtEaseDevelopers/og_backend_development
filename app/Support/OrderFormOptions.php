@@ -65,8 +65,11 @@ class OrderFormOptions
      * list of the branch; null when the address names none. The town after the postcode counts first, then the area
      * named last in the address (a street such as Jalan Ipoh comes before the town). On a KL order an area inside
      * Klang Valley gives Klang Valley, when the list has it.
+     *
+     * $destination (user, 10 Dec 2026): the To area of a consignee / drop-off address, out of the To list - no Klang
+     * Valley there, so "...47000 Sungai Buloh, Selangor" gives Sungai Buloh itself.
      */
-    public static function areaIdFromAddress(?string $address, ?string $branchCode): ?string
+    public static function areaIdFromAddress(?string $address, ?string $branchCode, bool $destination = false): ?string
     {
         $text = mb_strtolower(trim((string) preg_replace('/[ \t]+/', ' ', (string) $address)));
 
@@ -74,9 +77,11 @@ class OrderFormOptions
             return null;
         }
 
-        $names = array_map(fn ($name) => mb_strtolower(trim((string) $name)), static::fromLocationOptions($branchCode));
+        $names = array_map(fn ($name) => mb_strtolower(trim((string) $name)), $destination ? static::locationOptions() : static::fromLocationOptions($branchCode));
 
-        if (($valley = array_search(mb_strtolower(self::KLANG_VALLEY), $names, true)) !== false) {
+        $valley = false;
+
+        if (! $destination && ($valley = array_search(mb_strtolower(self::KLANG_VALLEY), $names, true)) !== false) {
             foreach (self::KLANG_VALLEY_AREAS as $i => $area) {
                 $names['v'.$i] = $area;
             }

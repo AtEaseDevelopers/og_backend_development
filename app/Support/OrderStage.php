@@ -41,6 +41,8 @@ class OrderStage
         // apart (user, 26 Oct 2026): a rejected order can still be edited and sent again; a closed one is finished
         'rejected' => ['label' => 'Rejected', 'color' => 'issue'],
         'closed' => ['label' => 'Closed', 'color' => 'muted'],
+        // a tag of its own, not under Closed (user, 10 Dec 2026)
+        'voided' => ['label' => 'Voided', 'color' => 'muted'],
     ];
 
     /**
@@ -93,7 +95,7 @@ class OrderStage
 
         $stage = match (true) {
             // voided (user, 10 Dec 2026): before the CSN check, a voided order keeps its cancelled CSN
-            $q->voided_at !== null => ['closed', 2, 'Voided', 'gray', 'Voided'.($q->void_reason ? ' · '.$q->void_reason : ''), 'View order', true],
+            $q->voided_at !== null => ['voided', 2, 'Voided', 'gray', 'Voided'.($q->void_reason ? ' · '.$q->void_reason : ''), 'View order', true],
             $status === QuotationStatus::Converted || $hasCsn =>['csn', 6, 'CSN created', 'done', 'Released · Continue in CSN management', 'View CSN', false],
             // a Store order paid / released: its CSN waits for the goods at the store (user, 21 Oct 2026)
             $status === QuotationStatus::Confirmed && $billing === BillingStatus::Generated && $q->awaitsItem() => ['item', 5, 'Pending item', 'action', 'Paid · Waiting for the goods at the store · Confirm when they are in', 'Ready for CSN', false],
@@ -158,7 +160,7 @@ class OrderStage
             return ['key' => 'paid', 'label' => 'Paid', 'color' => 'done', 'method' => $method, 'hint' => 'Paid RM '.number_format($paid, 2)];
         }
 
-        if (in_array($stage['key'], ['quotation', 'awaiting_customer', 'closed'], true) && $paid <= 0) {
+        if (in_array($stage['key'], ['quotation', 'awaiting_customer', 'closed', 'voided'], true) && $paid <= 0) {
             return ['key' => 'not_requested', 'label' => 'Not requested', 'color' => 'progress', 'method' => $method, 'hint' => 'After confirmation'];
         }
 

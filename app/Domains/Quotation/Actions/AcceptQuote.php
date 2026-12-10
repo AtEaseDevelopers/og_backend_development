@@ -50,9 +50,13 @@ class AcceptQuote
             $branch = $quote->branch ?? throw new InvalidArgumentException('the quotation has no company');
             $company = $quote->company_id ? Company::query()->find($quote->company_id) : $branch->defaultCompany();
             $customer = $quote->customer ?? $this->customerFromLead($quote, $branch, $company);
+            // accepted: the customer's debtor code takes the place of GENERAL in the number (user, 10 Dec 2026),
+            // before the special prices are saved - they name the quotation they come from
+            $quote->number = $quote->acceptedNumber((string) $customer->code);
             $prices = $this->saveSpecialPrices($quote, $customer, $branch);
 
             $quote->update([
+                'number' => $quote->number,
                 'customer_id' => $customer->id,
                 'accepted_by' => trim($acceptedBy),
                 'accepted_at' => now(),

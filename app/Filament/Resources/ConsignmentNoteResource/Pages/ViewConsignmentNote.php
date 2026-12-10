@@ -65,10 +65,12 @@ class ViewConsignmentNote extends ViewRecord
                     }
                 }),
             // goods given back to the customer (client, 6 Dec 2026): the slip to sign, then - when the invoice amount
-            // changes - a Credit Note from it
-            Actions\ActionGroup::make([
+            // changes - a Credit Note from it. Two buttons of their own, no "Goods return" menu (user, 10 Dec 2026);
+            // Issue Credit Note shows once a slip waits for one
+            ...[
                 Actions\Action::make('goodsReturnSlip')
                     ->label('Goods Return Slip')
+                    ->color('gray')
                     ->icon('heroicon-o-arrow-uturn-left')
                     ->modalHeading('Goods Return Slip')
                     ->modalSubmitActionLabel('Create slip')
@@ -113,6 +115,7 @@ class ViewConsignmentNote extends ViewRecord
                     }),
                 Actions\Action::make('issueCreditNote')
                     ->label('Issue Credit Note')
+                    ->color('gray')
                     ->icon('heroicon-o-receipt-refund')
                     ->modalHeading('Issue Credit Note')
                     ->modalSubmitActionLabel('Issue Credit Note')
@@ -171,7 +174,7 @@ class ViewConsignmentNote extends ViewRecord
                             Notification::make()->title($e->getMessage())->danger()->send();
                         }
                     }),
-            ])->label('Goods return')->icon('heroicon-o-arrow-uturn-left')->color('gray')->button(),
+            ],
             Actions\Action::make('assignLorry')
                 ->label('Assign to Lorry')
                 ->icon('heroicon-o-truck')

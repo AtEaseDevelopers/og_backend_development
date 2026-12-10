@@ -31,7 +31,6 @@ class QuoteSpecialPriceTest extends TestCase
         $quote = Quote::query()->create([
             'company_id' => $customer->company_id,
             'branch_id' => $branch->id,
-            'number' => 'Q-TEST-1',
             'customer_id' => $customer->id,
             'quote_date' => '2026-10-21',
             'status' => Quote::PENDING,
@@ -57,7 +56,11 @@ class QuoteSpecialPriceTest extends TestCase
             ]],
         ]);
 
+        // GENERAL in the number until accepted, then the customer's debtor code (user, 10 Dec 2026)
+        $this->assertStringContainsString('/GENERAL/', $quote->number);
         app(AcceptQuote::class)->execute($quote, 'Ms Tan');
+        $this->assertStringContainsString('/'.strtoupper((string) $quote->fresh()->customer->code).'/', $quote->fresh()->number);
+        $this->assertStringNotContainsString('GENERAL', $quote->fresh()->number);
 
         $uom = Uom::query()->where('name', 'Steel Drum · up to 200 kg')->firstOrFail();
         $this->assertSame(Uom::ITEM, $uom->category);
@@ -71,7 +74,7 @@ class QuoteSpecialPriceTest extends TestCase
         $this->assertNull($tiers[1]->max_qty);
         $this->assertEquals(250, (float) $tiers[0]->pickup_min_charge);
         $this->assertSame('Johor', $tiers[0]->pickup_location);
-        $this->assertSame('Quotation '.$quote->number, $tiers[0]->source);
+        $this->assertSame('Quotation '.$quote->fresh()->number, $tiers[0]->source);
         // effective from the day the customer accepted, no expiry
         $this->assertSame(today()->toDateString(), $tiers[0]->effective_from?->toDateString());
         $this->assertNull($tiers[0]->expires_on);

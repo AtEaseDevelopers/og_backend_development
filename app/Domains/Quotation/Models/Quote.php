@@ -82,6 +82,22 @@ class Quote extends Model
         return $number;
     }
 
+    /**
+     * The number once the customer accepted (user, 10 Dec 2026): GENERAL (or a lead's "L" + id of an older quotation)
+     * replaced by the customer's debtor code - QKL/GENERAL/2612-2 becomes QKL/3000-A001/2612. A number already of
+     * that customer, or in an older format, is kept.
+     */
+    public function acceptedNumber(string $customerCode): string
+    {
+        $code = strtoupper(trim($customerCode));
+
+        if ($code === '' || ! preg_match('~^Q[^/]+/(.+)/\d{4}(-\d+)?$~', (string) $this->number, $m) || strtoupper($m[1]) === $code) {
+            return (string) $this->number;
+        }
+
+        return static::nextNumber($this->branch_id, $code, $this->quote_date, $this->id);
+    }
+
     /** The party part of the quotation number: the customer's debtor code, a lead's "L" + id, else blank (GENERAL). */
     public function numberParty(): ?string
     {
@@ -94,10 +110,11 @@ class Quote extends Model
 
     protected static function booted(): void
     {
-        // a new quotation is numbered from its customer and month (QXX/DebtorCode/YYMM); a saved one keeps its number
+        // a new quotation is numbered QXX/GENERAL/YYMM, whoever it is for (user, 10 Dec 2026); "Accept by customer"
+        // puts the customer's debtor code in place of GENERAL (acceptedNumber)
         static::creating(function (self $quote): void {
             if (blank($quote->number)) {
-                $quote->number = static::nextNumber($quote->branch_id, $quote->numberParty(), $quote->quote_date);
+                $quote->number = static::nextNumber($quote->branch_id, null, $quote->quote_date);
             }
         });
     }

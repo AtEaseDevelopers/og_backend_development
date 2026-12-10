@@ -442,7 +442,7 @@ class CreateOrder extends Page
         if ($address !== '') {
             $pair['drop_off_preset'] = OrderFormOptions::NEW_ADDRESS;
             $pair['drop_off_location'] = $address;
-            $area = OrderFormOptions::areaIdFromAddress($address, CurrentCompany::branch()?->code);
+            $area = OrderFormOptions::areaIdFromAddress($address, CurrentCompany::branch()?->code, destination: true);
 
             if ($area !== null) {
                 $pair['to_location_id'] = $area;
@@ -1995,11 +1995,11 @@ class CreateOrder extends Page
                 $pair['drop_off_location'] = (string) $party->address;
             }
 
-            // the To: the consignee's area; a consignee saved without one takes the area named in its address
-            // (user, 9 Dec 2026, as the From of a consignor). It can still be changed.
-            $area = $party->location_id
-                ? (string) $party->location_id
-                : OrderFormOptions::areaIdFromAddress($party->address, CurrentCompany::branch()?->code);
+            // the To: the area named in the consignee's address (user, 10 Dec 2026: an address in Sungai Buloh
+            // showed the saved area Kuala Lumpur); an address that names none: the consignee's saved area. It can
+            // still be changed.
+            $area = OrderFormOptions::areaIdFromAddress($party->address, CurrentCompany::branch()?->code, destination: true)
+                ?? ($party->location_id ? (string) $party->location_id : null);
 
             if ($deliver && filled($area) && (string) $area !== (string) ($pair['to_location_id'] ?? '')) {
                 $pair['to_location_id'] = (string) $area;

@@ -181,6 +181,9 @@ class UomResource extends Resource
         // upper limits as the database columns hold (user, 10 Nov 2026: a larger number stopped the save with an error page)
         $money = fn (string $name, string $label) => Forms\Components\TextInput::make($name)->label($label)->numeric()->minValue(0)->maxValue(self::MAX_MONEY)->prefix('RM');
         $ranges = [];
+        // the quantity ranges as on Create quotation (user, 10 Dec 2026): a table of Qty from, Qty to, Price - the
+        // headings once on top, a line per range, the next line showing once the one before it is filled
+        $asTable = $columns['ranges'] > 1;
 
         foreach (array_slice(UomPriceRows::RANGES, 0, $columns['ranges']) as $i => $letter) {
             $upper = strtoupper($letter);
@@ -208,8 +211,27 @@ class UomResource extends Resource
             $price = $money("range_{$letter}_price", "Price for This Range (RM) {$upper}")
                 ->requiredWith("range_{$letter}_from");
             // a fixed amount on top of price × quantity (user, 29 Oct 2026): the client's "(250+4.0X)"
-            $fixed = $money("range_{$letter}_fixed", "Fixed Charge (RM) {$upper}")
-                ->helperText('Optional: added once on top of the price × quantity, printed as "(250+4.0X)".');
+            $fixed = $money("range_{$letter}_fixed", "Fixed Charge (RM) {$upper}");
+
+            if ($asTable) {
+                $shown = fn (Forms\Get $get): bool => $previous === null
+                    || filled($get("range_{$previous}_price"))
+                    || collect(['from', 'to', 'price', 'fixed'])->contains(fn (string $part) => filled($get("range_{$letter}_{$part}")));
+
+                foreach ([[$from, 'Qty from'], [$to, 'Qty to'], [$price, 'Price (RM)'], [$fixed, 'Fixed charge (RM)']] as [$field, $heading]) {
+                    if ($field === null) {
+                        continue;
+                    }
+
+                    // the message of a wrong value still names its range ("Quantity From B")
+                    $field->validationAttribute($field->getLabel())->label($heading)->hiddenLabel($previous !== null)
+                        ->visible($shown)->dehydratedWhenHidden();
+                }
+
+                $price->live(onBlur: true);
+            } else {
+                $fixed->helperText('Optional: added once on top of the price × quantity, printed as "(250+4.0X)".');
+            }
 
             if ($previous === null) {
                 $from->required()->default(1);
@@ -273,8 +295,13 @@ class UomResource extends Resource
                 $columns['expiry'] ? Forms\Components\DatePicker::make('expires_on')->label('Expiry Date')->native(false)->displayFormat('d/m/Y')->afterOrEqual('effective_from') : null,
             ]))),
             Forms\Components\Fieldset::make($columns['ranges'] > 1 ? 'Quantity ranges' : 'Quantity and price')
-                ->schema($ranges)
-                ->columns($columns['quantity_to'] ? 3 : 2),
+                ->schema($asTable ? [
+                    ...$ranges,
+                    Forms\Components\Placeholder::make('ranges_note')->hiddenLabel()->columnSpanFull()
+                        ->content('A line per quantity range; fill a line and the next one shows. Qty to empty = and above. Fixed charge is optional: added once on top of the price × quantity, printed as "(250+4.0X)".'),
+                ] : $ranges)
+                ->columns($asTable ? array_fill_keys(['default', 'sm', 'md', 'lg', 'xl', '2xl'], $columns['quantity_to'] ? 4 : 3) : ($columns['quantity_to'] ? 3 : 2))
+                ->extraAttributes($asTable ? ['class' => 'og-range-table'] : []),
             Forms\Components\Hidden::make('source'),
         ];
     }
