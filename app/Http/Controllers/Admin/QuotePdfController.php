@@ -104,9 +104,24 @@ class QuotePdfController
             'blocks' => $blocks = $this->blocks($record),
             'tables' => $this->rateTables($record),
             // the drop-off minimums are lines here too (client, 9 Dec 2026), not a row under every product
-            'minimums' => [...$this->minimumNotes($record, $blocks), ...\App\Support\QuoteExtraCharges::dropOffNotes((array) $record->pairs)],
-            // the additional charges block (user, 25 Nov 2026): each pickup point's pick-up minimum plus its extra charges
-            'extraCharges' => array_map(fn (array $line) => $line['label'].' ADD(+)  '.$this->rm($line['amount']).' PER SERVICE', \App\Support\QuoteExtraCharges::lines((array) $record->pairs, ((array) $record->form)['pickups'] ?? null, ((array) $record->form)['pickup_min_charge'] ?? null)),
+            // the notes in the client's order (client via user, 10 Dec 2026): the pick-up minimum, then a pickup point
+            // that costs more as "Minimum charges per pick up RM 350.00 - RAWANG" (it was the bold line "PICK UP POINT
+            // RAWANG ADD(+) RM 350.00 PER SERVICE"), then the drop-off type minimums, then the drop-off locations'
+            'minimums' => (function () use ($record, $blocks): array {
+                $notes = $this->minimumNotes($record, $blocks);
+                $pickups = array_values(array_filter(
+                    \App\Support\QuoteExtraCharges::lines((array) $record->pairs, ((array) $record->form)['pickups'] ?? null, ((array) $record->form)['pickup_min_charge'] ?? null),
+                    fn (array $line) => (float) ($line['extra'] ?? 0) > 0,
+                ));
+
+                return [
+                    ...array_slice($notes, 0, 1),
+                    ...array_map(fn (array $line) => 'Minimum charges per pick up '.$this->rm($line['amount']).' - '.trim(preg_replace('/^PICK UP POINT /', '', (string) $line['label'])), $pickups),
+                    ...array_slice($notes, 1),
+                    ...\App\Support\QuoteExtraCharges::dropOffNotes((array) $record->pairs),
+                ];
+            })(),
+            'extraCharges' => [],
         ])->setPaper('a4');
 
         return \App\Support\PdfPageNumbers::stamp($pdf, capitals: true); // Page X of Y bottom right (client, 5 Nov 2026)

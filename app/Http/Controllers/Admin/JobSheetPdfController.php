@@ -150,6 +150,7 @@ class JobSheetPdfController
 
         $pdf = Pdf::loadView('pdf.job-sheet', [
             'companyName' => strtoupper($company?->name ?? $sheet->operatingBranch?->company_name ?? 'O & G TRANSPORT'),
+            'letterhead' => static::letterhead($sheet, $company),
             'sheet' => [
                 'number' => $sheet->number,
                 'date' => $sheet->operating_date?->format('d/m/Y'),
@@ -168,5 +169,38 @@ class JobSheetPdfController
         ])->setPaper('a4'); // portrait (client, 13 Nov 2026)
 
         return \App\Support\PdfPageNumbers::stamp($pdf); // Page X of Y bottom right (client, 5 Nov 2026)
+    }
+
+    /**
+     * The letterhead of the job's branch (user, 10 Dec 2026; Master Data -> Branches -> Letterhead), for the Job Sheet
+     * only: the branch with the job's Branch code (KL, JB ...) in the job's company, else the branch most of the
+     * job's CSNs belong to. Null = none keyed in, the company name prints as before.
+     *
+     * @return list<string>|null
+     */
+    public static function letterhead(\App\Domains\Dispatch\Models\JobSheet $sheet, $company): ?array
+    {
+        $branches = \App\Domains\MasterData\Models\SaLocation::query()->withoutGlobalScopes()
+            ->whereNotNull('letterhead')->where('letterhead', '!=', '')
+            ->when($company?->id ?? $sheet->company_id, fn ($q, $id) => $q->where('company_id', $id))
+            ->orderBy('id')->get();
+
+        if ($branches->isEmpty()) {
+            return null;
+        }
+
+        $code = strtoupper((string) ($sheet->operatingBranch?->code ?? ''));
+        $branch = $branches->first(fn ($b) => $code !== '' && in_array($code, [strtoupper((string) $b->code), strtoupper((string) $b->csn_prefix)], true));
+
+        if (! $branch) {
+            $ids = \App\Domains\Consignment\Models\ConsignmentNote::query()->withoutGlobalScopes()
+                ->whereIn('id', $sheet->deliveryOrders()->pluck('consignment_note_id')->filter())
+                ->whereNotNull('sa_location_id')->pluck('sa_location_id')->countBy()->sortDesc()->keys();
+            $branch = $ids->map(fn ($id) => $branches->firstWhere('id', $id))->filter()->first();
+        }
+
+        $lines = $branch ? array_values(array_filter(array_map('trim', preg_split('/\R/', (string) $branch->letterhead)), 'strlen')) : [];
+
+        return $lines !== [] ? $lines : null;
     }
 }

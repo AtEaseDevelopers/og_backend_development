@@ -58,6 +58,34 @@ class ViewCommissionBatch extends ViewRecord
         }
     }
 
+    /**
+     * The PO of every lorry ticked on the batch page (user, 10 Dec 2026): each lorry's commission is saved as it
+     * stands and its Purchase Order (PO) generated, as Save on the lorry's own page does.
+     *
+     * @param  list<int|string>  $lorryIds
+     */
+    public function generateLorryPos(array $lorryIds): void
+    {
+        try {
+            $lines = \App\Domains\Commission\Models\CommissionLineItem::query()
+                ->whereIn('lorry_id', array_map('intval', $lorryIds))
+                ->where('is_hidden', false)
+                ->whereIn('commission_slip_id', $this->record->slips()->select('id'))
+                ->get();
+
+            if ($lines->isEmpty()) {
+                throw new \InvalidArgumentException('Tick at least one lorry.');
+            }
+
+            $slips = app(\App\Domains\Commission\Actions\SaveCommissionLines::class)
+                ->execute($this->record, $lines->mapWithKeys(fn ($line) => [(string) $line->id => number_format((float) $line->amount, 2, '.', '')])->all());
+            $lorries = $lines->pluck('lorry_id')->unique()->count();
+            Notification::make()->title('PO generated for '.$lorries.' lorr'.($lorries === 1 ? 'y' : 'ies').' ('.$slips->count().' PO)')->success()->send();
+        } catch (Throwable $e) {
+            Notification::make()->title($e->getMessage())->danger()->send();
+        }
+    }
+
     protected function getHeaderActions(): array
     {
         return [

@@ -40,7 +40,8 @@
         <div class="doc">
             <table class="top">
                 <tr>
-                    <td class="company">{{ $companyName }}</td>
+                    {{-- the branch's letterhead when it has one (user, 10 Dec 2026), else the company name --}}
+                    <td class="company">@if (! empty($letterhead)){{ $letterhead[0] }}@foreach (array_slice($letterhead, 1) as $line)<div style="font-size:9.5px;font-weight:normal">{{ $line }}</div>@endforeach @else{{ $companyName }}@endif</td>
                     <td class="printed">Date: {{ $printedAt }}</td>
                 </tr>
             </table>

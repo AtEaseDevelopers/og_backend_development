@@ -1276,7 +1276,12 @@ class CreateQuotation extends CreateOrder
     /** Section 3, the result: the drop-off minimums keyed in on section 2's price rows. @return list<array{label: string, amount: float}> */
     public function dropOffMinimumLines(array $pairs): array
     {
-        return \App\Support\QuoteExtraCharges::dropOffMinimums($pairs);
+        // only the Default rows (user, 10 Dec 2026): a drop-off type (Shopping Centre, Construction Site ...) is listed
+        // once under the table, in general ("Minimum drop-off charge to shopping centre RM 60.00 per trip")
+        return array_values(array_map(
+            fn (array $line) => ['label' => $line['label'], 'amount' => $line['amount']],
+            array_filter(\App\Support\QuoteExtraCharges::dropOffMinimums($pairs, true), fn (array $line) => $line['type'] === 'default'),
+        ));
     }
 
     /** "+ Add range": the next quantity range of a row's special price block is shown (range A always is). */
@@ -1584,7 +1589,7 @@ class CreateQuotation extends CreateOrder
                         // the site minimums of section 3, only of the types still in section 2 (user, 8 Dec 2026)
                         'drop_off_type_min' => $this->dropOffTypeMinimums(),
                         // the site minimum lines to print: the ticked types still in section 2
-                        'site_min_note' => array_map(fn () => true, array_filter(array_intersect_key((array) ($this->form['site_min_note'] ?? []), $this->dropOffMinimumTypes($this->pairs) + ($this->usesConstructionSite($this->pairs) ? ['construction' => 1] : [])))),
+                        'site_min_note' => array_map(fn () => true, array_filter(array_intersect_key((array) ($this->form['site_min_note'] ?? []), $this->dropOffMinimumTypes($this->pairs) + ['construction' => 1]))),
                     ],
                     'pairs' => $this->quotePairs(),
                     'total_amount' => $this->pairTotals()['total'],

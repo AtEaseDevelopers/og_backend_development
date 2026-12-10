@@ -66,6 +66,7 @@ class CustomerResource extends Resource
                     // THREE cards, as the client's Customer Master Data V2 (client, 23 Nov 2026: it still showed six): the
                     // billing address, contact and tax fields are in Account; no E-invoice buyer card (it repeated the
                     // billing address and TIN) and no Charge SST (it follows the SST tax code)
+                    Infolists\Components\Group::make([
                     Infolists\Components\Section::make('Account')->icon('heroicon-o-identification')->headerActions([static::editCard('account')])->schema(static::cardSchema('account', [
                         Infolists\Components\TextEntry::make('code')->label('Debtor account code'),
                         Infolists\Components\TextEntry::make('default_order_type')->label('Debtor type')->badge()
@@ -93,7 +94,14 @@ class CustomerResource extends Resource
                             ->formatStateUsing(fn (?string $state) => $state === 'active' ? 'Active' : 'Inactive')
                             ->color(fn (?string $state) => $state === 'active' ? 'success' : 'gray'),
                         Infolists\Components\TextEntry::make('salesperson.name')->label('Salesperson')->placeholder('—'),
-                    ]))->compact()->inlineLabel()->columns(1)->columnSpan(1),
+                    ]))->compact()->inlineLabel()->columns(1),
+                    Infolists\Components\Section::make('Notes')->icon('heroicon-o-chat-bubble-bottom-center-text')->headerActions([static::editCard('notes')])->schema(static::cardSchema('notes', [
+                        Infolists\Components\TextEntry::make('account_opening_date')->label('Account opening date')->date('d/m/Y')->placeholder('—'),
+                        Infolists\Components\TextEntry::make('mailing_address')->label('Mailing address')->placeholder('—'),
+                        Infolists\Components\TextEntry::make('mailing_statement_remark')->label('Mailing statement remarks')->placeholder('—'),
+                        Infolists\Components\TextEntry::make('own_note')->label('Internal office note')->placeholder('—'),
+                    ]))->compact()->inlineLabel()->columns(1),
+                    ])->columnSpan(1),
                     Infolists\Components\Group::make([
                     Infolists\Components\Section::make('Credit term')->icon('heroicon-o-banknotes')->headerActions([static::editCard('credit')])->schema(static::cardSchema('credit', [
                         Infolists\Components\TextEntry::make('credit_term_days')->label('Credit term')
@@ -110,12 +118,12 @@ class CustomerResource extends Resource
                     Infolists\Components\Section::make('Credit limit now')->icon('heroicon-o-scale')->schema([
                         Infolists\Components\ViewEntry::make('credit_usage')->hiddenLabel()->view('filament.infolists.customer-credit-usage'),
                     ])->compact(),
-                    Infolists\Components\Section::make('Notes')->icon('heroicon-o-chat-bubble-bottom-center-text')->headerActions([static::editCard('notes')])->schema(static::cardSchema('notes', [
-                        Infolists\Components\TextEntry::make('account_opening_date')->label('Account opening date')->date('d/m/Y')->placeholder('—'),
-                        Infolists\Components\TextEntry::make('mailing_address')->label('Mailing address')->placeholder('—'),
-                        Infolists\Components\TextEntry::make('mailing_statement_remark')->label('Mailing statement remarks')->placeholder('—'),
-                        Infolists\Components\TextEntry::make('own_note')->label('Internal office note')->placeholder('—'),
-                    ]))->compact()->inlineLabel()->columns(1),
+                    // cash received on Cash Bills, a card of its own (user, 10 Dec 2026); shown when there is any
+                    Infolists\Components\Section::make('Cash received')->icon('heroicon-o-banknotes')
+                        ->visible(fn (Customer $record) => \App\Domains\Billing\Models\Invoice::query()->where('customer_id', $record->id)->where('type', 'cash_bill')->where('status', '!=', 'cancelled')->whereHas('payments', fn ($q) => $q->where('status', 'completed'))->exists())
+                        ->schema([
+                            Infolists\Components\ViewEntry::make('cash_received')->hiddenLabel()->view('filament.infolists.customer-cash-received'),
+                        ])->compact(),
                     ]),
                     ]),
                 ]),

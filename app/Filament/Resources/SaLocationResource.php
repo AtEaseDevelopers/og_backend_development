@@ -71,6 +71,12 @@ class SaLocationResource extends Resource
                 Forms\Components\Textarea::make('address')
                     ->helperText('Also the store address: a Store order from this branch uses it as the pickup location.')
                     ->columnSpanFull(),
+                // the branch's own letterhead (user, 10 Dec 2026): the top of the Job Sheet PDF only
+                Forms\Components\Textarea::make('letterhead')
+                    ->label('Letterhead')
+                    ->rows(4)
+                    ->helperText('Printed at the top of the Job Sheet PDF only, for a job of this branch. First line = the name in bold; the next lines (registration no., address, tel) under it. Empty = the company name, as before.')
+                    ->columnSpanFull(),
                 Forms\Components\Toggle::make('is_active')->default(true),
             ])->columns(2),
         ]);

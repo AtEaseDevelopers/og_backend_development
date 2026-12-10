@@ -36,18 +36,6 @@
         </div>
     </div>
 
-    <div class="dm-stats-grid">
-        @foreach ($statCards as $card)
-            <div class="dm-stat-card">
-                <span class="dm-stat-label">{{ $card['label'] }}</span>
-                <span @class([
-                    'dm-stat-value',
-                    'dm-stat-value-' . $card['tone'],
-                ])>{{ number_format($stats[$card['key']] ?? 0) }}</span>
-            </div>
-        @endforeach
-    </div>
-
     <div class="dm-filter-card">
         <div class="dm-filter-title">Search & Filters</div>
         <form wire:submit="applyFilters" class="dm-filter-grid">
@@ -60,15 +48,6 @@
                 <select id="filterBranchId" wire:model.defer="filterBranchId" class="dm-filter-input">
                     <option value="">All Companies</option>
                     @foreach ($this->branchFilterOptions() as $value => $label)
-                        <option value="{{ $value }}">{{ $label }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="dm-filter-field">
-                <label class="dm-filter-label" for="filterStatus">Status</label>
-                <select id="filterStatus" wire:model.defer="filterStatus" class="dm-filter-input">
-                    <option value="">All Statuses</option>
-                    @foreach ($this->statusFilterOptions() as $value => $label)
                         <option value="{{ $value }}">{{ $label }}</option>
                     @endforeach
                 </select>
@@ -117,18 +96,37 @@
         </form>
     </div>
 
+    {{-- the status tags filter the table and carry the day's count (user, 10 Dec 2026) --}}
     <div class="dm-legend">
         <span class="dm-legend-title">Task Status Overview</span>
         <div class="dm-legend-items">
+            <button type="button" wire:click="setStatus('')" @class(['dm-legend-badge', 'dm-legend-badge-gray', 'dm-tag', 'dm-tag-on' => blank($filterStatus)])>All <span class="dm-tag-n">{{ number_format($stats['total'] ?? 0) }}</span></button>
             @foreach ($legend as $item)
-                <span @class([
+                <button type="button" wire:click="setStatus('{{ $item['value'] }}')" @class([
                     'dm-legend-badge',
                     'dm-legend-badge-' . ($item['color'] ?? 'gray'),
-                ])>{{ $item['label'] ?? '—' }}</span>
+                    'dm-tag',
+                    'dm-tag-on' => $filterStatus === $item['value'],
+                ])>{{ $item['label'] ?? '—' }} <span class="dm-tag-n">{{ number_format($stats['by_status'][$item['value']] ?? 0) }}</span></button>
             @endforeach
         </div>
     </div>
 
+    {{-- the table shown: the tasks (default) or the task alert --}}
+    <div class="dm-legend">
+        <div class="dm-legend-items">
+            <button type="button" wire:click="setTableTab('tasks')" @class(['dm-legend-badge', 'dm-legend-badge-gray', 'dm-tag', 'dm-tag-on' => $tableTab !== 'alert'])>Tasks <span class="dm-tag-n">{{ number_format(count($tasks)) }}</span></button>
+            <button type="button" wire:click="setTableTab('alert')" @class(['dm-legend-badge', 'dm-legend-badge-danger', 'dm-tag', 'dm-tag-on' => $tableTab === 'alert'])>Task alert <span class="dm-tag-n">{{ number_format($incompleteCount) }}</span></button>
+        </div>
+    </div>
+    <style>
+        .dm-tag { cursor: pointer; border: 1px solid transparent; opacity: .75; }
+        .dm-tag:hover { opacity: 1; }
+        .dm-tag-on { opacity: 1; border-color: currentColor; box-shadow: 0 0 0 1px currentColor; }
+        .dm-tag-n { font-weight: 700; margin-left: .3rem; }
+    </style>
+
+    @if ($tableTab !== 'alert')
     <div class="dm-table-card">
         <div class="dm-table-wrap">
             <table data-og-xtable class="dm-table">
@@ -177,7 +175,13 @@
         </div>
     </div>
 
-    @if ($showAlert)
+    @endif
+
+    @if ($tableTab === 'alert' && ! $showAlert)
+        <div class="dm-table-card"><div class="dm-empty" style="padding:1rem">No task alert for {{ $selectedDateLabel }}: nothing is left not completed.</div></div>
+    @endif
+
+    @if ($tableTab === 'alert' && $showAlert)
         <div class="dm-alert-card">
             <div class="dm-alert-header">
                 <div class="dm-alert-title-wrap">

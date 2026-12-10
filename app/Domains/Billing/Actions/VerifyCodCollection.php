@@ -64,8 +64,12 @@ class VerifyCodCollection
             if ($shortage > 0 && $payment->driver_id) {
                 PaymentVoucher::query()->create([
                     'number' => $this->numbering->next($payment->source_branch_id, DocumentType::PaymentVoucher),
+                    'company_id' => $payment->company_id,
                     'source_branch_id' => $payment->source_branch_id,
                     'driver_id' => $payment->driver_id,
+                    'payment_id' => $payment->id,
+                    'expected_amount' => $recorded,
+                    'received_amount' => $received,
                     'amount' => $shortage,
                     'reason' => 'COD shortage / employee recoverable',
                     'status' => 'issued',

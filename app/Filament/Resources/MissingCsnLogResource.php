@@ -28,11 +28,11 @@ class MissingCsnLogResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-exclamation-circle';
 
-    protected static ?string $navigationGroup = 'Delivery';
+    protected static ?string $navigationGroup = 'Dispatch';
 
     protected static ?string $navigationLabel = 'Missing CSNs';
 
-    protected static ?int $navigationSort = 42;
+    protected static ?int $navigationSort = 58;
 
     public static function form(Form $form): Form
     {

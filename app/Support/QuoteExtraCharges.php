@@ -75,7 +75,8 @@ class QuoteExtraCharges
     public static function siteNotes(array $pairs, array $form, bool $priceList, float $construction): array
     {
         $rm = fn (float $amount) => 'RM '.number_format($amount, 2, '.', '');
-        $line = fn (string $site, float $amount) => 'Minimum charge to '.$site.($priceList ? ' is ' : ' ').$rm($amount).' per trip';
+        // "Minimum drop-off charge to shopping centre RM 60.00 per trip" (client via user, 10 Dec 2026: 'drop-off' added)
+        $line = fn (string $site, float $amount) => 'Minimum drop-off charge to '.$site.($priceList ? ' is ' : ' ').$rm($amount).' per trip';
 
         if (! array_key_exists('site_min_note', $form)) {
             return [$line('construction site', $construction)];
@@ -87,7 +88,9 @@ class QuoteExtraCharges
         foreach (\App\Enums\DropOffType::options() as $type => $label) {
             // only the construction site minimum has a tick (user, 9 Dec 2026): any other type's is printed whenever
             // it has an amount
-            if ($type === 'default' || ! in_array($type, $used, true) || ($type === 'construction' && empty(((array) $form['site_min_note'])[$type]))) {
+            // the construction site minimum: its tick alone decides (client via user, 10 Dec 2026), whether or not a
+            // Construction Site row is in section 2
+            if ($type === 'default' || ($type === 'construction' ? empty(((array) $form['site_min_note'])[$type]) : ! in_array($type, $used, true))) {
                 continue;
             }
 

@@ -41,6 +41,21 @@ class DeliveryMonitoring extends Page
 
     public ?string $filterLorryId = null;
 
+    /** The table shown: the day's tasks, or the 4PM incomplete task alert (user, 10 Dec 2026). */
+    public string $tableTab = 'tasks';
+
+    /** A status tag over the table: that status only; '' = every status. */
+    public function setStatus(?string $status): void
+    {
+        $this->filterStatus = filled($status) ? $status : null;
+        $this->tableTab = 'tasks';
+    }
+
+    public function setTableTab(string $tab): void
+    {
+        $this->tableTab = $tab === 'alert' ? 'alert' : 'tasks';
+    }
+
     public function mount(): void
     {
         $this->filterDeliveryDate = now()->format('Y-m-d');

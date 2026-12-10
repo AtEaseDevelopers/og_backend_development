@@ -53,7 +53,15 @@
 @if ($byLorry->isEmpty())
     <p class="text-sm text-gray-500 dark:text-gray-400">No commission line yet: the returned CSNs' deliveries have no driver, or no CSN was returned before the cutoff.</p>
 @else
-    <div class="cbl-panel">
+    {{-- tick lorries and generate their PO in one go (user, 10 Dec 2026), while the batch is a draft --}}
+    <div class="cbl-panel" x-data="{ picked: [], busy: false }">
+        @if ($editable)
+            <div class="cbl-filters" x-show="picked.length" x-cloak style="margin-bottom:.5rem">
+                <span x-text="picked.length + ' lorr' + (picked.length === 1 ? 'y' : 'ies') + ' ticked'"></span>
+                <button type="button" class="cbl-export" style="margin-left:0" x-bind:disabled="busy"
+                    x-on:click="busy = true; $wire.generateLorryPos(picked).then(() => { picked = []; busy = false })">Generate PO</button>
+            </div>
+        @endif
         @if ($companies->isNotEmpty() || $lorryNumbers->isNotEmpty())
             <div class="cbl-filters" data-cbl-pdf="{{ route('filament.admin.commission-batches.lorries.pdf', ['tenant' => \Filament\Facades\Filament::getTenant(), 'batch' => $batch->id]) }}">
                 <label>Lorry
@@ -77,6 +85,9 @@
             <table class="cbl-table">
                 <thead>
                     <tr>
+                        @if ($editable)
+                            <th style="width:1%"><input type="checkbox" aria-label="Tick every lorry" x-on:change="picked = $el.checked ? [...$root.querySelectorAll('tbody tr')].filter(r => r.style.display !== 'none').map(r => r.querySelector('[data-cbl-pick]')?.value).filter(Boolean) : []"></th>
+                        @endif
                         <th>Lorry</th>
                         <th>Lorry company</th>
                         <th>Company</th>
@@ -105,6 +116,9 @@
                             $totals['commission'] += $commission;
                         @endphp
                         <tr data-lorry-id="{{ $lorryId }}" data-lorry="{{ $lorry?->registration_no }}" data-company="{{ $company?->lorry_company }}" @if ($url) onclick="window.location='{{ $url }}'" title="Open lorry {{ $lorry?->registration_no }}" @endif>
+                            @if ($editable)
+                                <td onclick="event.stopPropagation()" style="cursor:default">@if ($lorryId)<input type="checkbox" data-cbl-pick value="{{ $lorryId }}" x-model="picked" aria-label="Tick lorry {{ $lorry?->registration_no }}">@endif</td>
+                            @endif
                             <td><strong>{{ $lorry?->registration_no ?? 'No lorry' }}</strong></td>
                             <td>
                                 {{ $company?->lorry_company ?: '—' }}
@@ -143,7 +157,7 @@
                 </tbody>
                 <tfoot>
                     <tr>
-                        <td colspan="6"><strong>{{ $byLorry->count() }} lorr{{ $byLorry->count() === 1 ? 'y' : 'ies' }}</strong></td>
+                        <td colspan="{{ $editable ? 7 : 6 }}"><strong>{{ $byLorry->count() }} lorr{{ $byLorry->count() === 1 ? 'y' : 'ies' }}</strong></td>
                         <td class="cbl-num"><strong>RM {{ number_format($totals['sales'] ?? 0, 2) }}</strong></td>
                         <td></td>
                         <td class="cbl-num"><strong>RM {{ number_format($totals['commission'] ?? 0, 2) }}</strong></td>

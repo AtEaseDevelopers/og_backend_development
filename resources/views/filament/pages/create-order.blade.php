@@ -820,19 +820,6 @@
                             @error($ep.'pairs.'.$i.'.pickup_date')<div class="ow-field-error">The pickup date cannot be earlier than today.</div>@enderror
                         </div>
                     @endunless
-                    {{-- the lorry, when it is known already (client, 23 Nov 2026): the CSN goes on it when created; blank = later --}}
-                    @unless ($editing || $isQuote)
-                        <div class="ow-field">
-                            <label for="{{ $fieldId }}-lorry">Assign lorry <span class="ow-muted">(optional)</span></label>
-                            <select id="{{ $fieldId }}-lorry" wire:model="orders.{{ $oi }}.pairs.{{ $i }}.lorry_id" class="ow-select">
-                                <option value="">— Assign later —</option>
-                                @foreach ($assignLorries as $id => $label)
-                                    <option value="{{ $id }}">{{ $label }}</option>
-                                @endforeach
-                            </select>
-                            @error($ep.'pairs.'.$i.'.lorry_id')<div class="ow-field-error">{{ $message }}</div>@enderror
-                        </div>
-                    @endunless
                     <div class="ow-field">
                         <label for="{{ $fieldId }}-delivery">Expected delivery date</label>
                         <input id="{{ $fieldId }}-delivery" type="text" wire:model="orders.{{ $oi }}.pairs.{{ $i }}.expected_delivery_date" class="ow-input" maxlength="255" autocomplete="off" placeholder="Optional · e.g. 13/10 before noon">
@@ -1390,7 +1377,7 @@
                         default => $copy['submit'],
                     };
                 @endphp
-                <button type="button" wire:click="save" wire:loading.attr="disabled" class="ow-btn ow-btn-primary">{{ $submit }}</button>
+                <button type="button" @if ($editing || $isQuote) wire:click="save" @else x-data x-on:click="$dispatch('og-assign-open', { then: 'save' })" @endif wire:loading.attr="disabled" class="ow-btn ow-btn-primary">{{ $submit }}</button>
                 @endif
                 @if (! $editing && ! $isQuote)
                     {{-- the customer at the counter with the goods (client, 1 Nov 2026): one click confirms, records the Cash
@@ -1424,7 +1411,8 @@
                                 },
                             }"
                             x-init="void Livewire.hook('request', ({ fail }) => fail(() => done(null)))"
-                            x-on:click="go()"
+                            x-on:click="$dispatch('og-assign-open', { then: 'print' })"
+                            x-on:og-assign-print.window="go()"
                             x-on:og-print-tab.window="done($event.detail.url)"
                             x-on:og-print-tab-cancel.window="done(null)"
                             wire:loading.attr="disabled" wire:target="saveAndPrint" class="ow-btn ow-btn-primary" title="Save and confirm the order now: Cash is paid, Term and COD pay nothing here. One PDF opens in a new tab to print: Cash Bill + CSN (Cash), Proforma + CSN (COD), the CSN twice (Credit / Term)">Confirm, pay &amp; print →</button>
@@ -1432,6 +1420,64 @@
             </div>
         </div>
     </div>
+    {{-- on create (user, 10 Dec 2026): a window asks for the lorry and the transfer code of each record, both optional -
+         a short cut, they can still be set on the CSN afterwards. It was the field "Assign lorry (optional)" of every
+         record. Both buttons open it; the tab of "Confirm, pay & print" opens on the click of this window --}}
+    @if (! $editing && ! $isQuote)
+        @php
+            $assignCodes = \App\Filament\Resources\ConsignmentNoteResource::transferCodeOptions();
+            $assignRows = [];
+            foreach ($this->orders as $aoi => $aorder) {
+                foreach (array_values($aorder['pairs'] ?? []) as $ai => $apair) {
+                    $assignRows[] = ['oi' => $aoi, 'i' => $ai, 'label' => (count($this->orders) > 1 ? 'Order '.($aoi + 1).' · ' : '').'Record '.($ai + 1),
+                        'name' => trim((string) ($apair['consignee_name'] ?? ''))];
+                }
+            }
+        @endphp
+        <div x-data="{ open: false, then: 'save',
+                       run() { this.open = false; if (this.then === 'print') { $dispatch('og-assign-print') } else { $wire.save() } } }"
+             x-on:og-assign-open.window="then = $event.detail.then; open = true"
+             x-on:keydown.escape.window="open = false">
+            <div x-show="open" x-cloak class="ow-file-viewer" x-on:click.self="open = false" role="dialog" aria-modal="true" aria-label="Assign lorry and transfer code">
+                <div class="ow-file-viewer-box" style="width:min(40rem,100%);overflow:visible">
+                    <div class="ow-file-viewer-head">
+                        <span class="ow-file-viewer-name">Assign lorry and transfer code</span>
+                        <button type="button" class="ow-btn" style="margin-left:auto" x-on:click="open = false">Close</button>
+                    </div>
+                    <div style="padding:.9rem;overflow:auto;max-height:calc(100vh - 12rem)">
+                        <div class="ow-note" style="margin-bottom:.7rem">Optional. Leave both empty to assign later on the CSN.</div>
+                        @foreach ($assignRows as $row)
+                            <div wire:key="assign-{{ $row['oi'] }}-{{ $row['i'] }}" style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.7rem">
+                                <div style="grid-column:1 / -1;font-weight:600">{{ $row['label'] }}@if ($row['name'] !== '') <span class="ow-note">· {{ $row['name'] }}</span>@endif</div>
+                                <div class="ow-field">
+                                    <label for="assign-code-{{ $row['oi'] }}-{{ $row['i'] }}">Transfer code</label>
+                                    <select id="assign-code-{{ $row['oi'] }}-{{ $row['i'] }}" wire:model="orders.{{ $row['oi'] }}.pairs.{{ $row['i'] }}.transfer_code" class="ow-select">
+                                        <option value="">— None —</option>
+                                        @foreach ($assignCodes as $code => $label)
+                                            <option value="{{ $code }}">{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div class="ow-field">
+                                    <label for="assign-lorry-{{ $row['oi'] }}-{{ $row['i'] }}">Lorry</label>
+                                    <select id="assign-lorry-{{ $row['oi'] }}-{{ $row['i'] }}" wire:model="orders.{{ $row['oi'] }}.pairs.{{ $row['i'] }}.lorry_id" class="ow-select">
+                                        <option value="">— Assign later —</option>
+                                        @foreach ($assignLorries as $id => $label)
+                                            <option value="{{ $id }}">{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                    <div style="display:flex;justify-content:flex-end;gap:.5rem;padding:.7rem .9rem;border-top:1px solid var(--ow-line, #e5e7eb)">
+                        <button type="button" class="ow-btn" x-on:click="open = false">Back</button>
+                        <button type="button" class="ow-btn ow-btn-primary" x-on:click="run()">Continue</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
     {{-- photo viewer: a product photo / saved file opens here (same viewer as the payment slips) --}}
     <div x-data="{ view: null }"
          x-on:og-file-view.window="view = $event.detail"

@@ -36,7 +36,9 @@ class AmendOrder
         return in_array($status, [QuotationStatus::Accepted, QuotationStatus::Confirmed, QuotationStatus::Converted], true)
             && $order->isLatestVersion()
             && Permissions::allows('orders.amend', $user)
-            && ! $order->consignmentNotes()->whereIn('status', [CsnStatus::Delivered->value, CsnStatus::Cancelled->value])->exists();
+            && ! $order->consignmentNotes()->whereIn('status', [CsnStatus::Delivered->value, CsnStatus::Cancelled->value])->exists()
+            // an order with several CSNs (one per consignee / per lorry) is not amended: its CSNs would not follow
+            && $order->consignmentNotes()->count() <= 1;
     }
 
     /** The order's CSN takes what was changed on the record: parties, addresses, DO number, lines and amounts. */

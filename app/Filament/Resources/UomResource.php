@@ -269,6 +269,13 @@ class UomResource extends Resource
                 Forms\Components\Select::make('branch_id')
                     ->label('Company')
                     ->options(fn () => Branch::query()->orderBy('name')->pluck('name', 'id')->all())
+                    // a company is open (KL, JB ...): the row is that company's and the field is not shown (user,
+                    // 10 Dec 2026); it shows only on a saved row that belongs to another company
+                    ->default(fn () => \App\Support\CurrentCompany::branchId())
+                    ->hidden(fn (Forms\Get $get): bool => ($open = \App\Support\CurrentCompany::branchId()) !== null
+                        && (blank($get('branch_id')) || (int) $get('branch_id') === (int) $open))
+                    ->dehydratedWhenHidden()
+                    ->dehydrateStateUsing(fn ($state) => filled($state) ? $state : \App\Support\CurrentCompany::branchId())
                     ->required(),
                 Forms\Components\TextInput::make('pickup_location')
                     ->label('Pickup Location')
@@ -284,10 +291,17 @@ class UomResource extends Resource
                     ->options(DropOffType::options())
                     ->default(DropOffType::Default->value)
                     ->selectablePlaceholder(false)
+                    ->live()
                     ->required(),
             ]),
             Forms\Components\Grid::make(['default' => 2, 'md' => 3, 'xl' => 6])->schema(array_values(array_filter([
-                ...array_map(fn (string $column) => $money($column, $minimumLabels[$column]), $columns['minimums']),
+                // the construction site minimum shows only on a Construction Site row (user, 10 Dec 2026: it showed on a
+                // Default row too); a value already saved on another row is kept, not shown
+                ...array_map(fn (string $column) => $column === 'construction_min_charge'
+                    ? $money($column, $minimumLabels[$column])
+                        ->visible(fn (Forms\Get $get): bool => (string) $get('drop_off_type') === DropOffType::Construction->value)
+                        ->dehydratedWhenHidden()
+                    : $money($column, $minimumLabels[$column]), $columns['minimums']),
                 // per extra consignee of an order with Multiple consignees (user, 10 Nov 2026); empty = none
                 $money('extra_drop_charge', 'Extra Drop-Off Charge (RM)')
                     ->helperText('Each consignee after the first (Multiple consignees). Empty = none.'),

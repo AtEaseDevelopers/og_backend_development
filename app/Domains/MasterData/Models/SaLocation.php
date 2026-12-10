@@ -18,7 +18,7 @@ class SaLocation extends Model
     use BelongsToCompany;
 
     protected $fillable = [
-        'company_id', 'branch_id', 'code', 'name', 'csn_prefix', 'address', 'is_active',
+        'company_id', 'branch_id', 'code', 'name', 'csn_prefix', 'address', 'letterhead', 'is_active',
     ];
 
     protected function casts(): array

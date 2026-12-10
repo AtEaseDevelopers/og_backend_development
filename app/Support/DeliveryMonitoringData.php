@@ -26,7 +26,8 @@ class DeliveryMonitoringData
             ->get()
             ->map(fn (DeliveryOrder $do): array => $this->formatTaskRow($do, $date));
 
-        $stats = $this->stats(clone $query);
+        // the counts beside the status tags: every status of the day, whatever tag is picked (user, 10 Dec 2026)
+        $stats = $this->stats($this->taskQuery(['status' => null] + $filters, $date));
         $incomplete = $this->incompleteTasks($filters, $date);
 
         return [
@@ -56,6 +57,7 @@ class DeliveryMonitoringData
         }
 
         return [
+            'by_status' => $byStatus,
             'total' => array_sum($byStatus),
             'assigned' => $byStatus[DeliveryOrderStatus::Assigned->value] ?? 0,
             'in_transit' => $byStatus[DeliveryOrderStatus::InTransit->value] ?? 0,

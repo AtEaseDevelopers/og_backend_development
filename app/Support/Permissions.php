@@ -127,6 +127,8 @@ class Permissions
         Resources\PaymentResource::class => 'billing.view',
         Resources\PaymentSubmissionResource::class => 'billing.view',
         Resources\RefundNoteResource::class => 'billing.view',
+        Resources\PaymentVoucherResource::class => 'billing.view',
+        Resources\EmployeeLoanResource::class => 'billing.view',
         Resources\CreditNoteResource::class => 'billing.view',
         Resources\StatementResource::class => 'billing.view',
         Pages\CodListing::class => 'billing.view',

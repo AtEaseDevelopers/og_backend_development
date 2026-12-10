@@ -108,6 +108,11 @@ class AdminPanelProvider extends PanelProvider
                     ->name('goods-return-slips.pdf');
                 Route::get('/credit-notes/{creditNote}/pdf', [\App\Http\Controllers\Admin\GoodsReturnPdfController::class, 'creditNote'])
                     ->name('credit-notes.pdf');
+                // Payment Voucher of a COD shortage, and the Employee Loans list as Excel (user, 10 Dec 2026)
+                Route::get('/payment-vouchers/{paymentVoucher}/pdf', [\App\Http\Controllers\Admin\PaymentVoucherController::class, 'pdf'])
+                    ->name('payment-vouchers.pdf');
+                Route::get('/employee-loans/export', [\App\Http\Controllers\Admin\PaymentVoucherController::class, 'loansExcel'])
+                    ->name('employee-loans.export');
                 // Other Invoice (16 Nov 2026)
                 Route::get('/other-invoices/{otherInvoice}/pdf', \App\Http\Controllers\Admin\OtherInvoicePdfController::class)
                     ->name('other-invoices.pdf');

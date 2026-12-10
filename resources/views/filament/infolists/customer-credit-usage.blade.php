@@ -7,17 +7,6 @@
     $used = round(array_sum(array_column($rows, 'amount')), 2);
     $left = round($limit - $used, 2);
     $rm = fn (float $v) => 'RM '.number_format($v, 2);
-    // cash received from this customer (user, 10 Dec 2026: a credit customer may also be billed on a Cash Bill):
-    // its Cash Bills with a payment, the newest first; they do not use the credit limit
-    $cashBills = \App\Domains\Billing\Models\Invoice::query()
-        ->where('customer_id', $customer->id)
-        ->where('type', 'cash_bill')
-        ->where('status', '!=', \App\Enums\InvoiceStatus::Cancelled->value)
-        ->withSum(['payments as paid_sum' => fn ($q) => $q->where('status', 'completed')], 'amount')
-        ->orderByDesc('invoice_date')->orderByDesc('id')
-        ->get()
-        ->filter(fn ($bill) => (float) $bill->paid_sum > 0);
-    $cashTotal = round((float) $cashBills->sum('paid_sum'), 2);
 @endphp
 <div class="cv-credit">
     <style>
@@ -57,22 +46,5 @@
             </table>
         </div>
         <div class="cv-credit-note" style="margin-top:.4rem">Used = the unpaid balance of each open invoice (less its payments and credit notes) + each Credit / Term CSN not invoiced yet. A voided CSN is not counted.</div>
-    @endif
-    @if ($cashBills->isNotEmpty())
-        <div class="cv-credit-k" style="margin-top:.7rem">Cash received (Cash Bills) · {{ $rm($cashTotal) }} · not counted in the credit used</div>
-        <div class="cv-credit-scroll" style="max-height:11rem">
-            <table class="cv-credit-table">
-                <thead><tr><th>Document</th><th>Date</th><th class="num">Received (RM)</th></tr></thead>
-                <tbody>
-                    @foreach ($cashBills as $bill)
-                        <tr>
-                            <td><strong>Cash Bill {{ $bill->number }}</strong><div class="cv-credit-note">Total RM {{ number_format((float) $bill->total_amount, 2) }}{{ (float) $bill->paid_sum + 0.004 < (float) $bill->total_amount - $bill->creditedAmount() ? ' · balance counted above' : '' }}</div></td>
-                            <td>{{ $bill->invoice_date?->format('d/m/Y') ?? '—' }}</td>
-                            <td class="num">{{ number_format((float) $bill->paid_sum, 2) }}</td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
     @endif
 </div>

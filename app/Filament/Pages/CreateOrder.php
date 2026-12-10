@@ -1577,6 +1577,8 @@ class CreateOrder extends Page
             'extra_charge' => '',
             // the lorry, when it is known already (client, 23 Nov 2026); blank = assigned later in CSN management
             'lorry_id' => '',
+            // the transfer code (its letter) picked in the window on create (user, 10 Dec 2026); blank = none
+            'transfer_code' => '',
             // Driver notes (printed on the CSN) and Admin notes (internal), user 27 Oct 2026
             'instructions' => '',
             'admin_notes' => '',
@@ -3290,6 +3292,7 @@ class CreateOrder extends Page
             'pairs.*.expected_delivery_date' => 'nullable|string|max:255',
             'pairs.*.pickup_date' => 'nullable|date|after_or_equal:today',
             'pairs.*.lorry_id' => 'nullable|exists:lorries,id',
+            'pairs.*.transfer_code' => 'nullable|string|max:20',
             'pairs.*.drop_off_type' => 'required|in:'.implode(',', array_keys(DropOffType::options())),
             'pairs.*.items' => 'required|array|min:1',
             'pairs.*.items.*.item_name' => 'required|string|max:255',
@@ -3396,6 +3399,9 @@ class CreateOrder extends Page
             // a Customer Drop Off has no pickup (user, 19 Nov 2026): no field on the form, its date is the order's day
             'pickup_date' => $store ? today()->toDateString() : $text($pair['pickup_date'] ?? null),
             'lorry_id' => filled($pair['lorry_id'] ?? null) ? (int) $pair['lorry_id'] : null,
+            'transfer_code_id' => filled($pair['transfer_code'] ?? null)
+                ? \App\Domains\MasterData\Models\TransferCode::query()->where('is_active', true)->where('code', (string) $pair['transfer_code'])->value('id')
+                : null,
             'instructions' => $text($pair['instructions'] ?? null),
             'admin_notes' => $text($pair['admin_notes'] ?? null),
             // Consignee 1 (the record's own consignee, PICs joined) is saved as the first drop-off stop

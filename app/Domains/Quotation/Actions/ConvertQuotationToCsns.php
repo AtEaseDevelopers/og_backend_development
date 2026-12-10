@@ -19,7 +19,12 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
- * Creates one CSN per destination of a confirmed order (section H).
+ * Creates the CSNs of a confirmed order (section H). How many (client's table via user, 10 Dec 2026):
+ *   - loose goods (no chartered lorry on the order): one CSN per consignee - the number of pick-ups does not matter
+ *     (3 pick-ups, 1 consignee = 1 CSN; 1 pick-up, 3 consignees = 3 CSNs);
+ *   - chartered lorry: one CSN per lorry - the number of consignees does not matter (1 lorry, 3 consignees = 1 CSN;
+ *     2 lorries, 1 or several consignees = 2 CSNs).
+ * The order keeps one bill (Cash Bill / COD invoice) for all its CSNs. See units().
  *
  * In the new flow this runs automatically from GenerateOrderBilling after the Invoice /
  * Cash Bill succeeded, so the CSN starts at "Pending Lorry Assignment" and carries the
@@ -70,8 +75,12 @@ class ConvertQuotationToCsns
                     $destinationLines = $quotation->lines;
                 }
 
-                $subtotal = $destinationLines->sum('line_total');
                 $typeSetting = $destinationTypes->first(fn ($row) => ($row['column'] ?? null) === $destination->consignee_name);
+
+                foreach ($single ? $this->units($quotation, $destinationLines) : [['lines' => $destinationLines->map->toArray()->all()]] as $unit) {
+                $subtotal = round(array_sum(array_column($unit['lines'], 'line_total')), 2);
+                $unitStops = array_key_exists('stops', $unit) ? $unit['stops'] : ($quotation->stops ?: null);
+                $unitConsignee = $unit['consignee'] ?? null;
 
                 $csnData = $this->documentNumbers->assign([
                     'company_id' => $quotation->company_id,
@@ -86,10 +95,13 @@ class ConvertQuotationToCsns
                     'billing_type' => $billingType,
                     'invoice_number' => $latestInvoice?->number,
                     'proforma_number' => $orderProforma?->number,
-                    'customer_do_number' => $quotation->customer_do_number ?: (\App\Support\OrderStops::doNumbers($quotation->stops)[0] ?? null),
-                    // the record's stops (several pick-up / drop-off locations, each with its DO number) go on the CSN
-                    'stops' => $quotation->stops ?: null,
-                    'other_do_numbers' => array_slice(\App\Support\OrderStops::doNumbers($quotation->stops), 1) ?: null,
+                    'customer_do_number' => $unitConsignee
+                        ? ($unitConsignee['do_number'] ?: null)
+                        : ($quotation->customer_do_number ?: (\App\Support\OrderStops::doNumbers($quotation->stops)[0] ?? null)),
+                    // the record's stops (several pick-up / drop-off locations, each with its DO number) go on the CSN;
+                    // a CSN of one consignee keeps the pick-ups only
+                    'stops' => $unitStops,
+                    'other_do_numbers' => ($unitConsignee ? \App\Support\OrderStops::doNumbers($unitStops) : array_slice(\App\Support\OrderStops::doNumbers($quotation->stops), 1)) ?: null,
                     'service_type' => $destination->service_type ?? ($typeSetting['service_type'] ?? $quotation->service_type?->value),
                     'drop_off_type' => $destination->drop_off_type ?? ($typeSetting['drop_off_type'] ?? null),
                     'status' => CsnStatus::PendingAssignment,
@@ -108,11 +120,11 @@ class ConvertQuotationToCsns
                     'consignor_address' => $quotation->pickup_location ?: ($quotation->customer_address ?: $quotation->customer->address),
                     // the consignor's person in charge has no CSN column: only the contact number is carried
                     'consignor_phone' => $quotation->consignor_pic_phone,
-                    'consignee_name' => $single && filled($quotation->consignee_name) ? $quotation->consignee_name : $destination->consignee_name,
-                    'consignee_pic' => ($single ? $quotation->consignee_pic_name : null) ?: $destination->consignee_pic,
-                    'consignee_phone' => ($single ? $quotation->consignee_pic_phone : null) ?: $destination->consignee_phone,
+                    'consignee_name' => $unitConsignee ? ($unitConsignee['name'] ?: $quotation->consignee_name) : ($single && filled($quotation->consignee_name) ? $quotation->consignee_name : $destination->consignee_name),
+                    'consignee_pic' => $unitConsignee ? ($unitConsignee['pic_name'] ?? null) : (($single ? $quotation->consignee_pic_name : null) ?: $destination->consignee_pic),
+                    'consignee_phone' => $unitConsignee ? ($unitConsignee['pic_phone'] ?? null) : (($single ? $quotation->consignee_pic_phone : null) ?: $destination->consignee_phone),
                     // delivery_address is NOT NULL: fall back to the destination label (the PDF hides label-only repeats)
-                    'delivery_address' => ($single
+                    'delivery_address' => filled($unitConsignee['location'] ?? null) ? $unitConsignee['location'] : ($single
                         ? ($quotation->drop_off_location ?: ($quotation->consignee_address ?: $this->realAddress($destination)))
                         : $this->realAddress($destination)) ?? (string) ($destination->address ?? $destination->consignee_name ?? ''),
                     'delivery_postcode' => $destination->postcode,
@@ -136,16 +148,16 @@ class ConvertQuotationToCsns
 
                 $csn = ConsignmentNote::query()->create($csnData);
 
-                foreach ($destinationLines as $line) {
+                foreach ($unit['lines'] as $line) {
                     $csn->lines()->create([
-                        'item_name' => $line->item_name,
-                        'uom' => $line->uom,
-                        'quantity' => $line->quantity,
-                        'weight' => $line->weight,
-                        'dimensions' => $line->dimensions,
+                        'item_name' => $line['item_name'],
+                        'uom' => $line['uom'] ?? null,
+                        'quantity' => $line['quantity'],
+                        'weight' => $line['weight'] ?? null,
+                        'dimensions' => $line['dimensions'] ?? null,
                         // csn_lines.unit_price is NOT NULL (an order is only confirmed once every product is priced)
-                        'unit_price' => $line->unit_price ?? 0,
-                        'line_total' => $line->line_total,
+                        'unit_price' => $line['unit_price'] ?? 0,
+                        'line_total' => $line['line_total'],
                     ]);
                 }
 
@@ -176,6 +188,7 @@ class ConvertQuotationToCsns
                 }
 
                 $notes->push($csn);
+                }
             }
 
             $from = $quotation->status->value;
@@ -194,6 +207,18 @@ class ConvertQuotationToCsns
 
             return $notes;
         });
+
+        // the transfer code picked in Create order's window (user, 10 Dec 2026) goes on the CSN first, so a lorry
+        // picked with it opens that code's job
+        if ($quotation->transfer_code_id && ($code = \App\Domains\MasterData\Models\TransferCode::query()->find($quotation->transfer_code_id))) {
+            foreach ($notes as $csn) {
+                try {
+                    app(\App\Domains\Dispatch\Actions\ChangeCsnTransferCode::class)->execute($csn->fresh(), $code, $actor);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
+        }
 
         $this->assignChosenLorry($quotation, $notes, $actor);
 
@@ -236,6 +261,90 @@ class ConvertQuotationToCsns
             'remarks' => trim(($done !== [] ? 'Lorry '.$lorry->registration_no.' (chosen on the order) assigned for '.\Illuminate\Support\Carbon::parse($date)->format('d/m/Y').': '.implode(', ', $done).'. ' : '')
                 .($failed !== [] ? 'Lorry '.$lorry->registration_no.' not assigned: '.implode('; ', $failed) : '')),
         ]);
+    }
+
+    /**
+     * The CSNs an order record makes, each with its lines (client's table via user, 10 Dec 2026):
+     *   - two or more chartered lorries: one CSN per lorry, each with its lorry (quantity 1, its share of the line);
+     *     the other lines (extra charges) go on the first CSN; every CSN keeps all the consignees;
+     *   - no chartered lorry and two or more consignees (Multiple consignees): one CSN per consignee, with that
+     *     consignee's name, PIC, address and DO number and the order's pick-ups; the goods are not keyed in per
+     *     consignee, so each line is shared equally between the CSNs (the last one takes the odd cent);
+     *   - anything else: one CSN with every line.
+     *
+     * @return list<array{lines: list<array<string, mixed>>, consignee?: array<string, mixed>, stops?: ?array}>
+     */
+    private function units(Quotation $quotation, Collection $lines): array
+    {
+        $rows = $lines->map->toArray()->values();
+        $lorryCodes = \App\Domains\MasterData\Models\Uom::query()->withoutGlobalScopes()
+            ->where('category', \App\Domains\MasterData\Models\Uom::LORRY)
+            ->whereIn('code', $rows->pluck('uom')->filter()->unique())
+            ->pluck('code')->flip();
+        $isLorry = fn (array $row): bool => filled($row['uom'] ?? null) && $lorryCodes->has($row['uom']);
+        $lorryRows = $rows->filter($isLorry);
+
+        if ($lorryRows->isNotEmpty()) {
+            // each lorry of the order, one by one
+            $lorries = [];
+
+            foreach ($lorryRows as $row) {
+                $count = (float) $row['quantity'];
+
+                if ($count < 1 || abs($count - round($count)) > 0.0001) {
+                    return [['lines' => $rows->all()]];
+                }
+
+                foreach ($this->shares((float) $row['line_total'], (int) round($count)) as $share) {
+                    $lorries[] = ['quantity' => 1, 'line_total' => $share] + $row;
+                }
+            }
+
+            if (count($lorries) < 2) {
+                return [['lines' => $rows->all()]];
+            }
+
+            $others = $rows->reject($isLorry)->values()->all();
+
+            return array_map(fn (array $lorry, int $n) => ['lines' => [$lorry, ...($n === 0 ? $others : [])]], $lorries, array_keys($lorries));
+        }
+
+        $stops = collect($quotation->stops ?? []);
+        $consignees = $stops->filter(fn ($stop) => ($stop['type'] ?? '') !== \App\Support\OrderStops::PICKUP)->values();
+
+        if ($consignees->count() < 2) {
+            return [['lines' => $rows->all()]];
+        }
+
+        $pickups = $stops->filter(fn ($stop) => ($stop['type'] ?? '') === \App\Support\OrderStops::PICKUP)->values()->all() ?: null;
+        $n = $consignees->count();
+        $units = array_fill(0, $n, ['lines' => []]);
+
+        foreach ($rows as $row) {
+            $totals = $this->shares((float) $row['line_total'], $n);
+            $quantity = round((float) $row['quantity'] / $n, 3);
+
+            foreach ($totals as $i => $share) {
+                $units[$i]['lines'][] = ['quantity' => $quantity, 'line_total' => $share, 'weight' => filled($row['weight'] ?? null) ? round((float) $row['weight'] / $n, 3) : null] + $row;
+            }
+        }
+
+        foreach ($consignees as $i => $consignee) {
+            $units[$i]['consignee'] = $consignee;
+            $units[$i]['stops'] = $pickups;
+        }
+
+        return $units;
+    }
+
+    /** An amount in $n equal parts to the cent; the last part takes what is left. @return list<float> */
+    private function shares(float $amount, int $n): array
+    {
+        $part = round($amount / $n, 2);
+        $parts = array_fill(0, $n, $part);
+        $parts[$n - 1] = round($amount - $part * ($n - 1), 2);
+
+        return $parts;
     }
 
     /** The destination address, unless it only repeats the column label (consignee / city). */
