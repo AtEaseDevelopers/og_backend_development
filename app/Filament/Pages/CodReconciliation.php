@@ -189,23 +189,60 @@ class CodReconciliation extends Page implements HasTable
                     ->visible(fn (Payment $p) => (bool) $p->quotation_id),
             ])
             ->bulkActions([
+                // every picked line with its own amount received (user, 12 Dec 2026; it verified at the recorded amounts
+                // only): a smaller amount makes the Payment Voucher of the shortage, as Verify on a row does
                 Tables\Actions\BulkAction::make('verifySelected')
-                    ->label('Verify selected (amounts as recorded)')
+                    ->label('Verify selected')
                     ->icon('heroicon-o-check-badge')
                     ->color('success')
-                    ->requiresConfirmation()
-                    ->modalDescription('Each selected driver collection is verified at the amount the driver recorded. Use Verify on a row to enter a different amount.')
-                    ->action(function (Collection $records): void {
+                    ->modalHeading('Verify COD collections')
+                    ->modalSubmitActionLabel('Verify')
+                    ->modalWidth('2xl')
+                    ->fillForm(fn (Collection $records): array => ['lines' => $records
+                        ->filter(fn (Payment $p) => VerifyCodCollection::isPending($p))
+                        ->map(fn (Payment $p): array => [
+                            'id' => $p->id,
+                            'label' => trim(($p->consignmentNote?->number ?? $p->quotation?->orderNumber() ?? 'Payment '.$p->id).' · '.($p->driver?->name ?? '—')),
+                            'recorded' => number_format((float) $p->amount, 2),
+                            'received' => number_format((float) $p->amount, 2, '.', ''),
+                        ])->values()->all()])
+                    ->form([
+                        Forms\Components\Repeater::make('lines')
+                            ->hiddenLabel()
+                            ->addable(false)->deletable(false)->reorderable(false)
+                            ->schema([
+                                Forms\Components\Hidden::make('id'),
+                                Forms\Components\Hidden::make('label'),
+                                Forms\Components\Hidden::make('recorded'),
+                                Forms\Components\TextInput::make('received')
+                                    ->label(fn (Forms\Get $get) => $get('label').' · recorded RM '.$get('recorded'))
+                                    ->prefix('RM')->numeric()->minValue(0)->required(),
+                            ]),
+                        Forms\Components\Textarea::make('remarks')->label('Remarks')->rows(2),
+                    ])
+                    ->action(function (Collection $records, array $data): void {
+                        $received = collect($data['lines'] ?? [])->mapWithKeys(fn (array $line) => [(int) $line['id'] => (float) $line['received']]);
                         $done = 0;
+                        $short = 0;
+                        $failed = [];
 
                         foreach ($records as $record) {
-                            if (VerifyCodCollection::isPending($record)) {
-                                app(VerifyCodCollection::class)->execute($record, (float) $record->amount, auth()->user());
+                            if (! VerifyCodCollection::isPending($record) || ! $received->has($record->id)) {
+                                continue;
+                            }
+
+                            try {
+                                $payment = app(VerifyCodCollection::class)->execute($record, $received[$record->id], auth()->user(), $data['remarks'] ?? null);
                                 $done++;
+                                $short += (float) $payment->shortage_amount > 0 ? 1 : 0;
+                            } catch (Throwable $e) {
+                                $failed[] = ($record->consignmentNote?->number ?? 'Payment '.$record->id).': '.$e->getMessage();
                             }
                         }
 
-                        Notification::make()->title($done.' COD collection(s) verified')->success()->send();
+                        Notification::make()->title($done.' COD collection(s) verified')
+                            ->body(implode(' · ', array_filter([$short ? $short.' with a shortage (Payment Voucher made)' : null, ...$failed])) ?: null)
+                            ->{$failed ? 'warning' : 'success'}()->send();
                     })
                     ->deselectRecordsAfterCompletion(),
             ])
