@@ -72,8 +72,7 @@ class ListJobSheets extends ListRecords
                             if (\App\Domains\Dispatch\Models\JobSheet::query()->withoutGlobalScopes()->numberedInMonth(trim((string) $value), $get('operating_date') ?: now())->exists()) {
                                 $fail('This job number is already used that month.');
                             }
-                        })
-                        ->helperText('Any number, it does not need to follow the job number format.'),
+                        }),
                     \Filament\Forms\Components\Select::make('lorry_id')->label('Lorry')->required()->searchable()
                         ->options(fn () => $this->lorryFilterOptions())
                         ->live()

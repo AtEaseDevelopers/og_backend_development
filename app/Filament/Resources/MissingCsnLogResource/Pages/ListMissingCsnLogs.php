@@ -52,7 +52,7 @@ class ListMissingCsnLogs extends ListRecords
 
     public function getHeading(): string
     {
-        return 'Missing CSN Monitoring';
+        return 'Unreturned CSN Monitoring';
     }
 
     public function getSubheading(): ?string
@@ -195,6 +195,23 @@ class ListMissingCsnLogs extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            // the return period of the open company, all its branches (client, via user 12 Dec 2026)
+            Actions\Action::make('returnPeriod')
+                ->label(fn () => 'Return period: '.\App\Support\CsnReturnPeriod::days().' days')
+                ->color('gray')
+                ->icon('heroicon-o-cog-6-tooth')
+                ->visible(fn () => \App\Support\Permissions::allows('csn.edit') && \App\Support\CurrentCompany::id())
+                ->modalWidth('sm')
+                ->modalHeading('CSN return period')
+                ->form([
+                    \Filament\Forms\Components\TextInput::make('days')->label('Days after the completed delivery date')
+                        ->numeric()->integer()->minValue(1)->maxValue(365)->required()->suffix('days')
+                        ->default(fn () => \App\Support\CsnReturnPeriod::days()),
+                ])
+                ->action(function (array $data): void {
+                    \App\Support\CsnReturnPeriod::set((int) \App\Support\CurrentCompany::id(), (int) $data['days']);
+                    \Filament\Notifications\Notification::make()->title('Return period saved')->success()->send();
+                }),
             Actions\Action::make('refreshMonitoring')
                 ->label('Refresh Monitoring')
                 ->color('gray')
@@ -202,7 +219,7 @@ class ListMissingCsnLogs extends ListRecords
                 ->action(fn () => $this->refreshMonitoring()),
             // the table lists the Missing CSNs (past the return period); this shows the ones still within it too
             Actions\Action::make('viewMissingCsns')
-                ->label(fn () => $this->filterStatus === 'all' ? 'Show missing only' : 'Show all unreturned')
+                ->label(fn () => $this->filterStatus === 'all' ? 'Show unreturned only' : 'Show pending return too')
                 ->icon('heroicon-o-eye')
                 ->action(function (): void {
                     $this->filterStatus = $this->filterStatus === 'all' ? null : 'all';

@@ -28,15 +28,24 @@ class EmployeeLoanResource extends Resource
 
     protected static ?string $model = EmployeeLoan::class;
 
-    protected static ?string $tenantOwnershipRelationshipName = 'company';
+    // the company is set and filtered here (the New window failed: the company has no list of loans of its own)
+    protected static bool $isScopedToTenant = false;
+
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return parent::getEloquentQuery()->when(CurrentCompany::id(), fn ($query, $id) => $query->where('company_id', $id));
+    }
 
     protected static ?string $navigationIcon = 'heroicon-o-user-minus';
 
     protected static ?string $navigationGroup = 'Billing';
 
-    protected static ?string $navigationLabel = 'Employee Loans';
+    // named Subcom Loans (user, 12 Dec 2026; it was Employee Loans): the loan of a driver (subcontractor)
+    protected static ?string $navigationLabel = 'Subcom Loans';
 
-    protected static ?string $modelLabel = 'employee loan';
+    protected static ?string $pluralModelLabel = 'Subcom loans';
+
+    protected static ?string $modelLabel = 'Subcom loan';
 
     protected static ?int $navigationSort = 27;
 
@@ -44,16 +53,16 @@ class EmployeeLoanResource extends Resource
     {
         return $form->schema([
             Forms\Components\DatePicker::make('loan_date')->label('Date')->default(now())->required(),
-            // a driver picked fills the name; any other employee is typed
+            // the driver is picked (user, 12 Dec 2026; a name could be typed before): the record keeps the name too
             Forms\Components\Select::make('driver_id')
-                ->label('Driver (optional)')
+                ->label('Driver')
+                ->required()
                 ->options(fn () => Driver::query()
                     ->when(CurrentCompany::id(), fn ($q, $id) => $q->where(fn ($w) => $w->where('company_id', $id)->orWhereNull('company_id')))
                     ->orderBy('name')->pluck('name', 'id'))
-                ->searchable()
-                ->live()
-                ->afterStateUpdated(fn ($state, Forms\Set $set) => $state ? $set('employee_name', (string) Driver::query()->whereKey($state)->value('name')) : null),
-            Forms\Components\TextInput::make('employee_name')->label('Employee')->required()->maxLength(150),
+                ->searchable(),
+            Forms\Components\Hidden::make('employee_name')
+                ->dehydrateStateUsing(fn (Forms\Get $get, $state) => (string) (Driver::query()->whereKey($get('driver_id'))->value('name') ?? $state)),
             Forms\Components\TextInput::make('reason')->maxLength(255),
             Forms\Components\TextInput::make('amount')->label('Loan amount')->numeric()->minValue(0.01)->prefix('RM')->required(),
             Forms\Components\TextInput::make('repaid_amount')->label('Paid back')->numeric()->minValue(0)->prefix('RM')->default(0)->lte('amount'),
@@ -69,7 +78,7 @@ class EmployeeLoanResource extends Resource
             ->modifyQueryUsing(fn ($query) => $query->with(['paymentVoucher:id,number', 'creator:id,name']))
             ->columns([
                 Tables\Columns\TextColumn::make('loan_date')->label('Date')->date('d/m/Y')->sortable(),
-                Tables\Columns\TextColumn::make('employee_name')->label('Employee')->searchable()->sortable(),
+                Tables\Columns\TextColumn::make('employee_name')->label('Driver')->searchable()->sortable(),
                 Tables\Columns\TextColumn::make('reason')->wrap()->searchable()->placeholder('—'),
                 Tables\Columns\TextColumn::make('paymentVoucher.number')->label('Payment voucher')->placeholder('—'),
                 Tables\Columns\TextColumn::make('amount')->label('Loan')->formatStateUsing($rm)->alignEnd()->sortable()

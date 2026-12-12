@@ -38,8 +38,7 @@ class CommissionRuleResource extends Resource
         return $form->schema([
             Forms\Components\Select::make('source_branch_id')
                 ->relationship('sourceBranch', 'name')
-                ->nullable()
-                ->helperText('Leave empty for all companies'),
+                ->nullable(),
             Forms\Components\TextInput::make('name')->required(),
             // lorry type and route removed from the rule (user, 15 Oct 2026); rules match by branch only
             Forms\Components\Select::make('split_type')
@@ -58,8 +57,7 @@ class CommissionRuleResource extends Resource
                 ->numeric()
                 ->required()
                 ->default(80)
-                ->suffix('% of freight')
-                ->helperText('The drivers\' commission. A Pickup driver\'s fixed amount is taken first; the rest is shared equally (e.g. 2 drivers: half each).'),
+                ->suffix('% of freight'),
             Forms\Components\Toggle::make('is_active')->default(true),
         ]);
     }

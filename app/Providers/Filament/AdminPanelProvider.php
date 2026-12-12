@@ -113,6 +113,8 @@ class AdminPanelProvider extends PanelProvider
                     ->name('payment-vouchers.pdf');
                 Route::get('/employee-loans/export', [\App\Http\Controllers\Admin\PaymentVoucherController::class, 'loansExcel'])
                     ->name('employee-loans.export');
+                Route::get('/advances/export', [\App\Http\Controllers\Admin\PaymentVoucherController::class, 'advancesExcel'])
+                    ->name('advances.export');
                 // Other Invoice (16 Nov 2026)
                 Route::get('/other-invoices/{otherInvoice}/pdf', \App\Http\Controllers\Admin\OtherInvoicePdfController::class)
                     ->name('other-invoices.pdf');

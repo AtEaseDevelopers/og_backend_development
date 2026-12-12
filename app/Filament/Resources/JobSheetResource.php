@@ -258,8 +258,7 @@ class JobSheetResource extends Resource
                             ->label('Handover location')
                             ->placeholder('e.g. R&R Sungai Buloh'),
                         Forms\Components\Textarea::make('reason')
-                            ->required()
-                            ->helperText('Mandatory. Original and new lorry / driver, time and reason are recorded; both drivers and the customer are notified.'),
+                            ->required(),
                     ])
                     ->action(function (JobSheet $record, array $data) {
                         try {

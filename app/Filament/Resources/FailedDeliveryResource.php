@@ -98,8 +98,7 @@ class FailedDeliveryResource extends Resource
                                 'standard' => 'Standard — same DO, original driver no commission',
                                 'duplicate' => 'Duplicate — new DO, dual commission eligible',
                             ])
-                            ->required()
-                            ->helperText('Standard moves the failed DO. Duplicate keeps the failed DO and creates a linked replacement.'),
+                            ->required(),
                         Forms\Components\Select::make('lorry_id')
                             ->label('Replacement lorry')
                             ->options(fn () => Lorry::query()

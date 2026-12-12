@@ -63,7 +63,6 @@ class ManageCommissionRules extends ManageRecords
             ->modelLabel('goods commission')->pluralModelLabel('goods commissions')
             ->recordUrl(null)->recordAction(null)
             ->paginated(false)
-            ->description('The company\'s commission of the amount before tax; the lorry is paid the rest. A lorry size without a row, and a CSN with a transfer code, use General / loose goods.')
             ->columns([
                 Tables\Columns\TextColumn::make('size_label')->label('Goods')
                     ->state(fn (CommissionGoodsRate $record): string => $record->size_label ? 'Chartered lorry '.$record->size_label : 'General / loose goods'),

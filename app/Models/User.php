@@ -206,7 +206,9 @@ class User extends Authenticatable implements FilamentUser, HasTenants
             'dispatcher',
             'salesperson',
             'storekeeper',
-        ]) || $this->is_hq;
+        ]) || $this->is_hq
+            // a role added on Roles & Permission (user, 12 Dec 2026): any role that is not the portal customer or the driver app
+            || $this->roles->whereNotIn('name', ['customer', 'driver'])->isNotEmpty();
     }
 
     public function branches(): BelongsToMany

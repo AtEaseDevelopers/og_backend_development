@@ -572,8 +572,7 @@ class ConsignmentNoteResource extends Resource
                     ->visible(fn (ConsignmentNote $record) => ! $record->isMovedIn() && $record->isClaimable() && ! $record->transfer_claim_pending)
                     ->form([
                         Forms\Components\TextInput::make('qr_token')
-                            ->label('Scan / paste CSN QR code (optional)')
-                            ->helperText('Leave blank to claim the selected CSN directly.'),
+                            ->label('Scan / paste CSN QR code (optional)'),
                     ])
                     ->modalDescription(fn (ConsignmentNote $record) => 'Claiming '.$record->number.' reserves it for your company / store and removes it from the unassigned queue.')
                     ->action(function (ConsignmentNote $record, array $data) {
@@ -607,8 +606,7 @@ class ConsignmentNoteResource extends Resource
                             ->searchable(),
                         Forms\Components\DateTimePicker::make('handover_at')->label('Handover time')->default(now())->seconds(false),
                         Forms\Components\TextInput::make('handover_location')->label('Handover location'),
-                        Forms\Components\Textarea::make('reason')->required()
-                            ->helperText('Allowed even while in route. Original and new lorry / driver, time and reason are recorded; drivers and the customer are notified; the new driver scans the CSN to claim it.'),
+                        Forms\Components\Textarea::make('reason')->required(),
                     ])
                     ->action(function (ConsignmentNote $record, array $data) {
                         try {
@@ -1084,7 +1082,6 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
         return Forms\Components\Select::make('csn_transfer_code')
             ->label('Transfer code')
             ->placeholder('None · the CSN goes on the lorry')
-            ->helperText('Optional · the code is saved on the CSN, and the CSN goes on the lorry')
             ->options(fn () => static::transferCodeOptions('transfer'))
             ->searchable()
             // a user bound to one transfer code has no field: their code is the one (client, 8 Dec 2026)
@@ -1193,7 +1190,7 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
             Forms\Components\Select::make('lorry_id')
                 ->label('Lorry')
                 ->placeholder('Select lorry')
-                ->helperText(($hint ? $hint.' ' : '').'The lorry\'s default driver drives it.')
+                ->helperText($hint ?: null)
                 ->options(fn () => \App\Support\CharteredLorryFit::options($assigned))
                 ->allowHtml()
                 ->required()
@@ -1335,7 +1332,6 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
         return [
             Forms\Components\Toggle::make('needs_additional_task')
                 ->label('Requires pickup before main delivery')
-                ->helperText('Assign a lorry to collect goods and deliver them to the hub before the main CSN delivery.')
                 ->live()
                 ->afterStateUpdated(function ($state, Forms\Set $set, Forms\Get $get): void {
                     if ($state && $get('from_location_id')) {
@@ -1360,21 +1356,18 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
                     ->columnSpanFull(),
                 Forms\Components\Select::make('additional_task_from_location_id')
                     ->label('Pickup from')
-                    ->helperText('Where the assisting lorry collects the goods.')
                     ->options(fn () => static::locationOptions())
                     ->searchable()
                     ->live()
                     ->dehydrated($dehydrated),
                 Forms\Components\Select::make('additional_task_to_location_id')
                     ->label('Deliver to hub')
-                    ->helperText('Where goods are handed over before the main leg — usually the CSN From area.')
                     ->options(fn () => static::locationOptions())
                     ->default(fn (Forms\Get $get) => $get('from_location_id'))
                     ->searchable()
                     ->dehydrated($dehydrated),
                 Forms\Components\Select::make('sub_lorry_ids')
                     ->label('Assisting lorry')
-                    ->helperText('Lorry assigned for the pickup leg. Subsheet is created after the main lorry is assigned.')
                     ->options(fn () => static::lorryOptions())
                     ->multiple()
                     ->searchable()
@@ -1550,7 +1543,6 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
                 ->required(fn (Forms\Get $get) => $get('task_type') !== 'incoming_psi' && static::boundTransferCode() === null),
             Forms\Components\Select::make('sub_lorry_ids')
                 ->label('Lorries')
-                ->helperText('Optional. One subsheet per lorry; without a lorry the subsheet is created now and assigned to a lorry later.')
                 ->options(fn () => static::lorryOptions())
                 ->multiple()
                 ->live()
@@ -1568,7 +1560,6 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
     {
         return Forms\Components\TextInput::make('psi_amount')
             ->label('Commission amount (pickup driver)')
-            ->helperText('Optional. Paid to this lorry\'s driver and deducted from the CSN\'s commission; the other drivers share the rest equally.')
             ->numeric()
             ->minValue(0)
             ->prefix('RM')

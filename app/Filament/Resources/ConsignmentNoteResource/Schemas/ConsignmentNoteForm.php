@@ -235,7 +235,6 @@ class ConsignmentNoteForm
                     ->columnSpanFull(),
                 Forms\Components\Select::make('charge_column')
                     ->label('Bill to area')
-                    ->helperText('Prices from this column update transport charges and CSN lines.')
                     ->options(fn (Get $get) => collect($get('matrix_columns') ?? [])
                         ->filter()
                         ->mapWithKeys(fn (string $column) => [$column => $column])

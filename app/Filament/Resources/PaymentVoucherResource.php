@@ -62,7 +62,7 @@ class PaymentVoucherResource extends Resource
                 Tables\Columns\TextColumn::make('amount')->label('Voucher amount')->money('MYR')->weight('bold'),
                 Tables\Columns\TextColumn::make('reason')->label('Reason')->wrap()->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('loan')
-                    ->label('Employee loan')
+                    ->label('Subcom loan')
                     ->badge()
                     ->state(fn (PaymentVoucher $record) => $record->employeeLoan ? 'Recorded' : 'Not recorded')
                     ->color(fn (string $state) => $state === 'Recorded' ? 'success' : 'gray'),
@@ -76,11 +76,11 @@ class PaymentVoucherResource extends Resource
                     ->openUrlInNewTab(),
                 // the shortage as the driver's loan (client: "driver shortages can be recorded as an employee loan")
                 Tables\Actions\Action::make('recordLoan')
-                    ->label('Record as employee loan')
+                    ->label('Record as Subcom loan')
                     ->icon('heroicon-o-user-minus')
                     ->visible(fn (PaymentVoucher $record) => ! $record->employeeLoan && \App\Support\Permissions::can(static::class, 'create'))
                     ->form(fn (PaymentVoucher $record) => [
-                        Forms\Components\TextInput::make('employee_name')->label('Employee')->default($record->driver?->name)->required()->maxLength(150),
+                        Forms\Components\TextInput::make('employee_name')->label('Driver')->default($record->driver?->name)->required()->maxLength(150)->readOnly(filled($record->driver?->name)),
                         Forms\Components\DatePicker::make('loan_date')->label('Date')->default(now())->required(),
                         Forms\Components\TextInput::make('amount')->label('Loan amount')->numeric()->minValue(0.01)->prefix('RM')->default(number_format((float) $record->amount, 2, '.', ''))->required(),
                         Forms\Components\Textarea::make('remarks')->rows(2),
@@ -98,7 +98,7 @@ class PaymentVoucherResource extends Resource
                             'payment_voucher_id' => $record->id,
                             'created_by' => auth()->id(),
                         ]);
-                        Notification::make()->title('Recorded on Employee Loans')->success()->send();
+                        Notification::make()->title('Recorded on Subcom Loans')->success()->send();
                     }),
             ]);
     }

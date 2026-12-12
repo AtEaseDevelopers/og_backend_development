@@ -19,16 +19,21 @@ class FlagMissingCsns
     public function execute(?Carbon $asOf = null): Collection
     {
         $asOf = ($asOf ?? now())->copy();
-        $days = (int) config('og.missing_csn_days', 7);
-        $cutoff = $asOf->copy()->subDays($days);
-
-        $candidates = ConsignmentNote::query()
-            ->with(['deliveryOrders' => fn ($q) => $q->latest('id')])
+        $pending = fn () => ConsignmentNote::query()
             ->where('status', CsnStatus::Delivered)
             ->whereIn('return_status', ['pending_return', 'not_required'])
-            ->whereDoesntHave('returnedCsn')
-            ->whereHas('deliveryOrders', fn ($q) => $q->where('delivered_at', '<=', $cutoff))
-            ->get();
+            ->whereDoesntHave('returnedCsn');
+        $candidates = collect();
+
+        // each company has its own return period, counted from the completed delivery date (client, via user 12 Dec 2026)
+        foreach ($pending()->distinct()->pluck('company_id') as $companyId) {
+            $cutoff = $asOf->copy()->subDays(\App\Support\CsnReturnPeriod::days($companyId ? (int) $companyId : null));
+            $candidates = $candidates->concat($pending()
+                ->with(['deliveryOrders' => fn ($q) => $q->latest('id')])
+                ->when($companyId, fn ($q) => $q->where('company_id', $companyId), fn ($q) => $q->whereNull('company_id'))
+                ->whereHas('deliveryOrders', fn ($q) => $q->where('delivered_at', '<=', $cutoff))
+                ->get());
+        }
 
         $logs = collect();
 

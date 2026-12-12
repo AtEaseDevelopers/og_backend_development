@@ -69,7 +69,6 @@ class SystemSettingsPage extends Page
             ->schema([
                 Forms\Components\Section::make('Customer review')
                     ->columnSpan(1) // a section is full width unless told (two a row here)
-                    ->description('Quotations left under customer review are closed automatically after this many days without any update.')
                     ->schema([
                         Forms\Components\TextInput::make(SystemSettings::PENDING_REVIEW_DAYS)
                             ->label($labels[SystemSettings::PENDING_REVIEW_DAYS])
@@ -86,15 +85,13 @@ class SystemSettingsPage extends Page
                             ->numeric()
                             ->minValue(4)
                             ->maxValue(300)
-                            ->required()
-                            ->helperText('The salesperson screen sends a heartbeat every 2 seconds; the lock is released after this many seconds without one.'),
+                            ->required(),
                     ]),
                 Forms\Components\Section::make('Notifications')
                     ->columnSpan(1) // a section is full width unless told (two a row here)
                     ->schema([
                         Forms\Components\Toggle::make(SystemSettings::EMAILS_ENABLED)
-                            ->label($labels[SystemSettings::EMAILS_ENABLED])
-                            ->helperText('When off, the system records the notification but does not send the email.'),
+                            ->label($labels[SystemSettings::EMAILS_ENABLED]),
                         Forms\Components\Toggle::make(SystemSettings::WHATSAPP_ENABLED)
                             ->label($labels[SystemSettings::WHATSAPP_ENABLED]),
                     ])->columns(2),
@@ -133,7 +130,6 @@ class SystemSettingsPage extends Page
                             ->revealable()
                             ->autocomplete('new-password')
                             ->placeholder(fn () => MailSettings::hasPassword() ? '•••••••• (saved, leave blank to keep)' : 'App password / SMTP password')
-                            ->helperText('Stored encrypted. Leave blank to keep the saved password.')
                             ->visible(fn (Forms\Get $get) => $get(MailSettings::MAILER) === 'smtp'),
                         Forms\Components\TextInput::make(MailSettings::FROM_ADDRESS)
                             ->label('From address')

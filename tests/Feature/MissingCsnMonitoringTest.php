@@ -63,7 +63,7 @@ class MissingCsnMonitoringTest extends TestCase
         $data = app(MissingCsnMonitoringData::class)->for(['monitoring_date' => today()->toDateString()]);
         $this->assertSame(['unreturned' => 2, 'pending_return' => 1, 'missing' => 1], $data['stats']);
         $this->assertSame([$late->number], array_column($data['rows'], 'csn_number'));
-        $this->assertSame('MISSING', $data['rows'][0]['status_label']);
+        $this->assertSame('UNRETURNED', $data['rows'][0]['status_label']);
         $this->assertSame('3', $data['rows'][0]['days_since_due_label']);
 
         // 'Show all unreturned': the one still within its 7 days as well

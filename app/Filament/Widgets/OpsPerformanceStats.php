@@ -114,7 +114,7 @@ class OpsPerformanceStats extends BaseWidget
                 ->descriptionIcon('heroicon-m-map')
                 ->color('gray'),
 
-            Stat::make('Missing CSNs', (string) $missingCsns)
+            Stat::make('Unreturned CSNs', (string) $missingCsns)
                 ->description('Unresolved return / missing logs')
                 ->descriptionIcon('heroicon-m-question-mark-circle')
                 ->color($missingCsns > 0 ? 'danger' : 'success'),

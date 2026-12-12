@@ -1065,10 +1065,65 @@ class CreateOrder extends Page
      */
     public function payDues(): array
     {
+        $credit = $this->creditParts();
+
+        // less the customer's extra money used on the order (user, 12 Dec 2026)
+        return collect($this->fullPayDues())
+            ->map(fn (float $due, string $key) => round($due - ($credit[$key] ?? 0), 2))
+            ->all();
+    }
+
+    /** @return array<string, float> the orders paid now and their Cash amounts, before any extra money */
+    protected function fullPayDues(): array
+    {
         return collect($this->pageOrders())
             ->filter(fn (array $order) => ($order['summary']['pay_now'] ?? false) && ($order['summary']['priced'] ?? false))
             ->mapWithKeys(fn (array $order) => ['o'.$order['index'] => round((float) ($order['summary']['cash_total'] ?? 0), 2)])
             ->all();
+    }
+
+    /**
+     * The extra money of voided orders the customers of the orders paid now have (CustomerCredit; user, 12 Dec 2026):
+     * customer id => RM.
+     *
+     * @return array<int, float>
+     */
+    public function extraMoney(): array
+    {
+        $money = [];
+
+        foreach (array_keys($this->fullPayDues()) as $key) {
+            $customerId = (int) ($this->orders[(int) substr($key, 1)]['form']['customer_id'] ?? 0);
+
+            if ($customerId && ! isset($money[$customerId])) {
+                $money[$customerId] = \App\Domains\Billing\Models\CustomerCredit::availableFor($customerId);
+            }
+        }
+
+        return array_filter($money, fn (float $amount) => $amount > 0);
+    }
+
+    /** With "Use the extra money" ticked: how much of it pays each order paid now ("o0" => RM), in order. */
+    public function creditParts(): array
+    {
+        if (! ($this->payment['use_credit'] ?? false)) {
+            return [];
+        }
+
+        $left = $this->extraMoney();
+        $parts = [];
+
+        foreach ($this->fullPayDues() as $key => $due) {
+            $customerId = (int) ($this->orders[(int) substr($key, 1)]['form']['customer_id'] ?? 0);
+            $part = round(min($due, $left[$customerId] ?? 0), 2);
+
+            if ($part > 0) {
+                $parts[$key] = $part;
+                $left[$customerId] = round($left[$customerId] - $part, 2);
+            }
+        }
+
+        return $parts;
     }
 
     /**
@@ -2872,7 +2927,7 @@ class CreateOrder extends Page
             ->form([
                 \Filament\Forms\Components\Grid::make(3)->schema([
                     \Filament\Forms\Components\TextInput::make('company_name')->label('Company name')->required()->maxLength(255)->columnSpan(2),
-                    \Filament\Forms\Components\TextInput::make('code')->label('Debtor account')->maxLength(50)->unique('customers', 'code')->helperText('Leave blank to auto-generate.'),
+                    \Filament\Forms\Components\TextInput::make('code')->label('Debtor account')->maxLength(50)->unique('customers', 'code'),
                     \Filament\Forms\Components\TextInput::make('brn')->label('Business Registration No (BRN)')->maxLength(50),
                     \Filament\Forms\Components\Select::make('customer_type')
                         ->label('Customer type')
@@ -3472,7 +3527,11 @@ class CreateOrder extends Page
         // the payment of every order ticked "Pay now"
         $payPlan = null;
 
-        if (collect($this->orders)->contains(fn (array $order) => $order['pay_now'] ?? false)) {
+        $creditParts = $this->creditParts();
+        // the extra money pays everything: nothing more is received
+        $creditPaysAll = $creditParts !== [] && array_sum($this->payDues()) <= 0.004;
+
+        if (! $creditPaysAll && collect($this->orders)->contains(fn (array $order) => $order['pay_now'] ?? false)) {
             $this->validatePaymentDetails();
             $payPlan = $this->paymentPlan();
 
@@ -3514,7 +3573,9 @@ class CreateOrder extends Page
             // an order given nothing of a short payment is created without a payment
             $payAmount = $payPlan && ! $payPlan['full'] ? round((float) ($payPlan['amounts']['o'.$index] ?? 0), 2) : null;
 
-            if (($this->orders[$index]['pay_now'] ?? false) && $payAmount !== 0.0) {
+            $creditPart = round((float) ($creditParts['o'.$index] ?? 0), 2);
+
+            if (($this->orders[$index]['pay_now'] ?? false) && ($payAmount !== 0.0 || $creditPart > 0)) {
                 // the proof files are stored once and kept with every order paid now
                 $receiptPaths ??= collect($this->paymentProofs)
                     ->filter(fn ($file) => $file instanceof TemporaryUploadedFile)
@@ -3523,8 +3584,9 @@ class CreateOrder extends Page
                     ->all();
 
                 $paid = app(RecordOrderCreationPayment::class)->execute($orders, [
-                    'method' => $this->payment['method'],
-                    'payment_date' => $this->payment['payment_date'],
+                    'credit' => $creditPart,
+                    'method' => $this->payment['method'] ?? null,
+                    'payment_date' => $this->payment['payment_date'] ?? now()->toDateString(),
                     'reference' => $this->payment['reference'] ?? null,
                     'receipt_paths' => $receiptPaths,
                     // null = in full; else this order's part of a short payment

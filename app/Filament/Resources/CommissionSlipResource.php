@@ -127,8 +127,7 @@ class CommissionSlipResource extends Resource
                     ->form([
                         Forms\Components\TextInput::make('amount')
                             ->numeric()
-                            ->required()
-                            ->helperText('Negative = deduction (e.g. COD shortage)'),
+                            ->required(),
                         Forms\Components\Textarea::make('reason')->required(),
                     ])
                     ->action(function (CommissionSlip $record, array $data) {

@@ -44,7 +44,7 @@ class CustomerProfileChanges extends Page implements HasTable
 
     public function getSubheading(): ?string
     {
-        return 'Verify major profile changes from the customer portal. Every portal profile change is kept here.';
+        return null;
     }
 
     /** Open to the roles ticked for "customers.portal_approvals" on Master Data → Roles & Permission (13 Nov 2026). */

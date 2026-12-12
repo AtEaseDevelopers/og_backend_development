@@ -211,7 +211,7 @@ class ReturnedCsnDesk extends Page
     {
         $logs = app(FlagMissingCsns::class)->execute();
         Notification::make()
-            ->title('Missing CSN sweep complete')
+            ->title('Unreturned CSN sweep complete')
             ->body($logs->count().' CSN(s) marked missing')
             ->success()
             ->send();

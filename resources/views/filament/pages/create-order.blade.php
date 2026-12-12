@@ -1257,6 +1257,17 @@
                         <strong class="ow-pay-total">Total RM {{ number_format((float) $paying->sum(fn ($o) => ($o['summary']['priced'] ?? false) ? (float) ($o['summary']['cash_total'] ?? 0) : 0), 2) }}</strong>
                     </div>
                     @error('payment.record')<div class="ow-field-error">{{ $message }}</div>@enderror
+                    {{-- the customer's extra money of a voided order (user, 12 Dec 2026): a tick box to pay with it --}}
+                    @php $extraMoney = array_sum($this->extraMoney()); $creditParts = $this->creditParts(); $payDuesNow = $this->payDues(); @endphp
+                    @if ($extraMoney > 0)
+                        <label style="display:flex;align-items:center;gap:.5rem;margin-top:.7rem;font-size:.85rem;font-weight:600">
+                            <input type="checkbox" wire:model.live="payment.use_credit">
+                            <span>This customer has extra money of RM {{ number_format($extraMoney, 2) }} from a voided order. Use it for this order</span>
+                        </label>
+                        @if ($creditParts !== [])
+                            <div class="ow-note" style="margin-top:.25rem">Extra money used RM {{ number_format(array_sum($creditParts), 2) }} · left to pay RM {{ number_format(array_sum($payDuesNow), 2) }}</div>
+                        @endif
+                    @endif
                     @php $payPlan = $this->paymentPlan(); @endphp
                     {{-- the amount received: blank = in full; less = split over the orders (partial); more = change --}}
                     <div class="ow-fgrid" style="margin-top:.85rem">
@@ -1274,7 +1285,7 @@
                                 <thead><tr><th>Order</th><th class="ow-num">Cash total</th><th class="ow-num">Paying (RM)</th></tr></thead>
                                 <tbody>
                                     @foreach ($paying as $order)
-                                        @php $payKey = 'o'.$order['index']; $payDue = (float) ($order['summary']['cash_total'] ?? 0); $payAmt = $payPlan['amounts'][$payKey] ?? 0; @endphp
+                                        @php $payKey = 'o'.$order['index']; $payDue = (float) ($payDuesNow[$payKey] ?? ($order['summary']['cash_total'] ?? 0)); $payAmt = $payPlan['amounts'][$payKey] ?? 0; @endphp
                                         <tr wire:key="ow-pay-split-{{ $order['index'] }}">
                                             <td><span class="ow-order-dot" style="--ow-order-color: {{ $order['color'] }}" aria-hidden="true"></span> Order {{ $order['number'] }} · {{ $order['summary']['customer'] ?? '—' }}</td>
                                             <td class="ow-num">RM {{ number_format($payDue, 2) }}</td>

@@ -1059,8 +1059,7 @@ class OrderDetail extends Page
                 ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
                 ->maxSize(8192)
                 ->openable()
-                ->downloadable()
-                ->helperText('Images or PDF, up to 8 MB each · up to 10 files.'),
+                ->downloadable(),
             Forms\Components\Textarea::make('remarks')
                 ->label('Note')
                 ->rows(2)
@@ -1318,7 +1317,9 @@ class OrderDetail extends Page
     {
         $order = $this->order();
 
-        return $order && \App\Support\Permissions::allows('orders.amend') ? \App\Domains\Quotation\Actions\AmendOrder::cashBalance($order) : null;
+        // also the user whose approved edit made the balance (OrderEditRequest)
+        return $order && (\App\Support\Permissions::allows('orders.amend') || \App\Domains\Quotation\Models\OrderEditRequest::query()->withoutGlobalScopes()->where('quotation_id', $order->id)->where('requested_by', auth()->id())->where('status', \App\Domains\Quotation\Models\OrderEditRequest::USED)->exists())
+            ? \App\Domains\Quotation\Actions\AmendOrder::cashBalance($order) : null;
     }
 
     /** "The amount is different": a Cash Bill for the balance, referring to the first one (client, 26 Nov 2026). */
@@ -1435,8 +1436,7 @@ class OrderDetail extends Page
                             ->reject(fn (OrderType $t) => $t === OrderType::Term && ! $order?->customer?->is_credit)
                             ->mapWithKeys(fn (OrderType $t) => [$t->value => $t->getLabel()]);
                     })
-                    ->required()
-                    ->helperText('The payment term can change until the customer confirms or a payment is recorded.'),
+                    ->required(),
                 Forms\Components\Textarea::make('reason')->label('Reason'),
             ])
             ->action(function (array $data): void {
@@ -1566,6 +1566,77 @@ class OrderDetail extends Page
      * Void the order (user, 10 Dec 2026), at any stage: its CSN, lorry jobs, the drivers' commission and its bill are
      * cancelled with it (VoidOrder); a payment already received stays in Payment Records.
      */
+    /** The edit request of this order that waits for approval (an order whose Cash Bill is paid; user, 12 Dec 2026). */
+    public function pendingEditRequest(): ?\App\Domains\Quotation\Models\OrderEditRequest
+    {
+        $order = $this->order();
+
+        return $order ? \App\Domains\Quotation\Models\OrderEditRequest::pendingFor($order) : null;
+    }
+
+    public function requestEditAction(): Action
+    {
+        return Action::make('requestEdit')
+            ->label('Request edit')
+            ->modalHeading(fn () => 'Request to edit '.($this->order()?->orderNumber() ?? 'this order'))
+            ->form([Forms\Components\Textarea::make('reason')->label('Reason')->required()->rows(3)->maxLength(500)])
+            ->modalSubmitActionLabel('Send request')
+            ->action(function (array $data): void {
+                try {
+                    \App\Domains\Quotation\Models\OrderEditRequest::ask($this->order(), auth()->user(), (string) $data['reason']);
+                    Notification::make()->title('Edit request sent for approval')->success()->send();
+                } catch (Throwable $e) {
+                    Notification::make()->title($e->getMessage())->danger()->send();
+                }
+
+                $this->refreshDetail();
+            });
+    }
+
+    public function approveEditAction(): Action
+    {
+        return Action::make('approveEdit')
+            ->label('Approve edit')
+            ->color('success')
+            ->requiresConfirmation()
+            ->modalHeading(fn () => 'Approve the edit of '.($this->order()?->orderNumber() ?? 'this order').'?')
+            ->modalDescription(fn () => ($request = $this->pendingEditRequest()) ? ($request->requester?->name ?? 'A user').': '.$request->reason : null)
+            ->action(function (): void {
+                $this->decideEditRequest(true, null);
+            });
+    }
+
+    public function rejectEditAction(): Action
+    {
+        return Action::make('rejectEdit')
+            ->label('Reject edit')
+            ->color('danger')
+            ->modalHeading(fn () => 'Reject the edit of '.($this->order()?->orderNumber() ?? 'this order').'?')
+            ->modalDescription(fn () => ($request = $this->pendingEditRequest()) ? ($request->requester?->name ?? 'A user').': '.$request->reason : null)
+            ->form([Forms\Components\Textarea::make('note')->label('Reason')->rows(2)->maxLength(500)])
+            ->action(function (array $data): void {
+                $this->decideEditRequest(false, $data['note'] ?? null);
+            });
+    }
+
+    private function decideEditRequest(bool $approve, ?string $note): void
+    {
+        try {
+            $request = $this->pendingEditRequest();
+
+            if (! $request) {
+                throw new \InvalidArgumentException('No edit request waits for approval.');
+            }
+
+            $request->review(auth()->user(), $approve, $note);
+            Notification::make()->title($approve ? 'Edit approved' : 'Edit request rejected')->success()->send();
+        } catch (Throwable $e) {
+            Notification::make()->title($e->getMessage())->danger()->send();
+        }
+
+        $this->refreshDetail();
+    }
+
     public function voidOrderAction(): Action
     {
         return Action::make('voidOrder')
@@ -1573,7 +1644,6 @@ class OrderDetail extends Page
             ->color('danger')
             ->modalIcon('heroicon-o-no-symbol')
             ->modalHeading(fn (array $arguments) => 'Void '.($this->order()?->orderNumber() ?? 'this order').'?')
-            ->modalDescription('The order is cancelled. Its CSN and lorry jobs are cancelled and the drivers\' commission of it is voided (shown grey on the commission sheet). A CSN already billed gets a Credit Note against its Cash Bill / invoice. A payment already received stays in Payment Records. Nothing is deleted.')
             ->form(\App\Domains\Quotation\Actions\VoidOrder::formSchema())
             ->modalSubmitActionLabel('Void order')
             ->action(function (array $data, array $arguments): void {
@@ -1586,7 +1656,7 @@ class OrderDetail extends Page
                 }
 
                 try {
-                    $done = app(\App\Domains\Quotation\Actions\VoidOrder::class)->execute($order, auth()->user(), (string) ($data['reason'] ?? ''), \App\Domains\Quotation\Actions\VoidOrder::chargeOf($data));
+                    $done = app(\App\Domains\Quotation\Actions\VoidOrder::class)->execute($order, auth()->user(), (string) ($data['reason'] ?? ''), \App\Domains\Quotation\Actions\VoidOrder::chargeOf($data), \App\Domains\Quotation\Actions\VoidOrder::creditNoteOf($data), \App\Domains\Quotation\Actions\VoidOrder::refundNoteOf($data));
                     \App\Domains\Quotation\Actions\VoidOrder::notify($order->orderNumber(), $done);
                 } catch (\Throwable $e) {
                     \Filament\Notifications\Notification::make()->title($e->getMessage())->danger()->send();
@@ -1765,8 +1835,7 @@ class OrderDetail extends Page
                                 ->label('Message')
                                 ->required()
                                 ->rows(10)
-                                ->default(fn () => $this->order() && $options ? SendOrderDocument::defaultEmail($this->order(), (string) array_key_first($options))['body'] : null)
-                                ->helperText('The PDF is attached to this email.'),
+                                ->default(fn () => $this->order() && $options ? SendOrderDocument::defaultEmail($this->order(), (string) array_key_first($options))['body'] : null),
                         ])->columnSpan(['default' => 1, 'lg' => 2]),
                         Forms\Components\Placeholder::make('preview')
                             ->label('Preview')

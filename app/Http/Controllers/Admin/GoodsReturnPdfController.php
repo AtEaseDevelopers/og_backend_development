@@ -77,7 +77,8 @@ class GoodsReturnPdfController
 
         return Pdf::loadView('pdf.credit-note', [
             'note' => $record,
-            'invoice' => $record->invoice,
+            // a Credit Note of a voided Other Invoice prints that invoice's number and date
+            'invoice' => $record->invoice ?? ($record->other_invoice_id ? \App\Domains\Billing\Models\OtherInvoice::query()->withoutGlobalScopes()->find($record->other_invoice_id) : null),
             'csn' => $record->consignmentNote,
             'slip' => $record->goodsReturnSlip,
             'customer' => $record->customer,

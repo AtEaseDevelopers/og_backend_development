@@ -50,6 +50,8 @@ class MasterDataHub extends Page
             ['class' => Resources\DriverResource::class, 'label' => 'Drivers', 'icon' => 'heroicon-o-user'],
             ['class' => Resources\FleetVehicleResource::class, 'label' => 'Lorry Database', 'icon' => 'heroicon-o-truck'],
             ['class' => Resources\LorryCompanyResource::class, 'label' => 'Lorry Companies', 'icon' => 'heroicon-o-building-office'],
+            // moved here from its own Fleet menu (user, 12 Dec 2026)
+            ['class' => Resources\VehicleMaintenanceResource::class, 'label' => 'Vehicle Maintenance', 'icon' => 'heroicon-o-wrench-screwdriver'],
         ],
         // user, 25 Oct 2026: the switcher's KL, JB, … are companies; a company's sales areas are its branches;
         // transfer codes and stores are the company's too (13 Nov 2026)

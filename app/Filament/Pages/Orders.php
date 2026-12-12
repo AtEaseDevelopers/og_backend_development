@@ -207,7 +207,6 @@ class Orders extends Page
                     ->placeholder('Select lorry')
                     ->options(fn () => \App\Support\CharteredLorryFit::options(collect()))
                         ->allowHtml() // each lorry with its size (client, 26 Nov 2026)
-                    ->helperText('Optional · without a lorry the CSNs are only created')
                     ->live()
                     ->searchable(),
                 Forms\Components\Select::make('transfer_code')
@@ -943,7 +942,6 @@ class Orders extends Page
             ->color('danger')
             ->modalIcon('heroicon-o-no-symbol')
             ->modalHeading(fn (array $arguments) => 'Void '.($this->orderOfRow($arguments)?->orderNumber() ?? 'this order').'?')
-            ->modalDescription('The order is cancelled. Its CSN and lorry jobs are cancelled and the drivers\' commission of it is voided (shown grey on the commission sheet). A CSN already billed gets a Credit Note against its Cash Bill / invoice. A payment already received stays in Payment Records. Nothing is deleted.')
             ->form(\App\Domains\Quotation\Actions\VoidOrder::formSchema())
             ->modalSubmitActionLabel('Void order')
             ->action(function (array $data, array $arguments): void {
@@ -956,7 +954,7 @@ class Orders extends Page
                 }
 
                 try {
-                    $done = app(\App\Domains\Quotation\Actions\VoidOrder::class)->execute($order, auth()->user(), (string) ($data['reason'] ?? ''), \App\Domains\Quotation\Actions\VoidOrder::chargeOf($data));
+                    $done = app(\App\Domains\Quotation\Actions\VoidOrder::class)->execute($order, auth()->user(), (string) ($data['reason'] ?? ''), \App\Domains\Quotation\Actions\VoidOrder::chargeOf($data), \App\Domains\Quotation\Actions\VoidOrder::creditNoteOf($data), \App\Domains\Quotation\Actions\VoidOrder::refundNoteOf($data));
                     \App\Domains\Quotation\Actions\VoidOrder::notify($order->orderNumber(), $done);
                 } catch (\Throwable $e) {
                     \Filament\Notifications\Notification::make()->title($e->getMessage())->danger()->send();

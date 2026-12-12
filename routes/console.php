@@ -38,3 +38,6 @@ Artisan::command('og:prune-api-logs', function () {
 Schedule::command('og:prune-api-logs')
     ->lastDayOfMonth('23:30')
     ->timezone(config('app.timezone', 'Asia/Kuala_Lumpur'));
+
+// an order voided without a Credit Note: the Credit Note made by itself after 3 days is OFF until the client
+// clarifies the rule (user, 12 Dec 2026). To turn it on: CustomerCredit::DAYS = 3 and schedule og:settle-void-credits hourly.

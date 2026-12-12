@@ -29,6 +29,9 @@ use InvalidArgumentException;
  *   - the drivers' commission of those CSNs: voided - the line stays on the commission sheet, shown grey; in a batch
  *     not yet confirmed it no longer counts in the totals; a confirmed batch keeps its totals (already settled);
  *   - a CSN that was billed: a Credit Note for it against its Cash Bill / invoice (user, 10 Dec 2026), the bill stays;
+ *     the window asks (user, 12 Dec 2026): "Create credit note?" No = no Credit Note now, what was paid is the
+ *     customer's extra money for a new order (CustomerCredit) and the Credit Note is made after 3 days or at its
+ *     first use; Yes + "Create refund note?" Yes = a draft Refund Note for what was paid;
  *     a bill without a CSN yet is Cancelled when every order on it is cancelled;
  *   - a payment already received stays in Payment Records as received (refunded or credited by hand); a payment
  *     still waiting for approval is cancelled.
@@ -48,9 +51,19 @@ class VoidOrder
     {
         return [
             \Filament\Forms\Components\Textarea::make('reason')->label('Reason')->rows(2)->required()->maxLength(500),
+            // user, 12 Dec 2026 (the Credit Note was always made): No = what was paid stays with the company as the
+            // customer's extra money for a new order; not used in 3 days, the Credit Note is made by itself
+            \Filament\Forms\Components\Toggle::make('credit_note')
+                ->label('Create credit note?')
+                ->default(true)
+                ->live(),
+            // only with a Credit Note: a draft Refund Note for what was paid, completed on Billing > Refund Notes
+            \Filament\Forms\Components\Toggle::make('refund_note')
+                ->label('Create refund note?')
+                ->default(false)
+                ->visible(fn (\Filament\Forms\Get $get): bool => (bool) $get('credit_note')),
             \Filament\Forms\Components\Toggle::make('charge')
                 ->label('Charge the customer for this void?')
-                ->helperText('Yes: an Other Invoice of the amount below is created for the customer.')
                 ->live(),
             \Filament\Forms\Components\TextInput::make('charge_amount')
                 ->label('Amount to charge (RM)')
@@ -68,6 +81,18 @@ class VoidOrder
         return ($data['charge'] ?? false) ? (float) ($data['charge_amount'] ?? 0) : null;
     }
 
+    /** Create credit note? (Yes when the window did not ask.) */
+    public static function creditNoteOf(array $data): bool
+    {
+        return (bool) ($data['credit_note'] ?? true);
+    }
+
+    /** Create refund note? Only with a Credit Note. */
+    public static function refundNoteOf(array $data): bool
+    {
+        return static::creditNoteOf($data) && (bool) ($data['refund_note'] ?? false);
+    }
+
     /** The notice after a void: what was done, with a button to open the void charge's invoice. */
     public static function notify(string $orderNumber, array $done): void
     {
@@ -76,8 +101,12 @@ class VoidOrder
             $done['commission_lines'] ? $done['commission_lines'].' commission line(s) voided' : null,
             $done['invoices'] ? 'Bill '.implode(', ', $done['invoices']).' cancelled' : null,
             ($done['credit_notes'] ?? []) ? 'Credit Note '.implode(', ', $done['credit_notes']) : null,
+            ($done['refund_notes'] ?? []) ? 'Refund Note '.implode(', ', $done['refund_notes']).' (draft)' : null,
+            ($done['extra_money'] ?? null) ? ($done['extra_money']['amount'] > 0
+                ? 'No Credit Note: RM '.number_format($done['extra_money']['amount'], 2).' kept as the customer\'s extra money for a new order'.($done['extra_money']['until'] ? ' until '.$done['extra_money']['until'] : '')
+                : 'No Credit Note'.($done['extra_money']['until'] ? ' now: made by itself on '.$done['extra_money']['until'] : '')) : null,
             ($done['charge_invoice'] ?? null) ? 'Void charge: Other Invoice '.$done['charge_invoice']['number'].' · RM '.number_format($done['charge_invoice']['amount'], 2) : null,
-            $done['payments_kept'] > 0 ? 'RM '.number_format($done['payments_kept'], 2).' already received stays in Payment Records' : null,
+            $done['payments_kept'] > 0 && ! ($done['extra_money'] ?? null) ? 'RM '.number_format($done['payments_kept'], 2).' already received stays in Payment Records' : null,
         ]);
 
         \Filament\Notifications\Notification::make()
@@ -105,7 +134,7 @@ class VoidOrder
     /**
      * @return array{csns: int, jobs: int, commission_lines: int, invoices: list<string>, credit_notes: list<string>, payments_kept: float}
      */
-    public function execute(Quotation $order, User $actor, string $reason, ?float $charge = null): array
+    public function execute(Quotation $order, User $actor, string $reason, ?float $charge = null, bool $creditNote = true, bool $refundNote = false): array
     {
         $reason = trim($reason);
         $charge = $charge !== null ? round($charge, 2) : null;
@@ -126,7 +155,7 @@ class VoidOrder
             throw new InvalidArgumentException('This order cannot be voided.');
         }
 
-        return DB::transaction(function () use ($order, $actor, $reason, $charge): array {
+        return DB::transaction(function () use ($order, $actor, $reason, $charge, $creditNote, $refundNote): array {
             $now = now();
             $from = $order->status->value;
 
@@ -179,10 +208,67 @@ class VoidOrder
             $creditNotes = [];
             $credited = [];
 
+            $notesMade = [];
+            $received = round((float) $order->payments()->where('status', '!=', 'cancelled')->sum('amount'), 2);
+            $extraMoney = null;
+
             foreach ($order->consignmentNotes()->whereIn('id', $csnIds)->get() as $csn) {
+                // "Create credit note?" No (user, 12 Dec 2026): the bill of the CSN stays as it is for now
+                if (! $creditNote) {
+                    $bill = \App\Domains\Billing\Actions\IssueCreditNote::invoiceOf($csn);
+
+                    if ($bill && $bill->status !== InvoiceStatus::Draft->value) {
+                        $credited[] = (int) $bill->id;
+                    }
+
+                    continue;
+                }
+
                 if ($note = $this->creditNotes->forVoidedCsn($csn, $actor, $reason)) {
                     $creditNotes[] = $note->number.' (RM '.number_format((float) $note->total_amount, 2).' off '.$note->invoice?->number.')';
                     $credited[] = (int) $note->invoice_id;
+                    $notesMade[] = $note;
+                }
+            }
+
+            // no Credit Note: what was paid is the customer's extra money for a new order, for 3 days; then - or once
+            // any of it is used - the Credit Note is made (SettleVoidCredit). Nothing paid: the row only waits for it
+            if (! $creditNote && $order->customer_id && ($received > 0 || ($credited !== [] && \App\Domains\Billing\Models\CustomerCredit::DAYS))) {
+                $credit = \App\Domains\Billing\Models\CustomerCredit::query()->create([
+                    'company_id' => $order->company_id,
+                    'source_branch_id' => $order->branch_id,
+                    'customer_id' => $order->customer_id,
+                    'quotation_id' => $order->id,
+                    'amount' => $received,
+                    'expires_at' => \App\Domains\Billing\Models\CustomerCredit::DAYS ? $now->copy()->addDays(\App\Domains\Billing\Models\CustomerCredit::DAYS) : null,
+                    'status' => \App\Domains\Billing\Models\CustomerCredit::OPEN,
+                    'reason' => $reason,
+                    'created_by' => $actor->id,
+                ]);
+                $extraMoney = ['amount' => $received, 'until' => $credit->expires_at?->format('d/m/Y H:i')];
+            }
+
+            // "Create refund note?" Yes: a draft Refund Note per Credit Note, up to what was paid
+            $refundNotes = [];
+
+            if ($creditNote && $refundNote) {
+                $refundable = $received;
+
+                foreach ($notesMade as $note) {
+                    $amount = round(min((float) $note->total_amount, $refundable), 2);
+
+                    if ($amount <= 0) {
+                        break;
+                    }
+
+                    $refund = app(\App\Domains\Billing\Actions\CreateRefundNote::class)->manual([
+                        'customer_id' => $note->customer_id,
+                        'source' => 'c:'.$note->id,
+                        'amount' => $amount,
+                        'remarks' => 'Order '.$order->orderNumber().' voided: '.$reason,
+                    ], $actor, (int) $order->branch_id);
+                    $refundNotes[] = $refund->number.' (RM '.number_format($amount, 2).')';
+                    $refundable = round($refundable - $amount, 2);
                 }
             }
 
@@ -248,6 +334,8 @@ class VoidOrder
                 'commission_lines' => $lines->count(),
                 'invoices' => $cancelled,
                 'credit_notes' => $creditNotes,
+                'refund_notes' => $refundNotes,
+                'extra_money' => $extraMoney,
                 'payments_kept' => round((float) $order->payments()->where('status', '!=', 'cancelled')->sum('amount'), 2),
             ];
         });

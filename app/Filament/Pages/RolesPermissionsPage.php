@@ -54,7 +54,20 @@ class RolesPermissionsPage extends Page
     /** The roles with a column: the staff roles, without the super admin (shown ticked and fixed). @return list<string> */
     public function roleNames(): array
     {
-        return array_values(array_diff(Permissions::STAFF, ['super_admin']));
+        return [...array_values(array_diff(Permissions::STAFF, ['super_admin'])), ...static::customRoleNames()];
+    }
+
+    /**
+     * Roles added on this page with New role (user, 12 Dec 2026), after the built-in ones. A new role does only what
+     * is ticked for it here: the rules written for a built-in role by name do not apply to it.
+     *
+     * @return list<string>
+     */
+    public static function customRoleNames(): array
+    {
+        return Role::query()->where('guard_name', 'web')
+            ->whereNotIn('name', [...Permissions::STAFF, 'customer', 'driver'])
+            ->orderBy('id')->pluck('name')->all();
     }
 
     public static function key(string $permission): string
@@ -121,6 +134,32 @@ class RolesPermissionsPage extends Page
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('newRole')->label('New role')->icon('heroicon-m-plus')->color('gray')
+                ->modalHeading('New role')
+                ->modalWidth('md')
+                ->modalSubmitActionLabel('Create')
+                ->form([
+                    \Filament\Forms\Components\TextInput::make('name')->label('Role name')->required()->maxLength(60)
+                        ->rule('regex:/^[A-Za-z][A-Za-z0-9 ]*$/')
+                        ->validationMessages(['regex' => 'Letters, numbers and spaces only, starting with a letter.']),
+                ])
+                ->action(function (array $data): void {
+                    abort_unless(static::canAccess(), 403);
+
+                    $name = Str::snake(Str::lower(trim((string) preg_replace('/\s+/', ' ', $data['name']))));
+
+                    if (Role::query()->where('guard_name', 'web')->where('name', $name)->exists()) {
+                        Notification::make()->title('That role already exists')->danger()->send();
+
+                        return;
+                    }
+
+                    Role::create(['name' => $name, 'guard_name' => 'web']);
+                    Permissions::flush();
+                    $this->loadMatrix();
+
+                    Notification::make()->title('Role '.$this->roleLabel($name).' created')->success()->send();
+                }),
             Action::make('save')->label('Save permissions')->action('save'),
         ];
     }

@@ -60,22 +60,19 @@ class SaLocationResource extends Resource
                     ->options(fn () => Branch::query()->where('is_active', true)->orderBy('code')->get()->mapWithKeys(fn (Branch $b) => [$b->id => $b->code.' — '.$b->name]))
                     ->default(fn () => CurrentCompany::branchId())
                     ->required(),
-                Forms\Components\TextInput::make('code')->required()->maxLength(20)->helperText('Unique within the company'),
+                Forms\Components\TextInput::make('code')->required()->maxLength(20),
                 Forms\Components\TextInput::make('name')->required()->maxLength(120),
                 Forms\Components\TextInput::make('csn_prefix')
                     ->label('CSN location code')
                     ->required()
-                    ->maxLength(4)
-                    ->helperText('2 letters (KL, SA, MK, KG, PK, PP, PA, JB) · CSN numbers: KL → KL-261000001 (year, month, running number)'),
+                    ->maxLength(4),
                 // the branch is the store a consignor brings the goods to: this address is the Store order's pickup location
                 Forms\Components\Textarea::make('address')
-                    ->helperText('Also the store address: a Store order from this branch uses it as the pickup location.')
                     ->columnSpanFull(),
                 // the branch's own letterhead (user, 10 Dec 2026): the top of the Job Sheet PDF only
                 Forms\Components\Textarea::make('letterhead')
                     ->label('Letterhead')
                     ->rows(4)
-                    ->helperText('Printed at the top of the Job Sheet PDF only, for a job of this branch. First line = the name in bold; the next lines (registration no., address, tel) under it. Empty = the company name, as before.')
                     ->columnSpanFull(),
                 Forms\Components\Toggle::make('is_active')->default(true),
             ])->columns(2),

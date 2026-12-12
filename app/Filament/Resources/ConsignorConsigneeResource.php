@@ -81,7 +81,6 @@ class ConsignorConsigneeResource extends Resource
                     Forms\Components\Textarea::make('address')->label('Address')->required()->rows(2)->columnSpanFull(),
                     Forms\Components\Select::make('location_id')
                         ->label('Area (price list location)')
-                        ->helperText('Optional: filled as From (consignor) or To (consignee) on Create order, so the price follows.')
                         ->options(fn () => Location::query()->orderBy('name')->pluck('name', 'id')->all())
                         ->searchable(),
                     Forms\Components\Toggle::make('is_active')->label('Active')->default(true)->columnSpanFull(),
@@ -93,7 +92,6 @@ class ConsignorConsigneeResource extends Resource
                     Forms\Components\View::make('filament.forms.components.tag-search'),
                     Forms\Components\Select::make('customers')
                         ->label('Customer tagging')
-                        ->helperText('The customers this consignor / consignee is used for: Create order lists it first for them.')
                         ->relationship('customers', 'company_name', fn (Builder $query) => $query
                             ->when(CurrentCompany::id(), fn (Builder $q, $id) => $q->where('company_id', $id))
                             ->orderBy('company_name'))

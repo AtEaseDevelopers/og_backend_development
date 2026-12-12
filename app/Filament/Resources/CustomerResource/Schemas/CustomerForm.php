@@ -49,17 +49,40 @@ class CustomerForm
             // no E-invoice buyer box (client, 23 Nov 2026): the e-invoice uses the company name, TIN no., registration
             // no. and billing address above
             static::section('Pricing consent', 'heroicon-o-document-check', static::consentFields())
-                ->description('A credit customer may hold a consent letter so approved special prices proceed without another customer confirmation.')
                 ->collapsible()
                 ->collapsed(),
             static::section('Customer branch / delivery locations', 'heroicon-o-users', static::listFields())
                 ->collapsible()
                 ->collapsed(),
             static::section('Customer portal access', 'heroicon-o-key', static::portalLoginFields())
-                ->description('Creates a login for the customer portal (/portal).')
                 ->collapsible()
                 ->collapsed()
                 ->visibleOn('create'),
+        ]);
+    }
+
+    /**
+     * New customer (user, 12 Dec 2026): the same cards and boxes as the customer page in edit mode - Account and Notes
+     * on the left, Credit term on the right - then the parts only this form has.
+     */
+    public static function createCards(Form $form): Form
+    {
+        $card = fn (string $key, string $icon) => Forms\Components\Section::make(\App\Filament\Resources\CustomerResource::CARDS[$key])
+            ->icon($icon)->compact()->columns(1)
+            ->schema(\App\Filament\Resources\CustomerResource::cardFields($key))
+            ->extraAttributes(['class' => 'cv-compact cv-card-form']);
+
+        return $form->columns(1)->schema([
+            Forms\Components\Hidden::make('company_id')->default(fn () => \App\Support\CurrentCompany::id())->required(),
+            Forms\Components\Hidden::make('branch_id')->default(fn () => \App\Support\CurrentCompany::branchId())->required(),
+            Forms\Components\View::make('filament.infolists.customer-compact-style')->columnSpanFull(),
+            Forms\Components\Grid::make(['default' => 1, 'lg' => 2])->schema([
+                Forms\Components\Group::make([$card('account', 'heroicon-o-identification'), $card('notes', 'heroicon-o-chat-bubble-bottom-center-text')]),
+                Forms\Components\Group::make([$card('credit', 'heroicon-o-banknotes')]),
+            ]),
+            static::section('Pricing consent', 'heroicon-o-document-check', static::consentFields())->collapsible()->collapsed(),
+            static::section('Customer branch / delivery locations', 'heroicon-o-users', static::listFields())->collapsible()->collapsed(),
+            static::section('Customer portal access', 'heroicon-o-key', static::portalLoginFields())->collapsible()->collapsed(),
         ]);
     }
 
@@ -203,7 +226,6 @@ class CustomerForm
             ->defaultItems(1)
             ->reorderable(false)
             ->addActionLabel('+ Add phone')
-            ->helperText('Row 1 = Attention and Phone 1, row 2 = Phone 2. The first is the default on new orders.')
             ->extraAttributes(['class' => 'og-pic-table'])
             ->columnSpanFull();
 
@@ -341,10 +363,10 @@ class CustomerForm
     }
 
     /** @return list<Forms\Components\Component> */
-    private static function consentFields(): array
+    public static function consentFields(): array
     {
         return [
-            Forms\Components\Grid::make(4)->schema([
+            Forms\Components\Grid::make(['default' => 1, 'sm' => 2])->schema([
                 Forms\Components\Select::make('consent_letter_type')
                     ->label('Consent letter')
                     ->options(\App\Domains\MasterData\Models\Customer::consentOptions())
@@ -357,10 +379,9 @@ class CustomerForm
                 Forms\Components\Toggle::make('pricing_reconfirmation_required')
                     ->label('Pricing reconfirmation required')
                     ->default(true)
-                    ->inline(false)
-                    ->helperText('Off = quotation at the agreed special price is accepted automatically.'),
+                    ->inline(false),
             ]),
-            Forms\Components\Grid::make(4)->schema([
+            Forms\Components\Grid::make(['default' => 1, 'sm' => 2])->schema([
                 Forms\Components\DatePicker::make('consent_valid_from')->label('Consent valid from'),
                 Forms\Components\DatePicker::make('consent_valid_until')->label('Consent valid until'),
                 Forms\Components\FileUpload::make('consent_document_path')
@@ -370,13 +391,13 @@ class CustomerForm
                     ->acceptedFileTypes(['application/pdf', 'image/*'])
                     ->downloadable()
                     ->openable()
-                    ->columnSpan(2),
+                    ->columnSpanFull(),
             ])->visible(fn (Get $get): bool => $get('consent_letter_type') !== \App\Domains\MasterData\Models\Customer::CONSENT_NONE && filled($get('consent_letter_type'))),
         ];
     }
 
     /** @return list<Forms\Components\Component> */
-    private static function listFields(): array
+    public static function listFields(): array
     {
         return [
             // the contact persons are the PIC list of the Contact section (user, 10 Nov 2026)

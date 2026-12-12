@@ -9,6 +9,9 @@ use Filament\Resources\Pages\ViewRecord;
 /** The record on a page of its own, read-only (user, 9 Dec 2026: a page as the customer's, not a window). */
 class ViewDriver extends ViewRecord
 {
+    // the cards of the record, one Edit at the top that edits them all on this page, as the customer's (user, 12 Dec
+    // 2026: Edit opened the edit page)
+    use \App\Filament\Concerns\EditsCardsInPlace;
     use \App\Filament\Concerns\MasterDataBreadcrumbs;
 
     protected static string $resource = DriverResource::class;
@@ -21,8 +24,14 @@ class ViewDriver extends ViewRecord
         return $data;
     }
 
-    protected function getHeaderActions(): array
+    /** Saved as the edit page saves: then the driver's lorry and app login follow. */
+    protected function saveCards(array $data): void
     {
-        return [Actions\EditAction::make()];
+        $this->getRecord()->update($data);
+        $this->form->model($this->getRecord())->saveRelationships();
+
+        $driver = $this->getRecord();
+        DriverResource::syncLorry($driver);
+        DriverResource::syncLogin($driver, $this->data['login_email'] ?? null, $this->data['login_password'] ?? null);
     }
 }

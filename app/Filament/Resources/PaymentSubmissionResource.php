@@ -197,6 +197,27 @@ class PaymentSubmissionResource extends Resource
         ]);
     }
 
+    // one tag under the other, not side by side (user, 12 Dec 2026): side by side made the column, and the table, wide
+    /** The CSN numbers of a payment record as tags: the CSNs of its orders (not a voided one), or the CSN it pays. */
+    public static function csnTags(PaymentSubmission $record): ?\Illuminate\Support\HtmlString
+    {
+        $numbers = $record->groupMembers()->flatMap(function (PaymentSubmission $one) {
+            $ofOrder = $one->quotation
+                ? $one->quotation->consignmentNotes()->where('status', '!=', \App\Enums\CsnStatus::Cancelled->value)->orderBy('id')->pluck('number')
+                : collect();
+
+            return $ofOrder->push($one->payment?->consignmentNote?->number);
+        })->filter()->unique()->values();
+
+        if ($numbers->isEmpty()) {
+            return null;
+        }
+
+        return new \Illuminate\Support\HtmlString('<span style="display:flex;flex-direction:column;align-items:flex-start;gap:.2rem;margin-top:.2rem">'
+            .$numbers->map(fn (string $number) => \Illuminate\Support\Facades\Blade::render('<x-filament::badge color="gray" size="sm">{{ $n }}</x-filament::badge>', ['n' => $number]))->implode('')
+            .'</span>');
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -217,6 +238,9 @@ class PaymentSubmissionResource extends Resource
                     // every order of the payment, one under the other
                     ->state(fn (PaymentSubmission $r) => $r->groupMembers()->map(fn (PaymentSubmission $one) => $one->documentNumber())->filter()->unique()->values()->all())
                     ->listWithLineBreaks()
+                    // the CSN numbers under it, one tag each (user, 12 Dec 2026): every CSN of the order, or the CSN the
+                    // payment is for
+                    ->description(fn (PaymentSubmission $r) => static::csnTags($r))
                     ->searchable(query: function (Builder $query, string $search) {
                         // also by the CSN number of the order (user, 10 Dec 2026): the column shows the order only
                         $orders = fn (Builder $o) => $o->where('number', 'like', "%{$search}%")->orWhereHas('portalEnquiry', fn (Builder $e) => $e->where('order_number', 'like', "%{$search}%"))

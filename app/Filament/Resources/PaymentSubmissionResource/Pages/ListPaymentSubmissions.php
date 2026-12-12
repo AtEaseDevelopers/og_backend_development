@@ -97,7 +97,7 @@ class ListPaymentSubmissions extends ListRecords
                         ->required()
                         ->live(onBlur: true)
                         ->helperText(fn (Forms\Get $get) => ($dues = static::counterDues((array) $get('documents'), $get('customer_id'))) !== []
-                            ? 'Total of what is picked: RM '.number_format(array_sum($dues), 2).'. Less than it: enter below how much each one is paid.'
+                            ? 'Total of what is picked: RM '.number_format(array_sum($dues), 2)
                             : null)
                         // a short payment is spread in the order picked; the staff changes it below
                         ->afterStateUpdated(function ($state, Forms\Get $get, Forms\Set $set): void {

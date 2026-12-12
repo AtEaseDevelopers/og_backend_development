@@ -14,6 +14,8 @@ enum PaymentMethod: string implements HasLabel
     case Cheque = 'cheque';
     case Cod = 'cod';
     case Credit = 'credit';
+    // the customer's extra money of a voided order, used on a new order (user, 12 Dec 2026)
+    case CustomerCredit = 'customer_credit';
 
     public function getLabel(): ?string
     {
@@ -27,6 +29,7 @@ enum PaymentMethod: string implements HasLabel
             self::Cheque => 'Cheque',
             self::Cod => 'Cash on Delivery',
             self::Credit => 'Credit Term',
+            self::CustomerCredit => 'Extra money (voided order)',
         };
     }
 

@@ -53,8 +53,7 @@ class ItemResource extends Resource
                     ->required(),
                 Forms\Components\TextInput::make('code')
                     ->maxLength(50)
-                    ->unique(ignoreRecord: true)
-                    ->helperText('Leave blank to auto-generate from name.'),
+                    ->unique(ignoreRecord: true),
                 Forms\Components\TextInput::make('name')
                     ->required()
                     ->maxLength(255)

@@ -48,7 +48,6 @@ class ListRefundNotes extends ListRecords
                     // cash bill): its invoice and order follow
                     Forms\Components\Select::make('source')
                         ->label('Payment record / credit note')
-                        ->helperText('Optional: the payment record or the credit note the refund is for. Its invoice and order follow.')
                         ->options(fn (Forms\Get $get): array => filled($get('customer_id')) ? array_filter([
                             'Payment records' => \App\Domains\Billing\Models\Payment::query()->with(['receipt', 'invoice:id,number'])
                                 ->where('customer_id', $get('customer_id'))->where('status', '!=', 'cancelled')->latest('id')->limit(200)->get()
@@ -69,7 +68,7 @@ class ListRefundNotes extends ListRecords
                         ]) : [])
                         ->searchable(),
                     Forms\Components\TextInput::make('amount')->label('Refund amount (RM)')->numeric()->minValue(0.01)->required(),
-                    Forms\Components\TextInput::make('bank_account')->label('Refund bank account')->helperText('Optional now: asked again on Complete refund.')->maxLength(255),
+                    Forms\Components\TextInput::make('bank_account')->label('Refund bank account')->maxLength(255),
                     Forms\Components\Textarea::make('remarks')->label('Reason / remarks')->rows(2)->required(),
                 ])
                 ->action(function (array $data): void {

@@ -22,6 +22,7 @@ class RecordOrderCreationPayment
         private AcceptQuotation $accept,
         private SubmitPaymentEvidence $submit,
         private ReviewPaymentSubmission $review,
+        private SettleVoidCredit $voidCredit,
     ) {}
 
     /**
@@ -33,6 +34,9 @@ class RecordOrderCreationPayment
     {
         $results = [];
         $budget = isset($payment['amount']) ? round((float) $payment['amount'], 2) : null;
+        // the customer's extra money of a voided order used on this order (user, 12 Dec 2026): taken first, a payment
+        // record of its own (method Extra money); the rest of the record is paid as entered
+        $creditBudget = round((float) ($payment['credit'] ?? 0), 2);
 
         foreach ($records as $record) {
             $record = $record->fresh();
@@ -42,15 +46,16 @@ class RecordOrderCreationPayment
             }
 
             $total = round((float) $record->total_amount, 2);
-            $pay = $budget === null ? $total : round(min($budget, $total), 2);
+            $creditPay = round(min($creditBudget, $total), 2);
+            $pay = $budget === null ? round($total - $creditPay, 2) : round(min($budget, $total - $creditPay), 2);
 
             // nothing left of a short payment for this record: it waits for its payment
-            if ($pay <= 0) {
+            if ($pay <= 0 && $creditPay <= 0) {
                 continue;
             }
 
             $budget = $budget === null ? null : round($budget - $pay, 2);
-            $partial = $pay < $total - 0.004;
+            $partial = $pay + $creditPay < $total - 0.004;
 
             try {
                 $confirmed = $this->accept->execute(
@@ -61,6 +66,35 @@ class RecordOrderCreationPayment
                     'Paid when the order was created',
                     recordedByStaff: true,
                 )->fresh();
+
+                if ($creditPay > 0) {
+                    $creditPay = $this->voidCredit->use((int) $confirmed->customer_id, $creditPay, $actor);
+                    $creditBudget = round($creditBudget - $creditPay, 2);
+                }
+
+                if ($creditPay > 0) {
+                    $fromCredit = $this->submit->execute($confirmed, [
+                        'amount' => $creditPay,
+                        'method' => \App\Enums\PaymentMethod::CustomerCredit->value,
+                        'payment_date' => $payment['payment_date'] ?? now()->toDateString(),
+                        'payment_group' => $payment['payment_group'] ?? null,
+                        'remarks' => 'Extra money of a voided order used. Recorded when the order was created.',
+                    ], $actor, 'admin');
+                    $creditResult = $this->review->approve($fromCredit, $actor);
+
+                    if ($pay <= 0) {
+                        $billing = $creditResult['billing'] ?? null;
+                        $results[] = [
+                            'number' => $record->number,
+                            'ok' => ($billing['ok'] ?? true) !== false,
+                            'message' => 'paid RM '.number_format($creditPay, 2).' with the extra money'.($partial ? ' of RM '.number_format($total, 2).' (partial · stays Pending payment)' : '')
+                                .(($billing['ok'] ?? null) === true ? ' · Cash Bill issued' : '')
+                                .(($billing['ok'] ?? null) === false ? ' · billing failed: '.($billing['error'] ?? 'see the order') : ''),
+                        ];
+
+                        continue;
+                    }
+                }
 
                 $paths = array_values(array_filter($payment['receipt_paths'] ?? []));
                 $submission = $this->submit->execute($confirmed, [

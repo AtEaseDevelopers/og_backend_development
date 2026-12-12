@@ -33,10 +33,10 @@
         $overrides = $this->overrideCount();
     @endphp
 
-    <p class="rp-note">
-        Pick a role, then tick an action to give it to everyone with that role; untick to take it away; then Save permissions. A Super Admin can always do everything.
-        @if ($overrides > 0) {{ $overrides }} {{ $overrides === 1 ? 'user has' : 'users have' }} their own exceptions (Users → Permissions). @endif
-    </p>
+    {{-- no how-to text (user, 12 Dec 2026) --}}
+    @if ($overrides > 0)
+        <p class="rp-note">{{ $overrides }} {{ $overrides === 1 ? 'user has' : 'users have' }} their own exceptions (Users → Permissions).</p>
+    @endif
 
     {{-- cards, as on the user's own permissions (user, 10 Dec 2026): pick a role, then under each group a card per
          module with every action on its own tick box, and a card "Other actions" --}}

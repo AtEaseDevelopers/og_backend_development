@@ -58,7 +58,6 @@ class BranchResource extends Resource
             Forms\Components\TextInput::make('company_no')->label('Company no.'),
             Forms\Components\Textarea::make('address')
                 ->rows(3)
-                ->helperText('Also the store address: an order whose consignor brings the goods to this company (Store) uses it as the pickup address.')
                 ->columnSpanFull(),
             Forms\Components\TextInput::make('phone')->tel()->maxLength(50),
             // on the quotation letterhead (user, 26 Oct 2026)
@@ -66,8 +65,7 @@ class BranchResource extends Resource
             Forms\Components\TextInput::make('sst_no')->label('SST No.')->maxLength(50),
             Forms\Components\TextInput::make('email')->email(),
             Forms\Components\Toggle::make('is_active')
-                ->default(true)
-                ->helperText('Only active companies are offered as stores on Create order.'),
+                ->default(true),
         ]);
     }
 

@@ -45,7 +45,7 @@ class PaymentVoucherController extends Controller
             ->orderBy('loan_date')->orderBy('id')
             ->get();
 
-        $headers = ['Date', 'Employee', 'Reason', 'Payment voucher', 'Loan (RM)', 'Paid back (RM)', 'Balance (RM)', 'Remarks', 'Recorded by'];
+        $headers = ['Date', 'Driver', 'Reason', 'Payment voucher', 'Loan (RM)', 'Paid back (RM)', 'Balance (RM)', 'Remarks', 'Recorded by'];
         $rows = $loans->map(fn (EmployeeLoan $loan) => [
             $loan->loan_date?->format('d/m/Y') ?? '',
             (string) $loan->employee_name,
@@ -59,6 +59,41 @@ class PaymentVoucherController extends Controller
         ])->all();
         $rows[] = ['', 'TOTAL', '', '', round((float) $loans->sum('amount'), 2), round((float) $loans->sum('repaid_amount'), 2), round((float) $loans->sum(fn (EmployeeLoan $loan) => $loan->balance()), 2), '', ''];
 
+        return $this->excel('Subcom Loans', $headers, $rows);
+    }
+
+    /** The Advance list of the open company as Excel (user, 12 Dec 2026). */
+    public function advancesExcel(string $tenant): Response
+    {
+        $this->authorise(null);
+
+        $advances = \App\Domains\Billing\Models\DriverAdvance::query()
+            ->with(['creator:id,name'])
+            ->when(CurrentCompany::id(), fn ($q, $id) => $q->where('company_id', $id))
+            ->orderBy('advance_date')->orderBy('id')
+            ->get();
+
+        $headers = ['Date', 'Driver', 'Reason', 'Paid by', 'Reference no.', 'Advance (RM)', 'Paid back (RM)', 'Balance (RM)', 'Remarks', 'Recorded by'];
+        $rows = $advances->map(fn ($advance) => [
+            $advance->advance_date?->format('d/m/Y') ?? '',
+            (string) $advance->driver_name,
+            (string) ($advance->reason ?? ''),
+            (string) (\App\Domains\Billing\Models\DriverAdvance::PAID_BY[$advance->paid_by] ?? ($advance->paid_by ?? '')),
+            (string) ($advance->reference ?? ''),
+            (float) $advance->amount,
+            (float) $advance->repaid_amount,
+            $advance->balance(),
+            (string) ($advance->remarks ?? ''),
+            (string) ($advance->creator?->name ?? ''),
+        ])->all();
+        $rows[] = ['', 'TOTAL', '', '', '', round((float) $advances->sum('amount'), 2), round((float) $advances->sum('repaid_amount'), 2), round((float) $advances->sum(fn ($advance) => $advance->balance()), 2), '', ''];
+
+        return $this->excel('Advance', $headers, $rows);
+    }
+
+    /** Rows as an Excel file: bold headers and last (total) row, money as 0.00, columns as wide as their values. */
+    private function excel(string $name, array $headers, array $rows): Response
+    {
         // each column as wide as its longest value (between 10 and 60 characters)
         $options = new Options();
 
@@ -84,7 +119,7 @@ class PaymentVoucherController extends Controller
 
         $writer->close();
 
-        return response()->download($path, 'Employee Loans - '.now()->format('Y-m-d').'.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])->deleteFileAfterSend();
+        return response()->download($path, $name.' - '.now()->format('Y-m-d').'.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])->deleteFileAfterSend();
     }
 
     /** Signed in, may see billing, and the record is of the company being worked in. */

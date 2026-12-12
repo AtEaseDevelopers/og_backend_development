@@ -67,7 +67,7 @@ class CustomerResource extends Resource
                     // billing address, contact and tax fields are in Account; no E-invoice buyer card (it repeated the
                     // billing address and TIN) and no Charge SST (it follows the SST tax code)
                     Infolists\Components\Group::make([
-                    Infolists\Components\Section::make('Account')->icon('heroicon-o-identification')->headerActions([static::editCard('account')])->schema(static::cardSchema('account', [
+                    Infolists\Components\Section::make('Account')->icon('heroicon-o-identification')->schema(static::cardSchema('account', [
                         Infolists\Components\TextEntry::make('code')->label('Debtor account code'),
                         Infolists\Components\TextEntry::make('default_order_type')->label('Debtor type')->badge()
                             ->state(fn (Customer $record) => CustomerForm::debtorTypes()[$record->default_order_type] ?? ($record->is_credit ? 'Credit' : 'Cash')),
@@ -95,15 +95,37 @@ class CustomerResource extends Resource
                             ->color(fn (?string $state) => $state === 'active' ? 'success' : 'gray'),
                         Infolists\Components\TextEntry::make('salesperson.name')->label('Salesperson')->placeholder('—'),
                     ]))->compact()->inlineLabel()->columns(1),
-                    Infolists\Components\Section::make('Notes')->icon('heroicon-o-chat-bubble-bottom-center-text')->headerActions([static::editCard('notes')])->schema(static::cardSchema('notes', [
+                    Infolists\Components\Section::make('Notes')->icon('heroicon-o-chat-bubble-bottom-center-text')->schema(static::cardSchema('notes', [
                         Infolists\Components\TextEntry::make('account_opening_date')->label('Account opening date')->date('d/m/Y')->placeholder('—'),
                         Infolists\Components\TextEntry::make('mailing_address')->label('Mailing address')->placeholder('—'),
                         Infolists\Components\TextEntry::make('mailing_statement_remark')->label('Mailing statement remarks')->placeholder('—'),
                         Infolists\Components\TextEntry::make('own_note')->label('Internal office note')->placeholder('—'),
                     ]))->compact()->inlineLabel()->columns(1),
+                    Infolists\Components\Section::make('Pricing consent')->icon('heroicon-o-document-check')->schema(static::cardSchema('consent', [
+                        Infolists\Components\TextEntry::make('consent_letter_type')->label('Consent letter')
+                            ->formatStateUsing(fn (?string $state) => Customer::consentOptions()[$state] ?? $state)
+                            ->default(Customer::CONSENT_NONE),
+                        Infolists\Components\TextEntry::make('pricing_reconfirmation_required')->label('Pricing reconfirmation required')
+                            ->formatStateUsing(fn ($state) => $state ? 'Yes' : 'No'),
+                        Infolists\Components\TextEntry::make('consent_valid_from')->label('Consent valid from')->date('d/m/Y')->placeholder('—')
+                            ->visible(fn (Customer $record) => filled($record->consent_letter_type) && $record->consent_letter_type !== Customer::CONSENT_NONE),
+                        Infolists\Components\TextEntry::make('consent_valid_until')->label('Consent valid until')->date('d/m/Y')->placeholder('—')
+                            ->visible(fn (Customer $record) => filled($record->consent_letter_type) && $record->consent_letter_type !== Customer::CONSENT_NONE),
+                        Infolists\Components\TextEntry::make('consent_document_path')->label('Consent letter document')
+                            ->formatStateUsing(fn () => 'Open')
+                            ->url(fn (Customer $record) => filled($record->consent_document_path) ? \Illuminate\Support\Facades\Storage::disk('public')->url($record->consent_document_path) : null, shouldOpenInNewTab: true)
+                            ->visible(fn (Customer $record) => filled($record->consent_document_path)),
+                    ]))->compact()->inlineLabel()->columns(1),
+                    Infolists\Components\Section::make('Customer branch / delivery locations')->icon('heroicon-o-users')->schema(static::cardSchema('locations', [
+                        Infolists\Components\TextEntry::make('location_list')->hiddenLabel()
+                            ->state(fn (Customer $record) => $record->addresses()->where('type', 'branch')->orderByDesc('is_default')->orderBy('id')->get()
+                                ->map(fn ($a) => $a->label.($a->is_default ? ' (default)' : '').' · '.Customer::addressLine($a->address, $a->postcode, $a->city, $a->state))->all())
+                            ->listWithLineBreaks()
+                            ->placeholder('No location yet.'),
+                    ]))->compact()->columns(1),
                     ])->columnSpan(1),
                     Infolists\Components\Group::make([
-                    Infolists\Components\Section::make('Credit term')->icon('heroicon-o-banknotes')->headerActions([static::editCard('credit')])->schema(static::cardSchema('credit', [
+                    Infolists\Components\Section::make('Credit term')->icon('heroicon-o-banknotes')->schema(static::cardSchema('credit', [
                         Infolists\Components\TextEntry::make('credit_term_days')->label('Credit term')
                             ->formatStateUsing(fn ($state) => CustomerForm::creditTermOptions()[$state] ?? "{$state} days"),
                         Infolists\Components\TextEntry::make('credit_limit')->label('Credit limit')->money('MYR'),
@@ -124,6 +146,16 @@ class CustomerResource extends Resource
                         ->schema([
                             Infolists\Components\ViewEntry::make('cash_received')->hiddenLabel()->view('filament.infolists.customer-cash-received'),
                         ])->compact(),
+                    // the portal logins of the customer, read only (user, 12 Dec 2026: New customer has a Customer portal
+                    // access part, so the page shows what there is; logins are added by Register link and approved
+                    // on Portal access approvals)
+                    Infolists\Components\Section::make('Customer portal access')->icon('heroicon-o-key')->schema([
+                        Infolists\Components\TextEntry::make('portal_logins')->hiddenLabel()
+                            ->state(fn (Customer $record) => $record->portalLinks()->with('user:id,name,email')->orderBy('id')->get()
+                                ->map(fn ($link) => ($link->user?->name ?: '—').' · '.($link->user?->email ?: '—').' · '.str((string) (is_object($link->status) ? $link->status->value : $link->status))->headline())->all())
+                            ->listWithLineBreaks()
+                            ->placeholder('No portal login yet.'),
+                    ])->compact(),
                     ]),
                     ]),
                 ]),
@@ -194,35 +226,31 @@ class CustomerResource extends Resource
     }
 
     /** The cards of the customer view that are edited in place, and their headings. */
-    public const CARDS = ['account' => 'Account', 'credit' => 'Credit term', 'notes' => 'Notes'];
-
-    /**
-     * A card's Edit (user, 9 Dec 2026): the card itself turns into its form, with Save and Cancel - no window. The
-     * card keeps its place, size and rows (user, 10 Dec 2026): each value becomes its box, label on the left, in the
-     * card's own order - not the edit page's wide form. One card at a time.
-     */
-    private static function editCard(string $key): Infolists\Components\Actions\Action
-    {
-        return Infolists\Components\Actions\Action::make('edit_'.$key)
-            ->label('Edit')
-            ->icon('heroicon-m-pencil-square')
-            ->size('sm')
-            ->link()
-            ->visible(fn (Customer $record, $livewire) => static::canEdit($record) && property_exists($livewire, 'editingCard') && $livewire->editingCard === null)
-            ->action(fn ($livewire) => $livewire->editCard($key));
-    }
+    public const CARDS = ['account' => 'Account', 'credit' => 'Credit term', 'notes' => 'Notes',
+        // on the customer page too (user, 12 Dec 2026: they were on New customer only)
+        'consent' => 'Pricing consent', 'locations' => 'Customer branch / delivery locations'];
 
     /** The card's entries, or its form while it is being edited. */
     private static function cardSchema(string $key, array $entries): \Closure
     {
-        return fn ($livewire) => ($livewire->editingCard ?? null) === $key
-            ? [Infolists\Components\ViewEntry::make('card_form_'.$key)->hiddenLabel()->view('filament.infolists.customer-card-form')]
+        // the page's Edit at the top turns every card into its boxes (user, 12 Dec 2026)
+        return fn ($livewire) => ($livewire->editing ?? false)
+            ? [Infolists\Components\ViewEntry::make('card_form_'.$key)->hiddenLabel()->view('filament.infolists.customer-card-form')->viewData(['cardKey' => $key])]
             : $entries;
     }
 
     /** @return list<\Filament\Forms\Components\Component> */
     public static function cardFields(string $key): array
     {
+        // these two keep their own layout (a part shown only with a consent letter; the rows of locations)
+        if ($key === 'consent') {
+            return CustomerForm::consentFields();
+        }
+
+        if ($key === 'locations') {
+            return array_map(fn ($field) => $field->hiddenLabel(), CustomerForm::listFields());
+        }
+
         $fields = static::flatFields(match ($key) {
             'account' => [...CustomerForm::accountFields(), ...CustomerForm::contactFields(relationship: false), ...CustomerForm::taxFields()],
             'credit' => CustomerForm::creditFields(),
@@ -286,7 +314,7 @@ class CustomerResource extends Resource
     }
 
     /** @param  array<string, mixed>  $data */
-    public static function saveCard(Customer $record, string $key, array $data): void
+    public static function saveCard(Customer $record, string $key, array $data, bool $notify = true): void
     {
         if ($key === 'account') {
             static::savePics($record, (array) ($data['pics'] ?? []));
@@ -294,7 +322,10 @@ class CustomerResource extends Resource
         }
 
         $record->update($data);
-        \Filament\Notifications\Notification::make()->title((self::CARDS[$key] ?? 'Customer').' saved')->success()->send();
+
+        if ($notify) {
+            \Filament\Notifications\Notification::make()->title((self::CARDS[$key] ?? 'Customer').' saved')->success()->send();
+        }
     }
 
     /** The customer page, opened on its Special price tab. */

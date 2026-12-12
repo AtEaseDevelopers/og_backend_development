@@ -7,19 +7,21 @@ use Filament\Notifications\Notification;
 
 /**
  * A Master Data view page as the customer's (user, 10 Dec 2026): the record's form shown as compact cards, label
- * beside value, and each card has its own Edit that turns its values into boxes on the page, with Save and Cancel
- * (no edit window, no other page). One card at a time. A section of the resource's form is a card; fields outside a
- * section share one card named after the record. For a ViewRecord page whose edit page saves the form as it is.
+ * beside value. One Edit at the top of the page (user, 12 Dec 2026; each card had its own): every card turns its values
+ * into boxes together, with Cancel and Save at the top (no edit window, no other page). A section of the resource's
+ * form is a card; fields outside a section share one card named after the record. For a ViewRecord page whose edit
+ * page saves the form as it is.
  */
 trait EditsCardsInPlace
 {
-    public ?string $editingCard = null;
+    /** The page is in edit mode: every card shows its boxes (user, 12 Dec 2026). */
+    public bool $editing = false;
 
     protected function getForms(): array
     {
         $form = static::getResource()::form(
             $this->makeForm()
-                ->operation($this->editingCard !== null ? 'edit' : 'view')
+                ->operation($this->editing ? 'edit' : 'view')
                 ->model($this->getRecord())
                 ->statePath($this->getFormStatePath())
                 ->columns(['default' => 1, 'lg' => 2]),
@@ -44,8 +46,7 @@ trait EditsCardsInPlace
         }
         $flush();
 
-        foreach ($cards as $index => $card) {
-            $key = 'c'.$index;
+        foreach ($cards as $card) {
             $fields = array_map(
                 fn ($field) => method_exists($field, 'inlineLabel')
                     ? $field->columnSpan(array_fill_keys(['default', 'sm', 'md', 'lg', 'xl', '2xl'], 'full'))->inlineLabel()
@@ -57,24 +58,13 @@ trait EditsCardsInPlace
                 $card->heading(str(static::getResource()::getModelLabel())->headline()->toString());
             }
 
-            // read as plain rows until its Edit is pressed (the card's CSS in customer-compact-style)
+            // read as plain rows until Edit is pressed at the top (the card's CSS in customer-compact-style)
             $card->compact()->columns(1)->columnSpan(1)
-                ->extraAttributes(fn (): array => ['class' => 'cv-compact cv-card-form md-card'.($this->editingCard === $key ? '' : ' md-card-view')])
+                ->extraAttributes(fn (): array => ['class' => 'cv-compact cv-card-form md-card'.($this->editing ? '' : ' md-card-view')])
                 ->schema([
-                    // the card's values are boxes only while this card is edited
-                    Components\Group::make($fields)->columns(1)->disabled(fn (): bool => $this->editingCard !== $key),
+                    Components\Group::make($fields)->columns(1)->disabled(fn (): bool => ! $this->editing),
                 ])
-                ->headerActions([
-                    Components\Actions\Action::make('edit_'.$key)->label('Edit')->icon('heroicon-m-pencil-square')->size('sm')->link()
-                        ->visible(fn (): bool => $this->editingCard === null && static::getResource()::canEdit($this->getRecord()))
-                        ->action(fn () => $this->editCard($key)),
-                    Components\Actions\Action::make('cancel_'.$key)->label('Cancel')->size('sm')->color('gray')
-                        ->visible(fn (): bool => $this->editingCard === $key)
-                        ->action(fn () => $this->cancelCard()),
-                    Components\Actions\Action::make('save_'.$key)->label('Save')->size('sm')
-                        ->visible(fn (): bool => $this->editingCard === $key)
-                        ->action(fn () => $this->saveCard()),
-                ]);
+                ->headerActions([]);
         }
 
         return [
@@ -102,42 +92,71 @@ trait EditsCardsInPlace
     }
 
     /** The form was built for this request before the switch: build it again for the new state. */
-    private function switchCard(?string $key): void
+    private function switchEditing(bool $on): void
     {
-        $this->editingCard = $key;
+        $this->editing = $on;
         $this->hasCachedForms = false;
         $this->cachedForms = null;
     }
 
-    public function editCard(string $key): void
+    public function startEditing(): void
     {
         abort_unless(static::getResource()::canEdit($this->getRecord()), 403);
-        $this->switchCard($key);
+        $this->switchEditing(true);
     }
 
-    public function saveCard(): void
+    /** Every card saved together. */
+    public function saveEditing(): void
     {
-        abort_unless($this->editingCard !== null && static::getResource()::canEdit($this->getRecord()), 403);
+        abort_unless($this->editing && static::getResource()::canEdit($this->getRecord()), 403);
 
-        $data = $this->form->getState();
-        $this->getRecord()->update($data);
-        $this->form->model($this->getRecord())->saveRelationships();
+        $this->saveCards($this->form->getState());
 
-        $this->switchCard(null);
+        $this->switchEditing(false);
+        $this->record = $this->getRecord()->fresh();
         $this->fillForm();
 
         Notification::make()->title('Saved')->success()->send();
     }
 
-    public function cancelCard(): void
+    /** @param  array<string, mixed>  $data */
+    protected function saveCards(array $data): void
     {
-        $this->switchCard(null);
+        $this->getRecord()->update($data);
+        $this->form->model($this->getRecord())->saveRelationships();
+    }
+
+    public function cancelEditing(): void
+    {
+        $this->switchEditing(false);
         $this->resetErrorBag();
         $this->fillForm();
     }
 
     protected function getHeaderActions(): array
     {
-        return [];
+        return $this->editActions();
+    }
+
+    /** The cards are the page (a resource's read-only infolist is not shown). */
+    protected function hasInfolist(): bool
+    {
+        return false;
+    }
+
+    /** Edit at the top of the page; while editing, Cancel and Save in its place. @return list<\Filament\Actions\Action> */
+    protected function editActions(): array
+    {
+        return [
+            \Filament\Actions\Action::make('editAll')->label('Edit')->icon('heroicon-m-pencil-square')
+                ->visible(fn (): bool => ! $this->editing && static::getResource()::canEdit($this->getRecord()))
+                ->action(fn () => $this->startEditing()),
+            \Filament\Actions\Action::make('cancelAll')->label('Cancel')->color('gray')
+                ->visible(fn (): bool => $this->editing)
+                ->action(fn () => $this->cancelEditing()),
+            \Filament\Actions\Action::make('saveAll')->label('Save')
+                ->visible(fn (): bool => $this->editing)
+                ->action(fn () => $this->saveEditing()),
+        ];
     }
 }

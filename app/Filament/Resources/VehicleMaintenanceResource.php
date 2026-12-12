@@ -41,7 +41,10 @@ class VehicleMaintenanceResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-wrench-screwdriver';
 
-    protected static ?string $navigationGroup = 'Fleet';
+    protected static ?string $navigationGroup = 'Master Data';
+
+    // opened from its card on the Master Data page (Fleet & dispatch), not the menu (user, 12 Dec 2026)
+    protected static bool $shouldRegisterNavigation = false;
 
     protected static ?string $navigationLabel = 'Vehicle Maintenance';
 
@@ -136,14 +139,62 @@ class VehicleMaintenanceResource extends Resource
         return $date instanceof Carbon && $date->lte(now()->addDays((int) config('og.vehicle.expiry_alert_days', 30)));
     }
 
+    /**
+     * How near a date is (user, 12 Dec 2026): red = overdue or within the coming week, yellow = within 30 days, green =
+     * safe. @return array{0: string, 1: string, 2: string}|null colour, icon, "in 12 days"
+     */
+    public static function due(mixed $date): ?array
+    {
+        if (! $date instanceof Carbon) {
+            return null;
+        }
+
+        $days = (int) now()->startOfDay()->diffInDays($date->copy()->startOfDay(), false);
+        $text = match (true) {
+            $days < 0 => 'Overdue '.abs($days).' '.(abs($days) === 1 ? 'day' : 'days'),
+            $days === 0 => 'Today',
+            default => 'In '.$days.' '.($days === 1 ? 'day' : 'days'),
+        };
+
+        return match (true) {
+            $days <= 7 => ['danger', 'heroicon-m-exclamation-triangle', $text],
+            $days <= 30 => ['warning', 'heroicon-m-clock', $text],
+            default => ['success', 'heroicon-m-check-circle', $text],
+        };
+    }
+
+    /**
+     * Under the date (user, 12 Dec 2026: the date itself reads plain): how long is left as a coloured tag with its
+     * icon, then the other notes of the cell (cost, mileage).
+     *
+     * @param  list<string|null>  $notes
+     */
+    protected static function dueLine(mixed $date, array $notes): ?\Illuminate\Support\HtmlString
+    {
+        $due = static::due($date);
+        $notes = e(collect($notes)->filter()->implode(' · '));
+
+        if (! $due && $notes === '') {
+            return null;
+        }
+
+        $tag = $due ? \Illuminate\Support\Facades\Blade::render(
+            '<x-filament::badge :color="$color" :icon="$icon" size="sm">{{ $text }}</x-filament::badge>',
+            ['color' => $due[0], 'icon' => $due[1], 'text' => $due[2]],
+        ) : '';
+
+        return new \Illuminate\Support\HtmlString('<span style="display:inline-flex;align-items:center;gap:.4rem;flex-wrap:wrap;margin-top:.2rem">'.$tag.($notes !== '' ? '<span>'.$notes.'</span>' : '').'</span>');
+    }
+
     protected static function expiryColumn(string $type): Tables\Columns\TextColumn
     {
         return Tables\Columns\TextColumn::make($type)
             ->label(self::TYPES[$type])
             ->state(fn (Lorry $record) => static::latest($record, $type)?->expiry_date)
             ->date('d M Y')
-            ->color(fn ($state) => static::isDue($state) ? 'danger' : null)
-            ->description(fn (Lorry $record) => ($cost = static::latest($record, $type)?->cost) !== null ? 'RM '.number_format((float) $cost, 2) : null)
+            ->description(fn (Lorry $record) => static::dueLine(static::latest($record, $type)?->expiry_date, [
+                ($cost = static::latest($record, $type)?->cost) !== null ? 'RM '.number_format((float) $cost, 2) : null,
+            ]))
             ->placeholder('—');
     }
 
@@ -152,7 +203,7 @@ class VehicleMaintenanceResource extends Resource
         return $table
             ->columns([
                 Tables\Columns\TextColumn::make('registration_no')->label('Lorry')->searchable()->sortable()->weight('semibold')->description(fn (Lorry $record) => $record->type),
-                Tables\Columns\TextColumn::make('branch.code')->label('Company'),
+                Tables\Columns\TextColumn::make('lorryCompany.name')->label('Lorry company')->placeholder('—'),
                 static::expiryColumn('insurance'),
                 static::expiryColumn('road_tax'),
                 static::expiryColumn('permit'),
@@ -160,9 +211,8 @@ class VehicleMaintenanceResource extends Resource
                     ->label('Next service')
                     ->state(fn (Lorry $record) => static::latest($record, 'service')?->next_service_date)
                     ->date('d M Y')
-                    ->color(fn ($state) => static::isDue($state) ? 'danger' : null)
                     ->description(fn (Lorry $record) => ($service = static::latest($record, 'service'))
-                        ? (collect([$service->mileage ? 'at '.number_format((float) $service->mileage).' km' : null, $service->next_service_mileage ? 'next '.number_format((float) $service->next_service_mileage).' km' : null])->filter()->implode(' · ') ?: null)
+                        ? static::dueLine($service->next_service_date, [$service->mileage ? 'at '.number_format((float) $service->mileage).' km' : null, $service->next_service_mileage ? 'next '.number_format((float) $service->next_service_mileage).' km' : null])
                         : null)
                     ->placeholder('—'),
                 Tables\Columns\TextColumn::make('records_count')
@@ -175,9 +225,8 @@ class VehicleMaintenanceResource extends Resource
                     ->money('MYR'),
             ])
             ->defaultSort('registration_no')
-            // a row shows the lorry's records (view); Edit changes them
-            ->recordAction('view')
-            ->recordUrl(null)
+            // a row opens the lorry's maintenance page (user, 12 Dec 2026: a page with Edit at the top, not a window)
+            ->recordUrl(fn (Lorry $record): string => static::getUrl('view', ['record' => $record]))
             ->filters([
                 Tables\Filters\Filter::make('due_soon')
                     ->label('Due within alert window')
@@ -234,8 +283,7 @@ class VehicleMaintenanceResource extends Resource
                     }),
             ])
             ->actions([
-                Tables\Actions\ViewAction::make()->modalHeading(fn (Lorry $record) => 'Maintenance · '.$record->registration_no)->modalWidth('5xl'),
-                Tables\Actions\EditAction::make()->modalHeading(fn (Lorry $record) => 'Edit maintenance · '.$record->registration_no)->modalWidth('5xl'),
+                Tables\Actions\ViewAction::make()->url(fn (Lorry $record): string => static::getUrl('view', ['record' => $record])),
             ]);
     }
 
@@ -243,7 +291,7 @@ class VehicleMaintenanceResource extends Resource
     {
         return parent::getEloquentQuery()
             ->where('is_active', true)
-            ->with(['branch:id,code,name', 'maintenanceRecords'])
+            ->with(['branch:id,code,name', 'lorryCompany:id,name', 'maintenanceRecords'])
             ->when(CurrentCompany::id(), fn (Builder $q, $id) => $q->where(fn (Builder $inner) => $inner->where('company_id', $id)->orWhereNull('company_id')));
     }
 
@@ -251,6 +299,7 @@ class VehicleMaintenanceResource extends Resource
     {
         return [
             'index' => Pages\ManageVehicleMaintenance::route('/'),
+            'view' => Pages\ViewVehicleMaintenance::route('/{record}'),
         ];
     }
 }

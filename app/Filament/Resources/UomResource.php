@@ -133,11 +133,6 @@ class UomResource extends Resource
 
         return $form->schema([
             Forms\Components\Section::make(Uom::CATEGORIES[static::category()])
-                ->description(match (static::category()) {
-                    Uom::ITEM => 'Category Item, as in the price list template.',
-                    Uom::LORRY => 'Category Chartered Lorry: one lorry trip of this size, as in the price list template\'s Chartered Lorry sheet.',
-                    default => 'Category Measurement, as in the price list template.',
-                })
                 ->schema(array_values(array_filter([
                     Forms\Components\Hidden::make('category')->default(static::category()),
                     $columns['sub_category'] ? Forms\Components\TextInput::make('sub_category')
@@ -148,16 +143,13 @@ class UomResource extends Resource
                     Forms\Components\TextInput::make('base_item')
                         ->label('Item')
                         ->maxLength(150)
-                        ->required($lorry)
-                        ->helperText($lorry ? 'The lorry size, e.g. 10 FT Lorry.' : 'Leave blank to use the sub-category.'),
+                        ->required($lorry),
                     $lorry ? null : Forms\Components\TextInput::make('name')
                         ->label('Name on orders')
-                        ->maxLength(255)
-                        ->helperText('Leave blank to build it from the item and its limits.'),
+                        ->maxLength(255),
                     Forms\Components\Toggle::make('is_active')->label('Active')->default(true)->inline(false),
                     $lorry ? null : Forms\Components\Toggle::make('priced_per_kg')
                         ->label('Priced per kg')
-                        ->helperText('The range price is a rate per kg ("Weight * 0.14"): a line is priced at the rate × the piece\'s weight.')
                         ->default(false)->inline(false),
                 ])))->columns(3),
             Forms\Components\Section::make($lorry ? 'Weight limit' : 'Size and weight limits')
@@ -172,10 +164,6 @@ class UomResource extends Resource
                 // columns(1), which replaces this only when it is given the same way (user, 10 Dec 2026: the card's boxes were squeezed)
                 ->columns(8),
             Forms\Components\Section::make('Default price')
-                ->description(($lorry
-                    ? 'One row per drop-off location, as in the price list template: the price of one trip.'
-                    : 'One row per condition, as in the price list template. Quantity ranges A–E: the price of the range that holds the order quantity is the unit price for the whole quantity; leave "Quantity To" empty for "and above".')
-                    .' A customer\'s special price is not edited here: it comes from the special price list and from accepted quotations (Customer → Special price).')
                 ->schema([
                     Forms\Components\Repeater::make('price_rows')
                         ->hiddenLabel()
@@ -246,8 +234,6 @@ class UomResource extends Resource
                 }
 
                 $price->live(onBlur: true);
-            } else {
-                $fixed->helperText('Optional: added once on top of the price × quantity, printed as "(250+4.0X)".');
             }
 
             if ($previous === null) {
@@ -332,8 +318,7 @@ class UomResource extends Resource
                         ->dehydratedWhenHidden()
                     : $money($column, $minimumLabels[$column]), array_values(array_diff($columns['minimums'], ['drop_off_min_charge']))),
                 // per extra consignee of an order with Multiple consignees (user, 10 Nov 2026); empty = none
-                $money('extra_drop_charge', 'Extra drop-off charge (RM)')
-                    ->helperText('Each consignee after the first (Multiple consignees). Empty = none.'),
+                $money('extra_drop_charge', 'Extra drop-off charge (RM)'),
                 Forms\Components\DatePicker::make('effective_from')->label('Effective date')->native(false)->displayFormat('d/m/Y'),
                 $columns['expiry'] ? Forms\Components\DatePicker::make('expires_on')->label('Expiry date')->native(false)->displayFormat('d/m/Y')->afterOrEqual('effective_from') : null,
             ]))),

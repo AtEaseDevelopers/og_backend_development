@@ -48,7 +48,7 @@ class Permissions
     public const MODULES = [
         'orders' => ['group' => 'Orders', 'label' => 'Orders', 'note' => 'orders, customer order review, credit approval list', 'abilities' => ['view', 'create', 'edit'], 'roles' => self::STAFF],
         'quotations' => ['group' => 'Quotations', 'label' => 'Quotations', 'note' => 'quotations and price lists', 'abilities' => ['view', 'create', 'edit', 'delete'], 'roles' => self::STAFF],
-        'csn' => ['group' => 'CSN & Dispatch', 'label' => 'Consignment notes', 'note' => 'CSNs, delivery orders, subsheets, missing CSNs; Edit covers assign to lorry, subsheets and the other buttons', 'abilities' => ['view', 'edit'], 'roles' => self::STAFF],
+        'csn' => ['group' => 'CSN & Dispatch', 'label' => 'Consignment notes', 'note' => 'CSNs, delivery orders, subsheets, unreturned CSNs; Edit covers assign to lorry, subsheets and the other buttons', 'abilities' => ['view', 'edit'], 'roles' => self::STAFF],
         'jobsheets' => ['group' => 'CSN & Dispatch', 'label' => 'Jobs', 'note' => 'jobs, daily lorry schedule, break-bulk, failed deliveries', 'abilities' => ['view', 'create', 'edit', 'delete'], 'roles' => self::STAFF],
         'billing' => ['group' => 'Billing', 'label' => 'Billing', 'note' => 'invoices, payments, refund notes, statements, COD, cash bill counter', 'abilities' => ['view', 'create', 'edit', 'delete'], 'roles' => self::STAFF],
         'commission' => ['group' => 'Commission', 'label' => 'Commission', 'note' => 'commission batches, rules and purchase orders', 'abilities' => ['view', 'create', 'edit', 'delete'], 'roles' => self::STAFF],
@@ -71,6 +71,8 @@ class Permissions
         'orders.credit_approval' => ['group' => 'Orders', 'label' => 'Approve or reject a credit approval', 'kinds' => ['Approve'], 'roles' => self::MANAGERS],
         // edit a confirmed order, its CSN follows (client, 26 Nov 2026) - mostly admins
         'orders.amend' => ['group' => 'Orders', 'label' => 'Amend a confirmed order (its CSN follows; a Cash order pays the balance)', 'kinds' => ['Edit'], 'roles' => self::ADMINS],
+        // an order whose Cash Bill is paid: who holds this edits it and approves the edit requests of the others (user, 12 Dec 2026)
+        'orders.approve_cashbill_edit' => ['group' => 'Orders', 'label' => 'Approve the edit of an order whose Cash Bill is paid', 'kinds' => ['Approve'], 'roles' => self::ADMINS],
         // void an order at any stage: its CSN, lorry jobs, commission and bill follow (user, 10 Dec 2026)
         'orders.void' => ['group' => 'Orders', 'label' => 'Void an order (its CSN, lorry jobs, commission and bill are cancelled)', 'kinds' => ['Delete'], 'roles' => self::ADMINS],
         'orders.revise_confirmed' => ['group' => 'Orders', 'label' => 'Revise an order after it is confirmed', 'kinds' => ['Edit'], 'roles' => ['super_admin']],
@@ -129,6 +131,7 @@ class Permissions
         Resources\RefundNoteResource::class => 'billing.view',
         Resources\PaymentVoucherResource::class => 'billing.view',
         Resources\EmployeeLoanResource::class => 'billing.view',
+        Resources\DriverAdvanceResource::class => 'billing.view',
         Resources\CreditNoteResource::class => 'billing.view',
         Resources\StatementResource::class => 'billing.view',
         Pages\CodListing::class => 'billing.view',

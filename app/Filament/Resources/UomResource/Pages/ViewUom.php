@@ -25,14 +25,6 @@ class ViewUom extends ViewRecord
 
     protected static string $view = 'filament.resources.uom-resource.pages.view-uom';
 
-    /** The card of the default price rows (the third section of the product's form). */
-    public const PRICE_CARD = 'c2';
-
-    protected function getHeaderActions(): array
-    {
-        return [];
-    }
-
     /** The page shows the form (the cards) and the infolist (the prices) side by side: the form is filled as on a page without an infolist. */
     protected function hasInfolist(): bool
     {
@@ -47,7 +39,7 @@ class ViewUom extends ViewRecord
         $price = $components[3] ?? null;
 
         // the price rows keep their own layout (the cards' fields are one under the other), full width, and show only
-        // while they are edited: read, the prices are the tables on the right
+        // while the page is edited: read, the prices are the tables on the right
         if ($price instanceof \Filament\Forms\Components\Section) {
             $originals = static::getResource()::form($this->makeForm()->operation('edit')->model($this->getRecord())->statePath($this->getFormStatePath()))
                 ->getComponents(withHidden: true);
@@ -59,22 +51,35 @@ class ViewUom extends ViewRecord
                 $limits->schema([
                     \Filament\Forms\Components\Group::make($originals[1]->getChildComponents())
                         ->columns(array_fill_keys(['default', 'sm', 'md', 'lg', 'xl', '2xl'], 4))
-                        ->disabled(fn (): bool => $this->editingCard !== 'c1'),
+                        ->disabled(fn (): bool => ! $this->editing),
                 ])->extraAttributes(['class' => 'cv-compact md-card']);
             }
 
             $price->schema($original?->getChildComponents() ?? [])
-                ->columnSpanFull()
                 ->extraAttributes(['class' => 'md-card'])
-                ->visible(fn (): bool => $this->editingCard === self::PRICE_CARD);
+                ->visible(fn (): bool => $this->editing);
         }
 
-        // while the price rows are edited the two cards above them are not shown (no scrolling past them)
-        foreach ([1, 2] as $n) {
-            ($components[$n] ?? null)?->visible(fn (): bool => $this->editingCard !== self::PRICE_CARD);
-        }
-
-        $form->columns(1);
+        // the layout does not change in edit mode (user, 12 Dec 2026): the cards on the left, the price rows on the
+        // right where the price tables are
+        $form->columns(['default' => 1, 'lg' => 2])->schema([
+            $components[0],
+            \Filament\Forms\Components\Group::make(array_values(array_filter([$components[1] ?? null, $components[2] ?? null])))
+                ->columnSpan(['default' => 'full', 'lg' => fn (): int|string => $this->editing ? 1 : 'full']),
+            // under the price rows, the special prices stay in view while editing (user, 12 Dec 2026), read only: they
+            // come from the special price list and accepted quotations
+            \Filament\Forms\Components\Group::make(array_values(array_filter([
+                $price,
+                \Filament\Forms\Components\Section::make('Special price')
+                    ->compact()
+                    ->extraAttributes(['class' => 'md-card'])
+                    ->visible(fn (): bool => $this->editing && $this->specialSets() !== [])
+                    ->schema([
+                        \Filament\Forms\Components\View::make('filament.infolists.uom-rate-matrix')
+                            ->viewData(fn (): array => ['sets' => $this->specialSets()]),
+                    ]),
+            ])))->columnSpan(['default' => 'full', 'lg' => 1]),
+        ]);
 
         return $forms;
     }
@@ -89,43 +94,30 @@ class ViewUom extends ViewRecord
     }
 
     /** Saved as the edit page saves: the product through productData, the price rows through UomPriceRows. */
-    public function saveCard(): void
+    protected function saveCards(array $data): void
     {
-        abort_unless($this->editingCard !== null && static::getResource()::canEdit($this->getRecord()), 403);
-
-        $state = $this->form->getState();
         $record = $this->getRecord();
+        $rows = array_values($data['price_rows'] ?? []);
+        unset($data['price_rows']);
 
-        if ($this->editingCard === self::PRICE_CARD) {
-            \App\Support\UomPriceRows::sync($record, array_values($state['price_rows'] ?? []));
-        } else {
-            unset($state['price_rows']);
-            $record->update(static::getResource()::productData(array_merge(
-                array_intersect_key($record->getAttributes(), array_flip($record->getFillable())),
-                $state,
-            )));
-            static::getResource()::productSaved($record);
-        }
+        $record->update(static::getResource()::productData(array_merge(
+            array_intersect_key($record->getAttributes(), array_flip($record->getFillable())),
+            $data,
+        )));
+        \App\Support\UomPriceRows::sync($record, $rows);
+        static::getResource()::productSaved($record);
+    }
 
-        $this->editingCard = null;
-        $this->hasCachedForms = false;
-        $this->cachedForms = null;
-        $this->record = $record->fresh();
-        $this->fillForm();
-
-        \Filament\Notifications\Notification::make()->title('Saved')->success()->send();
+    /** The price sets of customers (special prices), without the default price. @return list<array<string, mixed>> */
+    protected function specialSets(): array
+    {
+        return array_values(array_filter(static::rateSets($this->getRecord()), fn (array $set): bool => str_starts_with((string) ($set['title'] ?? ''), 'Special price')));
     }
 
     public function infolist(Infolist $infolist): Infolist
     {
         return $infolist->schema([
             Infolists\Components\Section::make('Location rate tiers')
-                ->description('Unit price (RM) by quantity range and location. The default price is used unless the selected customer has a special price; the range that matches the order quantity is applied.')
-                ->headerActions([
-                    Infolists\Components\Actions\Action::make('editPrices')->label('Edit')->icon('heroicon-m-pencil-square')->size('sm')->link()
-                        ->visible(fn (): bool => $this->editingCard === null && static::getResource()::canEdit($this->getRecord()))
-                        ->action(fn () => $this->editCard(self::PRICE_CARD)),
-                ])
                 ->schema([
                     Infolists\Components\ViewEntry::make('rate_matrix')
                         ->hiddenLabel()

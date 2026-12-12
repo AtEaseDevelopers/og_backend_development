@@ -24,13 +24,14 @@ class OtherInvoice extends Model
 
     protected $fillable = [
         'number', 'company_id', 'branch_id', 'customer_id', 'invoice_date', 'charges_sst',
-        'subtotal', 'tax_amount', 'total_amount', 'remarks', 'created_by',
+        'subtotal', 'tax_amount', 'total_amount', 'remarks', 'created_by', 'voided_at', 'voided_by', 'void_reason',
     ];
 
     protected function casts(): array
     {
         return [
             'invoice_date' => 'date',
+            'voided_at' => 'datetime',
             'charges_sst' => 'boolean',
             'subtotal' => 'decimal:2',
             'tax_amount' => 'decimal:2',
@@ -84,5 +85,52 @@ class OtherInvoice extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /** The payments received for it (user, 12 Dec 2026). */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(OtherInvoicePayment::class)->orderBy('id');
+    }
+
+    public function paidAmount(): float
+    {
+        return round((float) ($this->relationLoaded('payments') ? $this->payments->sum('amount') : $this->payments()->sum('amount')), 2);
+    }
+
+    public function outstanding(): float
+    {
+        return round(max(0, (float) $this->total_amount - $this->paidAmount()), 2);
+    }
+
+    public function isVoided(): bool
+    {
+        return $this->voided_at !== null;
+    }
+
+    /** Voided, Paid, Part paid (with the amount) or Unpaid. */
+    public function paymentLabel(): string
+    {
+        $paid = $this->paidAmount();
+
+        return match (true) {
+            $this->isVoided() => 'Voided',
+            $paid <= 0 => 'Unpaid',
+            $this->outstanding() <= 0 => 'Paid',
+            default => 'Paid RM '.number_format($paid, 2),
+        };
+    }
+
+    public function recordPayment(array $data, ?User $actor = null): OtherInvoicePayment
+    {
+        return $this->payments()->create([
+            'company_id' => $this->company_id,
+            'payment_date' => $data['payment_date'] ?? now()->toDateString(),
+            'amount' => round((float) $data['amount'], 2),
+            'method' => (string) $data['method'],
+            'reference' => filled($data['reference'] ?? null) ? trim((string) $data['reference']) : null,
+            'remarks' => filled($data['remarks'] ?? null) ? trim((string) $data['remarks']) : null,
+            'created_by' => $actor?->id ?? auth()->id(),
+        ]);
     }
 }

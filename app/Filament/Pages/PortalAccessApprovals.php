@@ -45,7 +45,7 @@ class PortalAccessApprovals extends Page implements HasTable
 
     public function getSubheading(): ?string
     {
-        return 'Approve or reject customer logins asking for portal access to a company account (BRN).';
+        return null;
     }
 
     /** Open to the roles ticked for "customers.portal_approvals" on Master Data → Roles & Permission (13 Nov 2026). */

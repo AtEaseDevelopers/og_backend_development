@@ -20,7 +20,7 @@ class CreditNote extends Model
     use BelongsToCompany;
 
     protected $fillable = [
-        'number', 'company_id', 'source_branch_id', 'customer_id', 'invoice_id', 'consignment_note_id',
+        'number', 'company_id', 'source_branch_id', 'customer_id', 'invoice_id', 'other_invoice_id', 'consignment_note_id',
         'goods_return_slip_id', 'credit_date', 'reason', 'subtotal', 'tax_amount', 'total_amount', 'refund_amount',
         'refund_note_id', 'einvoice_status', 'einvoice_uuid', 'einvoice_submitted_at', 'einvoice_response', 'created_by',
     ];

@@ -90,7 +90,6 @@ class DriverResource extends Resource
                 Forms\Components\Toggle::make('is_active')->default(true)->inline(false),
             ])->columns(3),
             Forms\Components\Section::make('Lorry')
-                ->description('The lorry number, type and tonne also fill the lorry in Master Data → Lorry Database (created if new) with this driver as its default driver.')
                 ->schema([
                     // picked from Master Data → Lorry Companies (user, 28 Oct 2026); lorry groups are no longer used (13 Nov 2026)
                     Forms\Components\Select::make('lorry_company_id')
@@ -98,14 +97,12 @@ class DriverResource extends Resource
                         ->options(fn () => \App\Domains\MasterData\Models\LorryCompany::query()->where('is_active', true)
                             ->when(\App\Support\CurrentCompany::id(), fn ($q, $id) => $q->where('company_id', $id))
                             ->orderBy('name')->get()->mapWithKeys(fn ($c) => [$c->id => $c->label()]))
-                        ->searchable()
-                        ->helperText('Add one in Master Data → Lorry Companies.'),
+                        ->searchable(),
                     Forms\Components\TextInput::make('lorry_number')->label('Lorry Number')->maxLength(30)->placeholder('e.g. JCM 6456'),
                     Forms\Components\TextInput::make('lorry_type')->label('Lorry Type')->maxLength(50)->placeholder('e.g. 24FT'),
                     Forms\Components\TextInput::make('tonnage')->label('Tonne')->numeric()->minValue(0),
                 ])->columns(4),
             Forms\Components\Section::make('Attendant')
-                ->description('Leave blank when the lorry has no attendant.')
                 ->schema([
                     Forms\Components\TextInput::make('attendant_name')->label('Attendant Name')->maxLength(150),
                     Forms\Components\TextInput::make('attendant_ic')->label('Attendant IC')->maxLength(30),
@@ -114,7 +111,6 @@ class DriverResource extends Resource
                     Forms\Components\Textarea::make('attendant_address')->label('Attendant Address')->rows(2)->columnSpanFull(),
                 ])->columns(4),
             Forms\Components\Section::make('Driver app login')
-                ->description('Email and password for the driver mobile app. Leave the password blank when editing to keep the current one.')
                 ->schema([
                     Forms\Components\TextInput::make('login_email')
                         ->label('Email')
@@ -133,8 +129,7 @@ class DriverResource extends Resource
                         ->password()
                         ->revealable()
                         ->dehydrated(false)
-                        ->required(fn (Get $get, string $operation): bool => $operation === 'create' && filled($get('login_email')))
-                        ->helperText('Required when an email is entered on a new driver.'),
+                        ->required(fn (Get $get, string $operation): bool => $operation === 'create' && filled($get('login_email'))),
                 ])->columns(2),
         ]);
     }

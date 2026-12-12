@@ -15,7 +15,7 @@
     $statCards = [
         ['key' => 'unreturned', 'label' => 'Unreturned CSNs', 'tone' => 'default', 'icon' => 'box'],
         ['key' => 'pending_return', 'label' => 'Pending Return', 'tone' => 'warning', 'icon' => 'clock'],
-        ['key' => 'missing', 'label' => 'Missing', 'tone' => 'danger', 'icon' => 'alert'],
+        ['key' => 'missing', 'label' => 'Unreturned', 'tone' => 'danger', 'icon' => 'alert'],
     ];
 @endphp
 
@@ -76,7 +76,7 @@
         </div>
         <div class="mc-rule-body">
             <div class="mc-rule-param">
-                <span class="mc-rule-param-label">Missing Period</span>
+                <span class="mc-rule-param-label">Return Period</span>
                 <span class="mc-rule-param-value">{{ $graceDays }} Days</span>
             </div>
             <div class="mc-rule-flow">
@@ -85,10 +85,10 @@
                 <span class="mc-status-tag mc-status-tag-warning">PENDING RETURN</span>
                 <span class="mc-rule-step">Period Exceeded</span>
                 <span class="mc-rule-arrow">→</span>
-                <span class="mc-status-tag mc-status-tag-danger">MISSING</span>
+                <span class="mc-status-tag mc-status-tag-danger">UNRETURNED</span>
             </div>
             <p class="mc-rule-note">
-                CSNs remain Pending Return within the configured period and become Missing once the return period expires without the original signed CSN being received.
+                CSNs remain Pending Return within the configured period and become Unreturned once the return period expires without the original signed CSN being received.
             </p>
         </div>
     </div>
@@ -175,7 +175,7 @@
 
     <div class="mc-list-panel">
         <div class="mc-list-header">
-            <h2 class="mc-list-title">Centralized Missing CSN Listing</h2>
+            <h2 class="mc-list-title">Centralized Unreturned CSN Listing</h2>
             <span class="mc-record-count">{{ number_format($total) }} Records</span>
         </div>
         <div class="mc-table-wrap">

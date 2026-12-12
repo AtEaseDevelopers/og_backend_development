@@ -141,7 +141,7 @@ class ViewJobSheet extends ViewRecord
                 ->modalDescription('Every leg on this transfer job goes to the lorry and its driver.')
                 ->form([
                     \Filament\Forms\Components\Select::make('lorry_id')->label('Lorry')->options(fn () => \App\Filament\Resources\ConsignmentNoteResource::lorryOptions())->required()->searchable(),
-                    \Filament\Forms\Components\Select::make('driver_id')->label('Driver')->options(fn () => \App\Domains\MasterData\Models\Driver::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id'))->searchable()->helperText('Blank: the lorry\'s default driver.'),
+                    \Filament\Forms\Components\Select::make('driver_id')->label('Driver')->options(fn () => \App\Domains\MasterData\Models\Driver::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id'))->searchable(),
                 ])
                 ->action(function (array $data) use ($record): void {
                     try {
@@ -164,7 +164,7 @@ class ViewJobSheet extends ViewRecord
                 ->modalHeading(fn () => 'Change the lorry of '.$record->number)
                 ->form([
                     \Filament\Forms\Components\Select::make('lorry_id')->label('Lorry')->options(fn () => \App\Filament\Resources\ConsignmentNoteResource::lorryOptions())->default($record->lorry_id)->required()->searchable(),
-                    \Filament\Forms\Components\Select::make('driver_id')->label('Driver')->options(fn () => \App\Domains\MasterData\Models\Driver::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id'))->searchable()->helperText('Blank: the lorry\'s default driver.'),
+                    \Filament\Forms\Components\Select::make('driver_id')->label('Driver')->options(fn () => \App\Domains\MasterData\Models\Driver::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id'))->searchable(),
                 ])
                 ->action(function (array $data) use ($record): void {
                     try {

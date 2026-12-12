@@ -49,6 +49,16 @@
                 @if ($d['urls']['full_editor'])
                     <a href="{{ $d['urls']['full_editor'] }}" class="ow-btn ow-btn-primary">Edit order details</a>
                 @endif
+                {{-- an order whose Cash Bill is paid: edited with an approval (user, 12 Dec 2026) --}}
+                @php $editRequest = $this->pendingEditRequest(); @endphp
+                @if ($can['request_edit'] ?? false)
+                    <button type="button" wire:click="mountAction('requestEdit')" class="ow-btn ow-btn-primary">Request edit</button>
+                @elseif ($can['review_edit'] ?? false)
+                    <button type="button" wire:click="mountAction('approveEdit')" class="ow-btn ow-btn-primary">Approve edit</button>
+                    <button type="button" wire:click="mountAction('rejectEdit')" class="ow-btn">Reject edit</button>
+                @elseif ($editRequest)
+                    <span class="ow-pill ow-pill-gray">Edit requested by {{ $editRequest->requester?->name ?? 'a user' }} · waiting for approval</span>
+                @endif
             </div>
         </div>
 

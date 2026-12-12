@@ -79,7 +79,6 @@ class UserResource extends Resource
             // what the user types to sign in to the admin panel (user, 16 Nov 2026: the Staff ID, not the email)
             Forms\Components\TextInput::make('login_id')
                 ->label('Staff ID')
-                ->helperText('Used to sign in. Letters, numbers, dot, dash and underscore; not case-sensitive.')
                 ->required()
                 ->maxLength(60)
                 ->regex('/^[A-Za-z0-9._-]+$/')
@@ -131,9 +130,6 @@ class UserResource extends Resource
                 // not held to one
                 ->maxItems(fn (Forms\Get $get, ?User $record): ?int => static::picksSuperAdmin($get('role_id'), $record) ? null : 1)
                 ->validationMessages(['max' => 'A user has one company only. Only a Super Admin can have more.'])
-                ->helperText(fn (Forms\Get $get, ?User $record): string => static::picksSuperAdmin($get('role_id'), $record)
-                    ? 'A Super Admin sees every company and branch.'
-                    : 'One company only.')
                 ->searchable()
                 // a super admin works in every company without one being picked
                 ->required(fn (Forms\Get $get, ?User $record): bool => ! static::picksSuperAdmin($get('role_id'), $record))
@@ -173,10 +169,6 @@ class UserResource extends Resource
     public static function permissionsSection(): Forms\Components\Section
     {
         return Forms\Components\Section::make('Permissions (this user only)')
-            ->description(fn (?User $record) => $record?->isSuperadmin()
-                ? 'A Super Admin can always do everything.'
-                : 'Ticked = this user can do it. Each box starts at what the user\'s role gives; change a box to allow or remove the action for this user only. '
-                    .(($count = $record ? count(\App\Support\Permissions::overridesFor($record)) : 0) > 0 ? $count.' changed for this user.' : 'None changed for this user.'))
             ->schema(fn (?User $record) => $record?->isSuperadmin() ? [] : [
                 Forms\Components\ViewField::make('permission_effective')
                     ->hiddenLabel()

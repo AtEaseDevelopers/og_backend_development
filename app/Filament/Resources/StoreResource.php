@@ -66,12 +66,11 @@ class StoreResource extends Resource
                         ->orderBy('code')->get()->mapWithKeys(fn ($l) => [$l->id => $l->csn_prefix.' — '.$l->name]))
                     ->searchable()
                     ->required(),
-                Forms\Components\TextInput::make('code')->maxLength(30)->helperText('Optional short code'),
+                Forms\Components\TextInput::make('code')->maxLength(30),
                 Forms\Components\TextInput::make('name')->label('Store name')->required()->maxLength(255),
                 Forms\Components\Select::make('location_id')
                     ->label('From (price list location)')
-                    ->options(fn () => Location::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id'))
-                    ->helperText('The "From" location of orders picked up at this store.'),
+                    ->options(fn () => Location::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')),
                 Forms\Components\Textarea::make('address')->label('Address (pickup location)')->rows(3)->columnSpanFull(),
                 Forms\Components\TextInput::make('pic_name')->label('PIC name')->maxLength(255),
                 Forms\Components\TextInput::make('pic_phone')->label('Contact number')->tel()->maxLength(50),

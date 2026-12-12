@@ -1172,6 +1172,8 @@ class UpdateOrderRecords
         }
 
         $order->refresh();
+        // the approved edit of an order whose Cash Bill is paid is used by this save
+        \App\Domains\Quotation\Models\OrderEditRequest::markUsed($order);
 
         // an amended confirmed order: its CSN takes the change (client, 26 Nov 2026)
         if ($order->consignmentNotes()->exists()) {

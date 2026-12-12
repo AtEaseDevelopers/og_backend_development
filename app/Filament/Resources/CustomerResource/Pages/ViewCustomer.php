@@ -14,56 +14,110 @@ class ViewCustomer extends ViewRecord
 {
     protected static string $resource = CustomerResource::class;
 
-    /** The card being edited in place (account, credit, notes), or none (user, 9 Dec 2026). */
-    public ?string $editingCard = null;
+    /**
+     * The page is in edit mode (user, 12 Dec 2026: one Edit at the top, each card had its own): the Account, Credit term
+     * and Notes cards show their boxes together; Cancel and Save at the top.
+     */
+    public bool $editing = false;
 
-    /** @var array<string, mixed>|null the fields of the card being edited */
+    /** @var array<string, array<string, mixed>> the fields of each card, by card */
     public ?array $cardData = [];
 
     protected function getForms(): array
     {
-        return [...parent::getForms(), 'cardForm'];
+        return [...parent::getForms(), ...array_map(fn (string $key) => $key.'CardForm', array_keys(CustomerResource::CARDS))];
     }
 
-    public function cardForm(Forms\Form $form): Forms\Form
+    private function cardFormFor(Forms\Form $form, string $key): Forms\Form
     {
         return $form
-            ->schema(fn (): array => $this->editingCard ? CustomerResource::cardFields($this->editingCard) : [])
+            ->schema(fn (): array => $this->editing ? CustomerResource::cardFields($key) : [])
             ->columns(1)
             ->model($this->getRecord())
             ->operation('edit')
-            ->statePath('cardData');
+            ->statePath('cardData.'.$key);
     }
 
-    public function editCard(string $key): void
+    public function accountCardForm(Forms\Form $form): Forms\Form
     {
-        abort_unless(array_key_exists($key, CustomerResource::CARDS) && CustomerResource::canEdit($this->getRecord()), 403);
-
-        $this->editingCard = $key;
-        $this->cardForm->fill(CustomerResource::cardFill($this->getRecord(), $key));
+        return $this->cardFormFor($form, 'account');
     }
 
-    public function saveCard(): void
+    public function creditCardForm(Forms\Form $form): Forms\Form
     {
-        abort_unless($this->editingCard && CustomerResource::canEdit($this->getRecord()), 403);
-
-        CustomerResource::saveCard($this->getRecord(), $this->editingCard, $this->cardForm->getState());
-        $this->cancelCard();
-        $this->record->refresh();
+        return $this->cardFormFor($form, 'credit');
     }
 
-    public function cancelCard(): void
+    public function notesCardForm(Forms\Form $form): Forms\Form
     {
-        $this->editingCard = null;
+        return $this->cardFormFor($form, 'notes');
+    }
+
+    public function consentCardForm(Forms\Form $form): Forms\Form
+    {
+        return $this->cardFormFor($form, 'consent');
+    }
+
+    public function locationsCardForm(Forms\Form $form): Forms\Form
+    {
+        return $this->cardFormFor($form, 'locations');
+    }
+
+    public function startEditing(): void
+    {
+        abort_unless(CustomerResource::canEdit($this->getRecord()), 403);
+
+        $this->editing = true;
+
+        foreach (array_keys(CustomerResource::CARDS) as $key) {
+            $this->{$key.'CardForm'}->fill(CustomerResource::cardFill($this->getRecord(), $key));
+        }
+    }
+
+    public function saveEditing(): void
+    {
+        abort_unless($this->editing && CustomerResource::canEdit($this->getRecord()), 403);
+
+        // every card checked first, then saved together
+        $states = [];
+
+        foreach (array_keys(CustomerResource::CARDS) as $key) {
+            $states[$key] = $this->{$key.'CardForm'}->getState();
+        }
+
+        foreach ($states as $key => $state) {
+            CustomerResource::saveCard($this->getRecord(), $key, $state, notify: false);
+            // the rows of locations are saved by the form itself
+            $this->{$key.'CardForm'}->model($this->getRecord())->saveRelationships();
+            $this->record->refresh();
+        }
+
+        \Filament\Notifications\Notification::make()->title('Customer saved')->success()->send();
+        $this->cancelEditing();
+    }
+
+    public function cancelEditing(): void
+    {
+        $this->editing = false;
         $this->cardData = [];
+        $this->resetErrorBag();
     }
 
-    // each card has its own Edit (user, 25 Oct 2026); the status (active / inactive) is changed in the Account card or
+    // one Edit at the top for the cards (user, 12 Dec 2026; each card had its own from 25 Oct 2026); the status (active / inactive) is changed in the Account card or
     // on the edit page, no separate button. An inactive customer is not offered on Create order, Create quotation or the
     // CSN form.
     protected function getHeaderActions(): array
     {
         return [
+            Actions\Action::make('editAll')->label('Edit')->icon('heroicon-m-pencil-square')
+                ->visible(fn (): bool => ! $this->editing && CustomerResource::canEdit($this->getRecord()))
+                ->action(fn () => $this->startEditing()),
+            Actions\Action::make('cancelAll')->label('Cancel')->color('gray')
+                ->visible(fn (): bool => $this->editing)
+                ->action(fn () => $this->cancelEditing()),
+            Actions\Action::make('saveAll')->label('Save')
+                ->visible(fn (): bool => $this->editing)
+                ->action(fn () => $this->saveEditing()),
             // the Special Price workbook can be imported from here too (user, 2 Nov 2026)
             ImportPriceListAction::make()->visible(fn () => UomResource::canCreate()),
             // the customer's accepted quotation as a PDF, for the customer to view (client, 16 Nov 2026): its items are
@@ -128,8 +182,10 @@ class ViewCustomer extends ViewRecord
         }
     }
 
-    public function getHeading(): string
+    // no title, but the top row stays for Edit and the other buttons (user, 12 Dec 2026: an empty title hid the whole
+    // row, Edit with it)
+    public function getHeading(): string|\Illuminate\Contracts\Support\Htmlable
     {
-        return '';
+        return new \Illuminate\Support\HtmlString('');
     }
 }

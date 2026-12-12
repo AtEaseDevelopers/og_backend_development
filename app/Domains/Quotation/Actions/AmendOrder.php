@@ -31,11 +31,17 @@ class AmendOrder
     /** May this record be amended now: confirmed (or its CSN created), the latest version, nothing delivered yet. */
     public static function amendable(Quotation $order, ?User $user = null): bool
     {
+        // an order whose Cash Bill is paid: only with an approval (OrderEditRequest; user, 12 Dec 2026)
+        return static::amendableState($order) && \App\Domains\Quotation\Models\OrderEditRequest::allowed($order, $user);
+    }
+
+    /** The record itself can be amended (whoever asks): confirmed, the latest version, nothing delivered, one CSN. */
+    public static function amendableState(Quotation $order): bool
+    {
         $status = $order->status instanceof QuotationStatus ? $order->status : QuotationStatus::tryFrom((string) $order->status);
 
         return in_array($status, [QuotationStatus::Accepted, QuotationStatus::Confirmed, QuotationStatus::Converted], true)
             && $order->isLatestVersion()
-            && Permissions::allows('orders.amend', $user)
             && ! $order->consignmentNotes()->whereIn('status', [CsnStatus::Delivered->value, CsnStatus::Cancelled->value])->exists()
             // an order with several CSNs (one per consignee / per lorry) is not amended: its CSNs would not follow
             && $order->consignmentNotes()->count() <= 1;

@@ -102,7 +102,6 @@ class CommissionBatchResource extends Resource
                             ->required(),
                         Forms\Components\DatePicker::make('cutoff_date')
                             ->label('CSN return cutoff')
-                            ->helperText('The batch takes every CSN returned on or before this date that is not in another batch. A CSN not returned yet earns no commission (it goes into a later batch once returned).')
                             ->default(now()->endOfMonth())
                             ->required(),
                     ])

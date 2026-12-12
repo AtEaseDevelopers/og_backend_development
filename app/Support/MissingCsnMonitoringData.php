@@ -27,7 +27,7 @@ class MissingCsnMonitoringData
             ? Carbon::parse((string) $filters['monitoring_date'])->endOfDay()
             : now()->endOfDay();
 
-        $graceDays = (int) config('og.missing_csn_days', 7);
+        $graceDays = \App\Support\CsnReturnPeriod::days();
         // delivered on or before this moment = past the return period
         $cutoff = $asOf->copy()->subDays($graceDays);
         $page = max(1, (int) ($filters['page'] ?? 1));
@@ -133,7 +133,7 @@ class MissingCsnMonitoringData
             'days_since_due' => $daysSinceDue,
             'days_since_due_label' => $daysSinceDue !== null ? (string) $daysSinceDue : '—',
             'status' => $missing ? 'missing' : 'pending_return',
-            'status_label' => $missing ? 'MISSING' : 'PENDING RETURN',
+            'status_label' => $missing ? 'UNRETURNED' : 'PENDING RETURN',
             'is_missing' => $missing,
             // the CSN's own page (the CSN no. opens it)
             'view_url' => ConsignmentNoteResource::getUrl('view', ['record' => $csn]),

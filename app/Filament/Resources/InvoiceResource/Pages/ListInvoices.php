@@ -63,7 +63,6 @@ class ListInvoices extends ListRecords
                     // only these customers' delivered Term CSNs (blank = every customer)
                     Forms\Components\Select::make('customer_ids')
                         ->label('Customers (optional)')
-                        ->helperText('Leave blank to bill every customer.')
                         // credit customers, and any customer with Term-billed CSNs
                         ->options(fn () => Customer::query()
                             ->where(fn ($q) => $q->where('is_credit', true)

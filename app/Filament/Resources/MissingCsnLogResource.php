@@ -30,7 +30,7 @@ class MissingCsnLogResource extends Resource
 
     protected static ?string $navigationGroup = 'Dispatch';
 
-    protected static ?string $navigationLabel = 'Missing CSNs';
+    protected static ?string $navigationLabel = 'Unreturned CSNs';
 
     protected static ?int $navigationSort = 58;
 

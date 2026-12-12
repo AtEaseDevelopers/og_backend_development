@@ -171,7 +171,26 @@ class OtherInvoiceResource extends Resource
                         );
                     })->columnSpan(5),
             ])->columns(12)->compact(),
+            // the payment received with the invoice, as on Create order (user, 12 Dec 2026); empty = not paid yet
+            Forms\Components\Section::make('Payment')->icon('heroicon-o-banknotes')->visibleOn('create')->statePath('payment')->schema([
+                Forms\Components\TextInput::make('amount')->label('Amount received')->numeric()->minValue(0)->prefix('RM')->live(onBlur: true)->columnSpan(3),
+                Forms\Components\Select::make('method')->label('Method')->options(\App\Enums\PaymentMethod::recordable())->default('cash')
+                    ->required(fn (Get $get) => (float) $get('amount') > 0)->columnSpan(3),
+                Forms\Components\DatePicker::make('payment_date')->label('Payment date')->default(fn () => now()->toDateString())->columnSpan(3),
+                Forms\Components\TextInput::make('reference')->label('Reference no.')->maxLength(255)->columnSpan(3),
+            ])->columns(12)->compact(),
         ]);
+    }
+
+    /** The Void window, as Void order: the reason, Create credit note?, Create refund note? */
+    public static function voidForm(OtherInvoice $record): array
+    {
+        return [
+            Forms\Components\Textarea::make('reason')->label('Reason')->required()->rows(2)->maxLength(500),
+            Forms\Components\Toggle::make('credit_note')->label('Create credit note?')->default(true)->live(),
+            Forms\Components\Toggle::make('refund_note')->label('Create refund note?')->default(false)
+                ->visible(fn (Get $get): bool => (bool) $get('credit_note') && $record->paidAmount() > 0),
+        ];
     }
 
     public static function table(Table $table): Table
@@ -184,16 +203,52 @@ class OtherInvoiceResource extends Resource
                 Tables\Columns\TextColumn::make('items')->label('Items')
                     ->state(fn (OtherInvoice $record) => $record->lines->map(fn ($line) => trim($line->item_name.(filled($line->description) ? ' — '.$line->description : '')))->implode('; '))
                     ->limit(70)->tooltip(fn (OtherInvoice $record) => $record->lines->map(fn ($line) => trim($line->item_name.(filled($line->description) ? ' — '.$line->description : '')))->implode('; ')),
-                Tables\Columns\TextColumn::make('total_amount')->label('Total (RM)')->numeric(2)->alignEnd()->sortable(),
+                // Voided / Paid / Unpaid under the total (the table stays narrow)
+                Tables\Columns\TextColumn::make('total_amount')->label('Total (RM)')->numeric(2)->alignEnd()->sortable()
+                    ->description(fn (OtherInvoice $record) => $record->paymentLabel())
+                    ->color(fn (OtherInvoice $record) => $record->isVoided() ? 'danger' : null),
                 Tables\Columns\TextColumn::make('creator.name')->label('Created by')->placeholder('—')->toggleable(),
             ])
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['lines', 'creator']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['lines', 'creator', 'payments']))
             ->defaultSort('id', 'desc')
             ->actions([
                 Tables\Actions\Action::make('pdf')->label('PDF')->icon('heroicon-o-document-arrow-down')->color('gray')
                     ->url(fn (OtherInvoice $record) => static::pdfUrl($record))->openUrlInNewTab(),
-                Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteAction::make(),
+                Tables\Actions\Action::make('recordPayment')->label('Record payment')->icon('heroicon-o-banknotes')->color('success')
+                    ->visible(fn (OtherInvoice $record) => ! $record->isVoided() && $record->outstanding() > 0 && \App\Support\Permissions::can(static::class, 'create'))
+                    ->modalWidth('lg')
+                    ->modalHeading(fn (OtherInvoice $record) => 'Record payment · '.$record->number)
+                    ->form(fn (OtherInvoice $record) => [
+                        Forms\Components\TextInput::make('amount')->label('Amount received')->numeric()->minValue(0.01)->maxValue($record->outstanding())->prefix('RM')->default($record->outstanding())->required(),
+                        Forms\Components\Select::make('method')->label('Method')->options(\App\Enums\PaymentMethod::recordable())->default('cash')->required(),
+                        Forms\Components\DatePicker::make('payment_date')->label('Payment date')->default(now()->toDateString())->required(),
+                        Forms\Components\TextInput::make('reference')->label('Reference no.')->maxLength(255),
+                    ])
+                    ->action(function (OtherInvoice $record, array $data): void {
+                        $record->recordPayment($data);
+                        \Filament\Notifications\Notification::make()->title('Payment recorded')->success()->send();
+                    }),
+                Tables\Actions\EditAction::make()->visible(fn (OtherInvoice $record) => ! $record->isVoided() && \App\Support\Permissions::can(static::class, 'edit')),
+                // voided, never deleted (user, 12 Dec 2026)
+                Tables\Actions\Action::make('void')->label('Void')->icon('heroicon-o-no-symbol')->color('danger')
+                    ->visible(fn (OtherInvoice $record) => ! $record->isVoided() && \App\Support\Permissions::can(static::class, 'delete'))
+                    ->modalWidth('lg')
+                    ->modalHeading(fn (OtherInvoice $record) => 'Void '.$record->number.'?')
+                    ->form(fn (OtherInvoice $record) => static::voidForm($record))
+                    ->modalSubmitActionLabel('Void invoice')
+                    ->action(function (OtherInvoice $record, array $data): void {
+                        try {
+                            $done = app(\App\Domains\Billing\Actions\VoidOtherInvoice::class)->execute($record, auth()->user(), (string) ($data['reason'] ?? ''),
+                                (bool) ($data['credit_note'] ?? true), (bool) ($data['credit_note'] ?? true) && (bool) ($data['refund_note'] ?? false));
+                            \Filament\Notifications\Notification::make()->title($record->number.' voided')
+                                ->body(implode(' · ', array_filter([
+                                    $done['credit_note'] ? 'Credit Note '.$done['credit_note'] : null,
+                                    $done['refund_note'] ? 'Refund Note '.$done['refund_note'].' (draft)' : null,
+                                ])) ?: null)->success()->send();
+                        } catch (\Throwable $e) {
+                            \Filament\Notifications\Notification::make()->title($e->getMessage())->danger()->send();
+                        }
+                    }),
             ]);
     }
 

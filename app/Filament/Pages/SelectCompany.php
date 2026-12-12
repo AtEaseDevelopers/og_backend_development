@@ -94,7 +94,6 @@ class SelectCompany extends SimplePage implements HasForms
                     ->schema([
                         Forms\Components\TextInput::make('code')
                             ->label('Company code')
-                            ->helperText('Short unique code used in the admin URL (e.g. OGKL2).')
                             ->required()
                             ->maxLength(40)
                             ->alphaDash()

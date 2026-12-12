@@ -75,16 +75,14 @@ class FleetVehicleResource extends Resource
                         ->orderBy('name')->get()->mapWithKeys(fn ($c) => [$c->id => $c->label()]))
                     ->searchable(),
                 // the lorry first, then its driver; the driver's and the attendant's details are kept on the driver
-                Forms\Components\Select::make('default_driver_id')->label('Driver')->relationship('defaultDriver', 'name')->searchable()->preload()
-                    ->helperText('The attendant and the phone numbers come from the driver (Master Data → Drivers).'),
+                Forms\Components\Select::make('default_driver_id')->label('Driver')->relationship('defaultDriver', 'name')->searchable()->preload(),
                 // one transfer code a lorry (user, 26 Nov 2026), set by an admin
                 Forms\Components\Select::make('transfer_code_id')->label('Transfer code')
                     ->options(fn () => \App\Domains\MasterData\Models\TransferCode::query()->where('is_active', true)->orderBy('code')->get()->mapWithKeys(fn ($c) => [$c->id => $c->code.' — '.$c->name])->all())
                     ->placeholder('None')
                     ->searchable()
                     ->disabled(fn () => ! (auth()->user()?->hasAnyRole(['super_admin', 'branch_admin']) ?? false))
-                    ->dehydrated(fn () => auth()->user()?->hasAnyRole(['super_admin', 'branch_admin']) ?? false)
-                    ->helperText('Only admins set it. A user given this transfer code sees this lorry.'),
+                    ->dehydrated(fn () => auth()->user()?->hasAnyRole(['super_admin', 'branch_admin']) ?? false),
                 Forms\Components\Select::make('status')->options([
                     'available' => 'Available',
                     'in_use' => 'In Use',

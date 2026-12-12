@@ -65,7 +65,6 @@ class PaymentResource extends Resource
                 }),
             Forms\Components\Select::make('invoice_ids')
                 ->label('Invoices')
-                ->helperText('Unpaid invoices (with the amount still outstanding). Pick one or more; the amount is split over them, oldest first.')
                 ->options(fn (Forms\Get $get) => static::invoiceOptions($get('customer_id')))
                 ->multiple()
                 ->searchable()

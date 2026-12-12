@@ -79,13 +79,13 @@ class Invoice extends Model
         };
     }
 
-    /** The payment type printed beside the title: CASH, COD or CREDIT / TERM. */
+    /** The payment type printed beside the title: CASH, COD or TERM (it read CREDIT / TERM until 12 Dec 2026, user). */
     public function paymentLabel(): string
     {
         return match ($this->type) {
             'cash_bill' => 'CASH',
             'cod' => 'COD',
-            default => 'CREDIT / TERM',
+            default => 'TERM',
         };
     }
 

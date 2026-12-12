@@ -1250,6 +1250,10 @@ class OrderDetailData
             'unblock_cod' => $order && $order->orderType() === OrderType::Cod && $order->cod_blocked,
             'generate_billing' => $order && $status === QuotationStatus::Confirmed && ($order->billingStatus() !== BillingStatus::Generated || $order->consignmentNotes->isEmpty()),
             'reopen' => $order && $status === QuotationStatus::Closed,
+            // an order whose Cash Bill is paid is edited with an approval (user, 12 Dec 2026)
+            'request_edit' => $order && \App\Support\Permissions::allows('orders.edit', $user) && \App\Domains\Quotation\Actions\AmendOrder::amendableState($order)
+                && \App\Domains\Quotation\Models\OrderEditRequest::needsApproval($order) && ! \App\Domains\Quotation\Models\OrderEditRequest::allowed($order, $user) && ! \App\Domains\Quotation\Models\OrderEditRequest::pendingFor($order),
+            'review_edit' => (bool) ($order ? \App\Domains\Quotation\Models\OrderEditRequest::pendingFor($order)?->reviewableBy($user) : false),
             // void at any stage (user, 10 Dec 2026)
             'void' => \App\Domains\Quotation\Actions\VoidOrder::allowed($order, $user),
             // close by hand (user, 26 Oct 2026): a rejected order or one awaiting the customer

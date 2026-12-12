@@ -57,6 +57,7 @@ class GenerateStatement
         foreach (\App\Domains\Billing\Models\CreditNote::query()
             ->where('customer_id', $customer->id)
             ->where('source_branch_id', $branchId)
+            ->whereNull('other_invoice_id')
             ->whereDate('credit_date', '<=', $statementDate)
             ->get() as $note) {
             $transactions->push([

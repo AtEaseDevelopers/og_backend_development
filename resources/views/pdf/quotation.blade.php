@@ -182,7 +182,7 @@
         {{-- the payment term (CASH, CREDIT / TERM, COD) at the right of the title, as the CSN (client, 7 Nov 2026) --}}
         <table class="lh-meta"><tr>
             <td class="lh-title" style="text-align:left">{{ $documentTitle }}</td>
-            <td class="lh-title">{{ strtoupper($orderType?->getLabel() ?? ($quotation->terms_of_payment ?: '')) }}</td>
+            <td class="lh-title">{{ $orderType === \App\Enums\OrderType::Term ? 'TERM' : strtoupper($orderType?->getLabel() ?? ($quotation->terms_of_payment ?: '')) }}</td>
         </tr></table>
     </header>
 

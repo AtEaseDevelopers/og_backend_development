@@ -49,7 +49,9 @@ class CreditNoteResource extends Resource
                 Tables\Columns\TextColumn::make('number')->label('Credit note no.')->searchable()->sortable(),
                 Tables\Columns\TextColumn::make('credit_date')->label('Date')->date('d/m/Y')->sortable(),
                 Tables\Columns\TextColumn::make('customer.company_name')->label('Customer')->searchable(),
-                Tables\Columns\TextColumn::make('invoice.number')->label('Invoice no.')->searchable(),
+                // a Credit Note of a voided Other Invoice shows that invoice's number (user, 12 Dec 2026)
+                Tables\Columns\TextColumn::make('invoice.number')->label('Invoice no.')->searchable()
+                    ->default(fn (CreditNote $record) => $record->other_invoice_id ? \App\Domains\Billing\Models\OtherInvoice::query()->withoutGlobalScopes()->whereKey($record->other_invoice_id)->value('number') : null),
                 Tables\Columns\TextColumn::make('consignmentNote.number')->label('CSN no.')->searchable()->placeholder('—'),
                 Tables\Columns\TextColumn::make('goodsReturnSlip.number')->label('Goods Return Slip')->placeholder('—'),
                 Tables\Columns\TextColumn::make('total_amount')->label('Total')->money('MYR'),
@@ -75,7 +77,7 @@ class CreditNoteResource extends Resource
                     ->label('Send to LHDN again')
                     ->icon('heroicon-o-arrow-path')
                     ->color('warning')
-                    ->visible(fn (CreditNote $record) => $record->einvoice_status === 'failed' && \App\Support\Permissions::allows('billing.credit_note'))
+                    ->visible(fn (CreditNote $record) => $record->invoice_id && $record->einvoice_status === 'failed' && \App\Support\Permissions::allows('billing.credit_note'))
                     ->action(function (CreditNote $record): void {
                         $note = app(IssueCreditNote::class)->submitEinvoice($record, $record->invoice, auth()->user());
                         $note->einvoice_status === 'valid'

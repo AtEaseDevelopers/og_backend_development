@@ -49,7 +49,6 @@ class BreakBulkResource extends Resource
     {
         return $form->schema([
             Forms\Components\Section::make('Break-Bulk Details')
-                ->description('Create a manual admin Break-Bulk record for a delivery order that needs reassignment at an intermediate location.')
                 ->schema([
                     Forms\Components\Select::make('delivery_order_id')
                         ->label('Delivery Order')
@@ -58,8 +57,7 @@ class BreakBulkResource extends Resource
                         ->required()
                         ->options(fn (): array => static::eligibleDeliveryOrderOptions())
                         ->getSearchResultsUsing(fn (string $search): array => static::eligibleDeliveryOrderOptions($search))
-                        ->getOptionLabelUsing(fn ($value): ?string => static::eligibleDeliveryOrderLabel((int) $value))
-                        ->helperText('Only delivery orders on a job without an active Break-Bulk are listed.'),
+                        ->getOptionLabelUsing(fn ($value): ?string => static::eligibleDeliveryOrderLabel((int) $value)),
                     Forms\Components\TextInput::make('location')
                         ->label('Intermediate Location')
                         ->placeholder('e.g. Ipoh Transit Hub')

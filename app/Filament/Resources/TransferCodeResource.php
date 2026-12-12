@@ -72,7 +72,6 @@ class TransferCodeResource extends Resource
             // gets one subsheet of the code by itself, waiting for its own lorry
             Forms\Components\Toggle::make('auto_subsheet')
                 ->label('Auto create subsheet')
-                ->helperText('A CSN put on a lorry with this code gets its subsheet by itself.')
                 ->visible(fn (Forms\Get $get) => $get('type') !== 'incoming')
                 ->default(false),
             // the staff of this code: they assign its subsheets to a lorry (CSN page → Assign subsheets to lorry)
@@ -85,7 +84,6 @@ class TransferCodeResource extends Resource
                 ->multiple()
                 ->searchable()
                 ->preload()
-                ->helperText('They only see the CSNs with this transfer code on the CSN page (a super admin always sees all), and assign its subsheets to a lorry there (Assign subsheets to lorry).')
                 ->columnSpanFull(),
             Forms\Components\Toggle::make('is_active')->default(true),
         ]);
