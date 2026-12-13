@@ -942,7 +942,7 @@ class Orders extends Page
             ->color('danger')
             ->modalIcon('heroicon-o-no-symbol')
             ->modalHeading(fn (array $arguments) => 'Void '.($this->orderOfRow($arguments)?->orderNumber() ?? 'this order').'?')
-            ->form(\App\Domains\Quotation\Actions\VoidOrder::formSchema())
+            ->form(fn (array $arguments) => \App\Domains\Quotation\Actions\VoidOrder::formSchema($this->orderOfRow($arguments)))
             ->modalSubmitActionLabel('Void order')
             ->action(function (array $data, array $arguments): void {
                 $order = $this->orderOfRow($arguments);

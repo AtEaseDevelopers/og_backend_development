@@ -85,6 +85,32 @@ class EditOrder extends CreateOrder
     #[Locked]
     public array $knownRecordIds = [];
 
+    /** A billed order whose total goes down (client, via user 14 Dec 2026): the ticks beside Save. */
+    public bool $amendCreditNote = false;
+
+    public bool $amendRefundNote = false;
+
+    /**
+     * The order has a bill: locked = one is older than 3 days (a Credit Note can be asked for), paid = money was
+     * received (a Refund Note can be asked for). Null = no bill, no ticks.
+     *
+     * @return array{locked: bool, paid: bool}|null
+     */
+    public function amendBillChoice(): ?array
+    {
+        $records = Quotation::query()->whereIn('id', array_filter(array_map('intval', $this->knownRecordIds)))->get();
+        $bills = $records->flatMap(fn (Quotation $record) => \App\Support\BillWindow::billsOf($record));
+
+        if ($bills->isEmpty()) {
+            return null;
+        }
+
+        return [
+            'locked' => $bills->contains(fn ($bill) => \App\Support\BillWindow::locked($bill)),
+            'paid' => $records->contains(fn (Quotation $record) => (float) $record->payments()->where('status', '!=', 'cancelled')->sum('amount') > 0),
+        ];
+    }
+
     /** Header values when the page opened (read-only fields are restored from it). */
     #[Locked]
     public array $originalForm = [];
@@ -955,6 +981,7 @@ class EditOrder extends CreateOrder
                     'customer_pic_phone' => static::customerPics($this->form)['phone'] !== static::customerPics($this->originalForm)['phone'],
                 ],
                 'known_record_ids' => $this->knownRecordIds,
+                'amend' => ['credit_note' => $this->amendCreditNote, 'refund_note' => $this->amendRefundNote],
                 // photos are kept per block (pairs.*.attachments); nothing new for the whole order
                 'attachments' => [],
                 'pairs' => $pairs,

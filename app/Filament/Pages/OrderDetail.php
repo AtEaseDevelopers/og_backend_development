@@ -1644,7 +1644,7 @@ class OrderDetail extends Page
             ->color('danger')
             ->modalIcon('heroicon-o-no-symbol')
             ->modalHeading(fn (array $arguments) => 'Void '.($this->order()?->orderNumber() ?? 'this order').'?')
-            ->form(\App\Domains\Quotation\Actions\VoidOrder::formSchema())
+            ->form(fn () => \App\Domains\Quotation\Actions\VoidOrder::formSchema($this->order()))
             ->modalSubmitActionLabel('Void order')
             ->action(function (array $data, array $arguments): void {
                 $order = $this->order();

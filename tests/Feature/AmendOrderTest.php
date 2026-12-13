@@ -98,13 +98,31 @@ class AmendOrderTest extends TestCase
         $this->assertStringContainsString('refer to Cash Bill '.$bills[0]->number, $bills[1]->lines()->value('description'));
         $this->assertNull(AmendOrder::cashBalance($order->fresh()));
 
-        // a lower total: no bill is asked for, a Credit Note for the difference is made against the newest bill
+        // a lower total with the bills within their 3 days (client, via user 14 Dec 2026): no Credit Note, the newest
+        // bill is cancelled itself
         Livewire::test(EditOrder::class, ['type' => 'order', 'id' => $order->id])
             ->set($p.'items.0.quantity', 1)
             ->call('save')
             ->assertHasNoErrors()
             ->assertRedirect(OrderDetail::urlFor('order', $order->id));
         $this->assertSame('500.00', (string) $csn->fresh()->total_amount);
+        $this->assertSame(0, \App\Domains\Billing\Models\CreditNote::query()->whereIn('invoice_id', $bills->pluck('id'))->count());
+        $this->assertSame('cancelled', $bills[1]->fresh()->status);
+        $this->assertSame('500.00', (string) $bills[0]->fresh()->total_amount);
+
+        // the total up again and its balance billed; then the bills older than 3 days and "Create credit note" ticked:
+        // a Credit Note for the difference against the newest bill
+        Livewire::test(EditOrder::class, ['type' => 'order', 'id' => $order->id])->set($p.'items.0.quantity', 2)->call('save')->assertHasNoErrors();
+        Livewire::test(OrderDetail::class, ['type' => 'order', 'id' => $order->id])->callAction('issueBalanceBill')->assertHasNoActionErrors();
+        $bills = $order->fresh()->invoices()->where('type', 'cash_bill')->where('status', '!=', 'cancelled')->orderBy('id')->get();
+        $this->assertCount(2, $bills);
+        \App\Domains\Billing\Models\Invoice::query()->whereIn('id', $bills->pluck('id'))->update(['created_at' => now()->subDays(5)]);
+
+        Livewire::test(EditOrder::class, ['type' => 'order', 'id' => $order->id])
+            ->set($p.'items.0.quantity', 1)
+            ->set('amendCreditNote', true)
+            ->call('save')
+            ->assertHasNoErrors();
 
         $note = \App\Domains\Billing\Models\CreditNote::query()->where('invoice_id', $bills[1]->id)->sole();
         $this->assertSame('500.00', (string) $note->total_amount);

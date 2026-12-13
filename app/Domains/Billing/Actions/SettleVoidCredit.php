@@ -41,7 +41,6 @@ class SettleVoidCredit
                 $credit->used_amount = round((float) $credit->used_amount + $part, 2);
                 $credit->status = $credit->balance() <= 0 ? CustomerCredit::USED : CustomerCredit::OPEN;
                 $credit->save();
-                $this->creditNotes($credit, $actor);
 
                 $taken = round($taken + $part, 2);
                 $left = round($left - $part, 2);

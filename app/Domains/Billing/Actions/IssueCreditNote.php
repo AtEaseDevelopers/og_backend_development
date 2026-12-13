@@ -178,7 +178,7 @@ class IssueCreditNote
      *
      * @return list<CreditNote>
      */
-    public function forAmendedOrder(\App\Domains\Quotation\Models\Quotation $order, User $actor, ?float $oldTotal = null): array
+    public function forAmendedOrder(\App\Domains\Quotation\Models\Quotation $order, User $actor, ?float $oldTotal = null, bool $lockedOnly = false, ?float $excessOverride = null): array
     {
         // the order's bills: its own, or linked to it (a bill may carry several orders)
         $bills = Invoice::query()->withoutGlobalScopes()
@@ -189,6 +189,11 @@ class IssueCreditNote
             ->orderByDesc('id')
             ->get();
 
+        // only the bills older than 3 days: a newer one is changed itself (App\Support\BillWindow)
+        if ($lockedOnly) {
+            $bills = $bills->filter(fn (Invoice $bill) => \App\Support\BillWindow::locked($bill))->values();
+        }
+
         if ($bills->isEmpty()) {
             return [];
         }
@@ -197,7 +202,7 @@ class IssueCreditNote
         $others = $bills->flatMap->quotations->unique('id')
             ->reject(fn ($other) => (int) $other->id === (int) $order->id || in_array($other->status, [\App\Enums\QuotationStatus::Cancelled, \App\Enums\QuotationStatus::Superseded], true));
         $worth = (float) $order->total_amount + (float) $others->sum('total_amount');
-        $excess = round($bills->sum(fn (Invoice $bill) => static::creditable($bill)) - $worth, 2);
+        $excess = $excessOverride ?? round($bills->sum(fn (Invoice $bill) => static::creditable($bill)) - $worth, 2);
         $csn = $order->consignmentNotes()->where('status', '!=', \App\Enums\CsnStatus::Cancelled->value)->orderBy('id')->first();
         $notes = [];
 
