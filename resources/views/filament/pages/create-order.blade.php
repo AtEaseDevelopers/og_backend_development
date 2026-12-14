@@ -1351,6 +1351,18 @@
             </div>
         @endunless
 
+        {{-- a billed order whose total goes down (client, via user 14 Dec 2026): its own line above the buttons, at the
+             right (user, 15 Dec 2026; it stood between Cancel and Save) --}}
+        @if ($editing && ! $viewOnly && method_exists($this, 'amendBillChoice') && ($amendBill = $this->amendBillChoice()))
+            <div style="display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:.4rem 1.1rem;margin:.2rem 0 .5rem;font-size:.82rem;font-weight:600">
+                @if ($amendBill['locked'])
+                    <label style="display:inline-flex;align-items:center;gap:.4rem;cursor:pointer"><input type="checkbox" wire:model="amendCreditNote"> Create credit note</label>
+                @endif
+                @if ($amendBill['paid'])
+                    <label style="display:inline-flex;align-items:center;gap:.4rem;cursor:pointer"><input type="checkbox" wire:model="amendRefundNote"> Create refund note</label>
+                @endif
+            </div>
+        @endif
         <div class="ow-footer-bar">
             <div class="ow-footer-meta">
                 @php $footerTotal = collect($pageOrders)->filter(fn ($o) => ($o['summary']['priced'] ?? false))->sum(fn ($o) => (float) ($o['summary']['total'] ?? 0)); @endphp
@@ -1388,18 +1400,6 @@
                         default => $copy['submit'],
                     };
                 @endphp
-                {{-- a billed order whose total goes down (client, via user 14 Dec 2026) --}}
-                @if ($editing && method_exists($this, 'amendBillChoice') && ($amendBill = $this->amendBillChoice()))
-                    <div style="display:flex;flex-direction:column;gap:.3rem;margin-bottom:.6rem;font-size:.82rem;font-weight:600;text-align:left">
-                        <span>If the total goes down:</span>
-                        @if ($amendBill['locked'])
-                            <label style="display:flex;align-items:center;gap:.45rem"><input type="checkbox" wire:model="amendCreditNote"> Create credit note</label>
-                        @endif
-                        @if ($amendBill['paid'])
-                            <label style="display:flex;align-items:center;gap:.45rem"><input type="checkbox" wire:model="amendRefundNote"> Create refund note</label>
-                        @endif
-                    </div>
-                @endif
                 <button type="button" @if ($editing || $isQuote) wire:click="save" @else x-data x-on:click="$dispatch('og-assign-open', { then: 'save' })" @endif wire:loading.attr="disabled" class="ow-btn ow-btn-primary">{{ $submit }}</button>
                 @endif
                 @if (! $editing && ! $isQuote)
