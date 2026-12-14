@@ -91,10 +91,12 @@
     {{-- the title at the left, the payment (PAID / COD / CREDIT / TERM) at the right (client, 7 Nov 2026) --}}
     <table class="lh-meta"><tr>
         <td class="lh-title" style="text-align:left">{{ strtoupper($documentTitle) }}</td>
+        @include('pdf.partials.cancellation-mark')
         <td class="lh-title">{{ $meta['payment_label'] ?? '' }}</td>
     </tr></table>
 
     {{-- Billing customer (code + name, Reg. No., address, PIC, Tel, Email) and the document details --}}
+    @include('pdf.partials.cancellation-box')
     <table class="csn-doc-parties">
         <tr><th colspan="2" class="bt-heading">Billing Information</th></tr>
         <tr class="bt-body">

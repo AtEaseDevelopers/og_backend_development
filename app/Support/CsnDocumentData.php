@@ -34,7 +34,7 @@ class CsnDocumentData
             $chargeColumn,
         );
 
-        return $this->build(
+        $document = $this->build(
             company: $csn->company,
             branch: $csn->sourceBranch,
             fields: [
@@ -90,6 +90,11 @@ class CsnDocumentData
                 'marking' => $csn->marking,
             ],
         );
+
+        // a voided order's CSN says so (client, 14 Dec 2026)
+        $document['cancellation'] = OrderCancellation::ofCsn($csn);
+
+        return $document;
     }
 
     /**

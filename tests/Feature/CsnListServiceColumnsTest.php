@@ -44,7 +44,7 @@ class CsnListServiceColumnsTest extends TestCase
 
         // Store and Pick Up: the client's columns, in the client's order, and no other (6 Dec 2026)
         $views = [
-            'store' => ['issued_at', ['number', 'issued_at', 'consignor_name', 'consignee_name', 'route', 'items_summary', 'status', 'store_return_status', 'store_payment_status']],
+            'store' => ['issued_at', ['number', 'issued_at', 'customer_name', 'consignor_name', 'consignee_name', 'route', 'items_summary', 'quotation.number', 'status', 'store_return_status', 'store_payment_status', 'total_amount', 'remarks']],
             'pickup' => ['pickup_date', ['sa_prefix', 'number', 'customer_name', 'route', 'items_summary', 'total_amount', 'remarks']],
         ];
 
@@ -64,9 +64,13 @@ class CsnListServiceColumnsTest extends TestCase
         $this->assertSame('Remark', $table->getColumn('remarks')->getLabel());
         $page->assertSee('Pickup date');
 
-        // the Store view's last two
+        // the Store view's own names (client, via user 14 Dec 2026)
         $page->set('serviceType', 'store');
         $table = $page->instance()->getTable();
+        $this->assertSame('Customer name', $table->getColumn('customer_name')->getLabel());
+        $this->assertSame('Order', $table->getColumn('quotation.number')->getLabel());
+        $this->assertSame('Total', $table->getColumn('total_amount')->getLabel());
+        $this->assertSame('Remark', $table->getColumn('remarks')->getLabel());
         $this->assertSame('CSN returned', $table->getColumn('store_return_status')->getLabel());
         $this->assertSame('Payment status', $table->getColumn('store_payment_status')->getLabel());
 

@@ -1,6 +1,6 @@
 @if ($currentBranch)
     <div class="fi-branch-switcher flex shrink-0 items-center">
-        <x-filament::dropdown placement="bottom-start" teleport>
+        <x-filament::dropdown placement="bottom-start" teleport width="xs">
             <x-slot name="trigger">
                 <button
                     type="button"

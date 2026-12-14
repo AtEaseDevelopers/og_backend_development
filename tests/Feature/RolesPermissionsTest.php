@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domains\MasterData\Models\Company;
+use App\Domains\MasterData\Models\OrgChart;
 use App\Filament\Pages\ReportsHub;
 use App\Filament\Pages\RolesPermissionsPage;
 use App\Filament\Resources\UserResource\Pages\EditUser;
@@ -241,39 +242,49 @@ class RolesPermissionsTest extends TestCase
         $this->assertEqualsCanonicalizing(['driver', 'finance'], $driver->fresh()->roles->pluck('name')->all());
     }
 
-    public function test_the_organisation_chart_lists_companies_branches_and_users_with_filters(): void
+    public function test_the_organisation_chart_is_each_companys_own_and_saved_by_admin_roles(): void
     {
         $this->actingOnPanel($this->admin());
         $company = Company::query()->where('is_active', true)->orderBy('code')->firstOrFail();
-        $clerk = User::query()->role('counter')->whereHas('companies', fn ($q) => $q->where('companies.id', $company->id))->firstOrFail();
-        $clerk->forceFill(['phone' => '012-555 0101'])->save();
-        $finance = User::query()->role('finance')->firstOrFail();
+        $chartOf = fn () => OrgChart::query()->where('company_id', $company->id)->first();
 
-        Livewire::test(\App\Filament\Pages\OrganisationChartPage::class)
-            ->assertSee($company->name)
-            ->assertSee('Company staff')
-            ->assertSee($clerk->name)
-            ->assertSee('012-555 0101')
-            ->assertSee($clerk->email)
-            ->assertSee('Counter')
-            // by role
-            ->set('roleFilter', 'finance')
-            ->assertSee($finance->name)
-            ->assertDontSee($clerk->email)
-            // by user
-            ->set('roleFilter', '')
-            ->set('userFilter', $clerk->login_id)
-            ->assertSee($clerk->email)
-            ->assertDontSee($finance->email)
-            // by company
-            ->set('userFilter', '')
-            ->set('companyFilter', (string) $company->id)
-            ->assertSee($company->name)
-            ->assertSee('1 company')
-            ->call('clearFilters')
-            ->assertSet('companyFilter', '')
-            ->set('userFilter', 'nobody-zz')
-            ->assertSee('No user matches these filters.');
+        // a company with no chart shows the default format (user, 14 Dec 2026)
+        $page = Livewire::test(\App\Filament\Pages\OrganisationChartPage::class)->set('chartCompany', (string) $company->id)->assertSee($company->name);
+        $shown = $page->instance()->chartData();
+        $this->assertTrue($shown['default']);
+        $this->assertContains('Logistics Department', array_column($shown['nodes'], 'title'));
+        $this->assertNull($chartOf());
+
+        // Save sends the chart as drawn: boxes anywhere, texts cut and trimmed, one line between two at most, none to
+        // itself or to a part that is not there
+        $page->call('saveChart', [
+            'nodes' => [
+                ['id' => 'a', 'type' => 'position', 'x' => 40.4, 'y' => 10, 'boxes' => [['title' => '  Director ', 'name' => 'Person A'], ['title' => 'Director', 'name' => 'Person B']]],
+                ['id' => 'b', 'type' => 'position', 'x' => 300, 'y' => -5, 'boxes' => []],
+                ['id' => 'c', 'type' => 'department', 'x' => 20, 'y' => 200, 'title' => 'Fleet Department', 'groups' => [['name' => 'Workshop', 'members' => [['name' => 'Person C', 'title' => str_repeat('M', 200)]]]]],
+                ['id' => 'a', 'type' => 'position', 'x' => 0, 'y' => 0, 'boxes' => [['title' => 'Twice', 'name' => '']]],
+            ],
+            'links' => [['from' => 'a', 'to' => 'c'], ['from' => 'c', 'to' => 'a'], ['from' => 'a', 'to' => 'c'], ['from' => 'b', 'to' => 'b'], ['from' => 'b', 'to' => 'zz'], ['from' => 'b', 'to' => 'c']],
+        ])->assertHasNoErrors();
+        $data = $chartOf()->data;
+        $this->assertSame(['a', 'b', 'c'], array_column($data['nodes'], 'id'));
+        $this->assertSame(['x' => 40, 'y' => 10], ['x' => $data['nodes'][0]['x'], 'y' => $data['nodes'][0]['y']]);
+        $this->assertSame([['title' => 'Director', 'name' => 'Person A'], ['title' => 'Director', 'name' => 'Person B']], $data['nodes'][0]['boxes']);
+        $this->assertSame(0, $data['nodes'][1]['y']);
+        $this->assertCount(1, $data['nodes'][1]['boxes']);
+        $this->assertSame(120, mb_strlen($data['nodes'][2]['groups'][0]['members'][0]['title']));
+        $this->assertSame([['from' => 'a', 'to' => 'c'], ['from' => 'b', 'to' => 'c']], $data['links']);
+        $this->assertFalse($page->instance()->chartData()['default']);
+
+        // another company still has the default
+        $other = Company::query()->where('is_active', true)->where('id', '!=', $company->id)->first();
+        if ($other) {
+            $this->assertTrue($page->set('chartCompany', (string) $other->id)->instance()->chartData()['default']);
+        }
+
+        // a role without the page cannot open it
+        $this->actingOnPanel(User::query()->role('counter')->firstOrFail());
+        Livewire::test(\App\Filament\Pages\OrganisationChartPage::class)->assertForbidden();
     }
 
     public function test_buttons_are_at_the_top_and_hidden_without_the_permission(): void

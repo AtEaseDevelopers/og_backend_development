@@ -159,6 +159,7 @@
         $paymentStatus = $total > 0 && $paidAmount >= $total ? 'PAID' : ($paidAmount > 0 ? 'PARTLY PAID' : 'UNPAID');
     @endphp
 
+    @php $cancellation = \App\Support\OrderCancellation::ofOrder($quotation); @endphp
     {{-- letterhead, repeated on every page (the quotation's) --}}
     <header>
         <table class="lh-meta"><tr><td style="vertical-align:top">
@@ -182,12 +183,14 @@
         {{-- the payment term (CASH, CREDIT / TERM, COD) at the right of the title, as the CSN (client, 7 Nov 2026) --}}
         <table class="lh-meta"><tr>
             <td class="lh-title" style="text-align:left">{{ $documentTitle }}</td>
+            @include('pdf.partials.cancellation-mark')
             <td class="lh-title">{{ $orderType === \App\Enums\OrderType::Term ? 'TERM' : strtoupper($orderType?->getLabel() ?? ($quotation->terms_of_payment ?: '')) }}</td>
         </tr></table>
     </header>
 
     {{-- Billing Information (client, 7 Nov 2026): the billing customer at the left (code + name, Reg. No., address, PIC,
          Tel, Email) and the order details at the right, each its own compact table --}}
+    @include('pdf.partials.cancellation-box')
     <table class="two-info"><tbody><tr>
         <td>
             @include('pdf.partials.bill-to', ['addressWidth' => 34, 'code' => $customer?->code, 'name' => $customer?->company_name, 'reg_no' => $customer?->brn, 'address' => $quotation->customer_address ?: $customer?->address, 'pic' => $quotation->attention ?: $customer?->attention, 'phone' => $quotation->customer_pic_phone ?: $customer?->phone, 'email' => $customer?->email])

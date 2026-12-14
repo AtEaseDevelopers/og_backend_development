@@ -146,15 +146,57 @@ class CustomerResource extends Resource
                         ->schema([
                             Infolists\Components\ViewEntry::make('cash_received')->hiddenLabel()->view('filament.infolists.customer-cash-received'),
                         ])->compact(),
-                    // the portal logins of the customer, read only (user, 12 Dec 2026: New customer has a Customer portal
-                    // access part, so the page shows what there is; logins are added by Register link and approved
-                    // on Portal access approvals)
+                    // the customer's extra money (user, 14 Dec 2026): paid and not refunded, kept for a new order; shown
+                    // when there is any
+                    Infolists\Components\Section::make('Extra money')->icon('heroicon-o-wallet')
+                        ->visible(fn (Customer $record) => \App\Domains\Billing\Models\CustomerCredit::query()->withoutGlobalScopes()->where('customer_id', $record->id)->where('amount', '>', 0)->exists())
+                        ->schema([
+                            Infolists\Components\ViewEntry::make('extra_money')->hiddenLabel()->view('filament.infolists.customer-extra-money'),
+                        ])->compact(),
+                    // the portal logins of the customer (user, 14 Dec 2026): the login email only, and for a customer who
+                    // forgot the password "Send reset link" (the email the portal sends) and "Set new password" (typed by
+                    // staff, hidden with an eye). A password is saved one-way, so the one in use cannot be shown.
                     Infolists\Components\Section::make('Customer portal access')->icon('heroicon-o-key')->schema([
-                        Infolists\Components\TextEntry::make('portal_logins')->hiddenLabel()
-                            ->state(fn (Customer $record) => $record->portalLinks()->with('user:id,name,email')->orderBy('id')->get()
-                                ->map(fn ($link) => ($link->user?->name ?: '—').' · '.($link->user?->email ?: '—').' · '.str((string) (is_object($link->status) ? $link->status->value : $link->status))->headline())->all())
-                            ->listWithLineBreaks()
-                            ->placeholder('No portal login yet.'),
+                        Infolists\Components\TextEntry::make('no_portal_login')->hiddenLabel()->state('No portal login yet.')
+                            ->visible(fn (Customer $record) => ! $record->portalLinks()->exists()),
+                        Infolists\Components\RepeatableEntry::make('portalLinks')->hiddenLabel()->contained(false)
+                            ->visible(fn (Customer $record) => $record->portalLinks()->exists())
+                            ->columns(['default' => 1, 'sm' => 2])
+                            ->schema([
+                                Infolists\Components\TextEntry::make('user.email')->hiddenLabel()->placeholder('—')->copyable()
+                                    ->badge(false)
+                                    ->helperText(fn ($record) => ($status = (string) (is_object($record->status) ? $record->status->value : $record->status)) === 'approved' ? null : str($status)->headline()),
+                                Infolists\Components\Actions::make([
+                                    Infolists\Components\Actions\Action::make('sendPortalResetLink')
+                                        ->label('Send reset link')->icon('heroicon-o-envelope')->button()->outlined()->color('gray')->size('xs')
+                                        ->requiresConfirmation()
+                                        ->modalHeading('Send reset link')
+                                        ->modalDescription(fn ($record) => 'An email with a link to choose a new password goes to '.$record->user?->email.'.')
+                                        ->modalSubmitActionLabel('Send')
+                                        ->action(function ($record) {
+                                            $sent = \App\Http\Controllers\Portal\PasswordResetController::mailLink($record->user);
+                                            $ok = $sent === \Illuminate\Support\Facades\Password::RESET_LINK_SENT;
+                                            $note = \Filament\Notifications\Notification::make()
+                                                ->title($ok ? 'Reset link sent' : 'Reset link not sent')
+                                                ->body($ok ? $record->user->email : ($sent === \Illuminate\Support\Facades\Password::RESET_THROTTLED ? 'A link was sent a moment ago. Try again in a minute.' : $record->user->email));
+                                            ($ok ? $note->success() : $note->warning())->send();
+                                        }),
+                                    Infolists\Components\Actions\Action::make('setPortalPassword')
+                                        ->label('Set new password')->icon('heroicon-o-key')->button()->outlined()->color('gray')->size('xs')
+                                        ->modalHeading(fn ($record) => 'New password for '.$record->user?->email)
+                                        ->modalWidth('md')
+                                        ->modalSubmitActionLabel('Save')
+                                        ->form([
+                                            \Filament\Forms\Components\TextInput::make('password')->label('New password')
+                                                ->password()->revealable()->required()->minLength(8)->maxLength(255)
+                                                ->autocomplete('new-password'),
+                                        ])
+                                        ->action(function ($record, array $data) {
+                                            $record->user->forceFill(['password' => \Illuminate\Support\Facades\Hash::make($data['password'])])->save();
+                                            \Filament\Notifications\Notification::make()->title('Password changed')->body($record->user->email)->success()->send();
+                                        }),
+                                ])->visible(fn ($record) => $record->user !== null && static::canEdit($record->customer)),
+                            ]),
                     ])->compact(),
                     ]),
                     ]),

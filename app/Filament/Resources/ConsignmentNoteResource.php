@@ -166,10 +166,11 @@ class ConsignmentNoteResource extends Resource
 
     /**
      * The columns of the list when it is filtered by Store or by Pick Up, in the client's order (6 Dec 2026): only
-     * these, the others are off the list in that view. All shows the list as it was.
+     * these, the others are off the list in that view. All shows the list as it was. Store (client, via user
+     * 14 Dec 2026): Customer Name, Order, Total and Remark added.
      */
     public const VIEW_COLUMNS = [
-        'store' => ['number', 'issued_at', 'consignor_name', 'consignee_name', 'route', 'items_summary', 'status', 'store_return_status', 'store_payment_status'],
+        'store' => ['number', 'issued_at', 'customer_name', 'consignor_name', 'consignee_name', 'route', 'items_summary', 'quotation.number', 'status', 'store_return_status', 'store_payment_status', 'total_amount', 'remarks'],
         'pickup' => ['sa_prefix', 'number', 'customer_name', 'route', 'items_summary', 'total_amount', 'remarks'],
     ];
 
@@ -208,8 +209,12 @@ class ConsignmentNoteResource extends Resource
                 'Not yet' => 'warning',
                 default => 'gray',
             })
+            // the date and time, then who received it on a row of its own: a narrow column (user, 14 Dec 2026)
             ->description(fn (ConsignmentNote $record) => $record->returnedCsn
-                ? trim(($record->returnedCsn->returned_at?->format('d/m H:i') ?? '').($record->returnedCsn->receivedBy ? ' · '.$record->returnedCsn->receivedBy->name : ''), ' ·')
+                ? new HtmlString(implode('<br>', array_filter([
+                    e($record->returnedCsn->returned_at?->format('d/m H:i') ?? ''),
+                    e($record->returnedCsn->receivedBy?->name ?? ''),
+                ])))
                 : null)
             ->sortable(['return_status']);
     }
@@ -289,7 +294,7 @@ class ConsignmentNoteResource extends Resource
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('customer_name')
-                    ->label(fn ($livewire) => static::serviceView($livewire) !== '' ? 'Billing customer' : 'Customer name')
+                    ->label(fn ($livewire) => static::serviceView($livewire) === 'pickup' ? 'Billing customer' : 'Customer name')
                     ->formatStateUsing(fn ($state, ConsignmentNote $record, $livewire) => new HtmlString(e((string) $state).(static::serviceView($livewire) !== '' ? static::paymentTypeTag($record) : '')))
                     ->sortable()
                     ->wrap()
@@ -394,7 +399,7 @@ class ConsignmentNoteResource extends Resource
                     ->sortable(['payment_status']),
                 // before tax (user, 2 Dec 2026): the tax is on the documents only
                 Tables\Columns\TextColumn::make('total_amount')
-                    ->label(fn ($livewire) => static::serviceView($livewire) !== '' ? 'Amount' : 'Total')
+                    ->label(fn ($livewire) => static::serviceView($livewire) === 'pickup' ? 'Amount' : 'Total')
                     ->state(fn (ConsignmentNote $record) => $record->amountBeforeTax())
                     ->money('MYR')
                     ->sortable()
@@ -402,7 +407,7 @@ class ConsignmentNoteResource extends Resource
                 // the remarks keyed on the order (the client's sheet; on All too: user, 2 Dec 2026)
                 Tables\Columns\TextColumn::make('remarks')
                     // "Remark" on the Pick Up view, as the client names it (user, 6 Dec 2026)
-                    ->label(fn ($livewire) => static::serviceView($livewire) === 'pickup' ? 'Remark' : 'Remarks')
+                    ->label(fn ($livewire) => static::serviceView($livewire) !== '' ? 'Remark' : 'Remarks')
                     ->wrap()
                     ->placeholder('—')
                     ->toggleable(),

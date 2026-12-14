@@ -59,11 +59,14 @@
     <div class="lh-rule"></div>
     {{-- the title at the left, no order type or payment line (client, 7 Nov 2026) --}}
     <table class="lh-meta"><tr>
+        @php $cancellation = \App\Support\OrderCancellation::ofOrder($quotation ?? null); @endphp
         <td class="lh-title" style="text-align:left">PROFORMA INVOICE</td>
+        @include('pdf.partials.cancellation-mark')
         <td style="text-align:right;vertical-align:bottom"><span class="stamp">NOT A TAX INVOICE</span></td>
     </tr></table>
     <div style="height:10px"></div>
 
+    @include('pdf.partials.cancellation-box')
     <table class="meta">
         <tr><th colspan="2" class="bt-heading">Billing Information</th></tr>
         <tr class="bt-body">

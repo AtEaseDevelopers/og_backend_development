@@ -87,6 +87,24 @@ class InvoiceResource extends Resource
                 Tables\Columns\TextColumn::make('due_date')->date(),
             ])
             ->filters([
+                // one customer and a date range (user, 14 Dec 2026): "View all" of the customer page's Cash received
+                // card opens this list with the customer and Cash Bill picked
+                Tables\Filters\SelectFilter::make('customer')
+                    ->label('Customer')
+                    ->relationship('customer', 'company_name')
+                    ->searchable(),
+                Tables\Filters\Filter::make('invoice_date')
+                    ->form([
+                        \Filament\Forms\Components\DatePicker::make('from')->label('Date from')->native(false)->displayFormat('d/m/Y'),
+                        \Filament\Forms\Components\DatePicker::make('until')->label('Date to')->native(false)->displayFormat('d/m/Y'),
+                    ])
+                    ->query(fn (\Illuminate\Database\Eloquent\Builder $query, array $data) => $query
+                        ->when($data['from'] ?? null, fn ($q, $date) => $q->whereDate('invoice_date', '>=', $date))
+                        ->when($data['until'] ?? null, fn ($q, $date) => $q->whereDate('invoice_date', '<=', $date)))
+                    ->indicateUsing(fn (array $data) => array_filter([
+                        ($data['from'] ?? null) ? 'From '.\Illuminate\Support\Carbon::parse($data['from'])->format('d/m/Y') : null,
+                        ($data['until'] ?? null) ? 'To '.\Illuminate\Support\Carbon::parse($data['until'])->format('d/m/Y') : null,
+                    ])),
                 Tables\Filters\SelectFilter::make('type')->options([
                     'cash_bill' => 'Cash Bill',
                     'cod' => 'COD',

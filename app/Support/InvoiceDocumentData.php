@@ -58,6 +58,8 @@ class InvoiceDocumentData
             };
 
         return [
+            // a voided order's bill says so (client, 14 Dec 2026)
+            'cancellation' => OrderCancellation::ofInvoice($invoice),
             'letterhead' => [
                 // no logo (user, 30 Oct 2026): the company's details only
                 'logo_src' => null,

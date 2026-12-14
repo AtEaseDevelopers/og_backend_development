@@ -62,6 +62,12 @@
         .fi-resource-consignment-notes td.fi-table-cell-status .fi-badge .truncate, .fi-resource-consignment-notes td.fi-table-cell-delivery-status .fi-badge .truncate { white-space: normal; overflow: visible; }
         .fi-resource-consignment-notes td.fi-table-cell-number .fi-ta-text-item + p, .fi-resource-consignment-notes td.fi-table-cell-number p { white-space: normal; max-width: 15rem; }
 
+        /* CSN returned / Payment status: the header on two rows, so the column is narrow (user, 14 Dec 2026) */
+        .fi-resource-consignment-notes th.fi-table-header-cell-store-return-status .fi-ta-header-cell-label,
+        .fi-resource-consignment-notes th.fi-table-header-cell-return-status .fi-ta-header-cell-label,
+        .fi-resource-consignment-notes th.fi-table-header-cell-store-payment-status .fi-ta-header-cell-label,
+        .fi-resource-consignment-notes th.fi-table-header-cell-payment-status .fi-ta-header-cell-label { display: inline-block; width: min-content; white-space: normal; text-align: left; line-height: 1.15; }
+
         /* lorry plate with a lorry icon (the CSN's lorry, each subsheet's) */
         .ow-lorry-plate { display: inline-flex; align-items: center; gap: .2rem; font-weight: 600; white-space: nowrap; }
         .ow-lorry-icon { width: .95rem; height: .95rem; flex: none; }

@@ -35,10 +35,12 @@
     <table class="lh-meta"><tr>
         {{-- one layout for the three payment types (user, 11 Nov 2026): the title at the left, the payment type at the right --}}
         <td class="lh-title" style="text-align:left">{{ $meta['title'] ?? ($isCashBill ? 'CASH BILL' : 'INVOICE') }}</td>
+        @include('pdf.partials.cancellation-mark')
         @if (filled($meta['payment_label'] ?? null))<td class="lh-title">{{ $meta['payment_label'] }}</td>@endif
     </tr></table>
 
     {{-- the billing customer and the invoice details: no invoice number, type or payment term here (client, 6 Nov 2026) --}}
+    @include('pdf.partials.cancellation-box')
     <table class="inv-parties">
         <tr><th colspan="2" class="bt-heading">{{ ! empty($return_slip) ? 'Customer Information' : 'Billing Information' }}</th></tr>
         <tr class="bt-body">

@@ -29,19 +29,25 @@ class PasswordResetController extends Controller
 
         // only customer portal logins; the answer is the same either way so emails cannot be probed
         if ($user && $user->hasRole('customer')) {
-            Password::broker()->sendResetLink(['email' => $user->email], function (User $user, string $token) {
-                $url = route('portal.password.reset', ['token' => $token, 'email' => $user->email]);
-                $minutes = config('auth.passwords.users.expire', 60);
-
-                PortalMailer::send(
-                    $user->email,
-                    'Reset your O&G Customer Portal password',
-                    "Hello {$user->name},\n\nOpen this link to choose a new password (valid for {$minutes} minutes):\n{$url}\n\nIf you did not ask for this, you can ignore this email.",
-                );
-            });
+            static::mailLink($user);
         }
 
         return back()->with('status', 'If that email has a portal account, a password reset link is on its way.');
+    }
+
+    /** The reset link by email to a portal login (also sent by staff from the customer page). */
+    public static function mailLink(User $user): string
+    {
+        return Password::broker()->sendResetLink(['email' => $user->email], function (User $user, string $token) {
+            $url = route('portal.password.reset', ['token' => $token, 'email' => $user->email]);
+            $minutes = config('auth.passwords.users.expire', 60);
+
+            PortalMailer::send(
+                $user->email,
+                'Reset your O&G Customer Portal password',
+                "Hello {$user->name},\n\nOpen this link to choose a new password (valid for {$minutes} minutes):\n{$url}\n\nIf you did not ask for this, you can ignore this email.",
+            );
+        });
     }
 
     public function showReset(Request $request, string $token): View

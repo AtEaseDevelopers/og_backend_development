@@ -13,6 +13,9 @@
         ->get()
         ->filter(fn ($bill) => (float) $bill->paid_sum > 0);
     $cashTotal = round((float) $cashBills->sum('paid_sum'), 2);
+    // the newest 5 only; "View all" opens Invoices with this customer and Cash Bill picked (user, 14 Dec 2026)
+    $shown = $cashBills->take(5);
+    $allUrl = \App\Filament\Resources\InvoiceResource::getUrl('index', ['tableFilters' => ['customer' => ['value' => $customer->id], 'type' => ['value' => 'cash_bill']]]);
 @endphp
 <div class="cv-credit">
     <div class="cv-credit-sum" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
@@ -23,7 +26,7 @@
         <table class="cv-credit-table">
             <thead><tr><th>Document</th><th>Date</th><th class="num">Received (RM)</th></tr></thead>
             <tbody>
-                @foreach ($cashBills as $bill)
+                @foreach ($shown as $bill)
                     <tr>
                         <td><strong>Cash Bill {{ $bill->number }}</strong><div class="cv-credit-note">Total RM {{ number_format((float) $bill->total_amount, 2) }}</div></td>
                         <td>{{ $bill->invoice_date?->format('d/m/Y') ?? '—' }}</td>
@@ -33,5 +36,8 @@
             </tbody>
         </table>
     </div>
-    <div class="cv-credit-note" style="margin-top:.4rem">Not counted in the credit used.</div>
+    <div class="cv-credit-note" style="margin-top:.4rem;display:flex;justify-content:space-between;gap:.5rem">
+        <span>Not counted in the credit used.</span>
+        <a href="{{ $allUrl }}" style="font-weight:600;text-decoration:underline">View all</a>
+    </div>
 </div>

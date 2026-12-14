@@ -45,6 +45,5 @@
                 </tbody>
             </table>
         </div>
-        <div class="cv-credit-note" style="margin-top:.4rem">Used = the unpaid balance of each open invoice (less its payments and credit notes) + each Credit / Term CSN not invoiced yet. A voided CSN is not counted.</div>
     @endif
 </div>

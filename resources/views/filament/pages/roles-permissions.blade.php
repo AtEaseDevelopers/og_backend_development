@@ -52,7 +52,6 @@
     @endphp
     <div x-data="{ role: @js($roles[0] ?? '') }">
         <div class="rp-roles">
-            <span class="rp-roles-label">Role</span>
             @foreach ($roles as $role)
                 <button type="button" class="rp-role" x-on:click="role = @js($role)" x-bind:class="role === @js($role) ? 'rp-role-on' : ''">{{ $this->roleLabel($role) }}<span class="rp-staff">{{ $counts[$role] ?? 0 }} staff</span></button>
             @endforeach
