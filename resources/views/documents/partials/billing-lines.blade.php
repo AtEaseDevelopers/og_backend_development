@@ -28,6 +28,13 @@
                 <td class="inv-col-goods">{{ implode(', ', $line['items'] ?? []) ?: '—' }}</td>
                 <td class="inv-col-amt">{{ $line['amount'] ?? '' }}</td>
             </tr>
+            @if ($loop->last && ! empty($cancellationFee))
+                <tr class="no-strike">
+                    <td class="inv-col-no">{{ $loop->iteration + 1 }}</td>
+                    <td colspan="7"><strong>Cancellation fee</strong></td>
+                    <td class="inv-col-amt">{{ number_format((float) $cancellationFee, 2) }}</td>
+                </tr>
+            @endif
         @empty
             <tr>
                 <td colspan="9" style="padding: 10px 5px; text-align: center; color: #666;">No lines.</td>

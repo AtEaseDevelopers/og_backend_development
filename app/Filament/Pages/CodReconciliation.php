@@ -54,6 +54,71 @@ class CodReconciliation extends Page implements HasTable
         return 'COD Reconciliation';
     }
 
+    /**
+     * Until the driver app is ready (user, 15 Dec 2026: the testers have no server access for og:demo-cod-collections):
+     * a COD CSN that is on a lorry is marked delivered with its COD collected by the driver, as the app will do, so the
+     * line can be verified here. Real records. Turned off with OG_COD_TEST_BUTTON=false (config og.cod_test_button).
+     */
+    protected function getHeaderActions(): array
+    {
+        $jobs = fn () => \App\Domains\Dispatch\Models\DeliveryOrder::query()->withoutGlobalScopes()
+            ->whereNotIn('status', [\App\Enums\DeliveryOrderStatus::Delivered->value, \App\Enums\DeliveryOrderStatus::Failed->value, \App\Enums\DeliveryOrderStatus::Cancelled->value])
+            ->whereHas('consignmentNote', fn ($q) => $q->withoutGlobalScopes()->where('billing_type', 'cod')->when(CurrentCompany::id(), fn ($w, $id) => $w->where('company_id', $id)))
+            ->with(['consignmentNote' => fn ($q) => $q->withoutGlobalScopes(), 'jobSheet', 'lorry'])
+            ->orderByDesc('id');
+        $due = fn ($job) => (float) app(\App\Domains\Delivery\Actions\CompleteDelivery::class)->codDue($job->consignmentNote);
+
+        return [
+            \Filament\Actions\Action::make('testCollect')
+                ->label('Driver collected COD (test)')
+                ->color('gray')
+                ->visible(fn () => (bool) config('og.cod_test_button', true))
+                ->modalHeading('Mark a COD CSN as delivered, COD collected')
+                ->modalDescription('For testing until the driver app is ready: does what the driver will do on the phone.')
+                ->modalSubmitActionLabel('Mark collected')
+                ->form([
+                    Forms\Components\Select::make('job')
+                        ->label('COD CSN on a lorry')
+                        ->options(fn () => $jobs()->limit(100)->get()->mapWithKeys(fn ($job) => [$job->id => $job->consignmentNote?->number.' · '.($job->lorry?->registration_no ?? 'lorry').' · RM '.number_format($due($job), 2)])->all())
+                        ->placeholder('Pick a CSN')
+                        ->helperText('A COD order, confirmed, with its CSN assigned to a lorry and not delivered yet.')
+                        ->required()
+                        ->live()
+                        ->afterStateUpdated(function ($state, Forms\Set $set) use ($jobs, $due): void {
+                            $job = $state ? $jobs()->find($state) : null;
+                            $set('amount', $job ? number_format($due($job), 2, '.', '') : null);
+                        }),
+                    Forms\Components\TextInput::make('amount')->label('COD collected by the driver')->prefix('RM')->numeric()->minValue(0.01)->required(),
+                ])
+                ->action(function (array $data) use ($jobs): void {
+                    try {
+                        $job = $jobs()->findOrFail((int) $data['job']);
+                        $csn = $job->consignmentNote;
+                        $driverId = $job->driver_id ?: $job->jobSheet?->driver_id ?: $job->lorry?->default_driver_id;
+                        $drivers = fn () => \App\Domains\MasterData\Models\Driver::query()->withoutGlobalScopes();
+                        // a lorry without a driver takes a driver of the company
+                        $driver = ($driverId ? $drivers()->find($driverId) : null) ?? $drivers()->where('company_id', $csn->company_id)->orderBy('id')->first() ?? $drivers()->orderBy('id')->first();
+
+                        if (! $driver) {
+                            throw new \InvalidArgumentException('There is no driver to record the collection for.');
+                        }
+
+                        app(\App\Domains\Delivery\Actions\CompleteDelivery::class)->execute($job, $driver, [
+                            'recipient_name' => 'TEST RECIPIENT',
+                            'cod_amount_collected' => (float) $data['amount'],
+                            'cod_payment_method' => 'Cash',
+                            'remarks' => 'Test data (COD Reconciliation test button)',
+                            'client_uuid' => 'demo-cod-'.$job->id,
+                        ], \App\Models\User::query()->where('driver_id', $driver->id)->first() ?? auth()->user());
+
+                        Notification::make()->title($csn->number.' delivered · COD RM '.number_format((float) $data['amount'], 2).' collected by '.$driver->name)->success()->send();
+                    } catch (Throwable $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+                    }
+                }),
+        ];
+    }
+
     public function table(Table $table): Table
     {
         return $table

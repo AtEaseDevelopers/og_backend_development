@@ -59,7 +59,7 @@ class PaymentVoucherController extends Controller
         ])->all();
         $rows[] = ['', 'TOTAL', '', '', round((float) $loans->sum('amount'), 2), round((float) $loans->sum('repaid_amount'), 2), round((float) $loans->sum(fn (EmployeeLoan $loan) => $loan->balance()), 2), '', ''];
 
-        return $this->excel('Subcom Loans', $headers, $rows);
+        return $this->excel('Subcon Loans', $headers, $rows);
     }
 
     /** The Advance list of the open company as Excel (user, 12 Dec 2026). */

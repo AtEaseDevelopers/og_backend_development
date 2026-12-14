@@ -40,12 +40,12 @@ class EmployeeLoanResource extends Resource
 
     protected static ?string $navigationGroup = 'Billing';
 
-    // named Subcom Loans (user, 12 Dec 2026; it was Employee Loans): the loan of a driver (subcontractor)
-    protected static ?string $navigationLabel = 'Subcom Loans';
+    // named Subcon Loans (user, 12 Dec 2026; it was Employee Loans): the loan of a driver (subcontractor)
+    protected static ?string $navigationLabel = 'Subcon Loans';
 
-    protected static ?string $pluralModelLabel = 'Subcom loans';
+    protected static ?string $pluralModelLabel = 'Subcon loans';
 
-    protected static ?string $modelLabel = 'Subcom loan';
+    protected static ?string $modelLabel = 'Subcon loan';
 
     protected static ?int $navigationSort = 27;
 

@@ -13,7 +13,7 @@ use Filament\Tables;
 use Filament\Tables\Table;
 
 /**
- * Advance (user, 12 Dec 2026): under Subcom Loans, a page to record only - which driver took how much in advance,
+ * Advance (user, 12 Dec 2026): under Subcon Loans, a page to record only - which driver took how much in advance,
  * when, how it was paid out and how much was paid back. Nothing else in the system reads it. The list exports to Excel.
  */
 class DriverAdvanceResource extends Resource

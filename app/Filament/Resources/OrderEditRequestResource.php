@@ -79,6 +79,12 @@ class OrderEditRequestResource extends Resource
                     ->color('primary')
                     ->searchable(query: fn (Builder $query, string $search) => $query->whereHas('quotation', fn ($q) => $q->withoutGlobalScopes()->where('number', 'like', "%{$search}%"))),
                 Tables\Columns\TextColumn::make('requester.name')->label('Requested by')->description(fn (OrderEditRequest $record) => $record->reason)->wrap(),
+                // what the edit changes, one field under the other (client, 15 Dec 2026): the admin sees it before approving
+                Tables\Columns\TextColumn::make('changes')->label('Changes')
+                    ->state(fn (OrderEditRequest $record) => filled($record->changes) ? 'x' : null)
+                    ->formatStateUsing(fn (OrderEditRequest $record) => new \Illuminate\Support\HtmlString(view('filament.partials.order-edit-changes', ['changes' => (array) $record->changes])->render()))
+                    ->placeholder('—')
+                    ->wrap(),
                 Tables\Columns\TextColumn::make('status')->badge()
                     ->formatStateUsing(fn ($state) => OrderEditRequest::LABELS[$state] ?? $state)
                     ->color(fn ($state) => OrderEditRequest::COLORS[$state] ?? 'gray')
@@ -97,6 +103,7 @@ class OrderEditRequestResource extends Resource
                     ->visible(fn (OrderEditRequest $record) => $record->reviewableBy())
                     ->requiresConfirmation()
                     ->modalHeading(fn (OrderEditRequest $record) => 'Approve the edit of '.$record->quotation?->orderNumber().'?')
+                    ->modalDescription(fn (OrderEditRequest $record) => filled($record->changes) ? 'The order, its CSN and its Cash Bill are changed now.' : 'The user may then edit the order once.')
                     ->action(function (OrderEditRequest $record): void {
                         static::decide($record, true, null);
                     }),

@@ -52,7 +52,8 @@
                 {{-- an order whose Cash Bill is paid: edited with an approval (user, 12 Dec 2026) --}}
                 @php $editRequest = $this->pendingEditRequest(); @endphp
                 @if ($can['request_edit'] ?? false)
-                    <button type="button" wire:click="mountAction('requestEdit')" class="ow-btn ow-btn-primary">Request edit</button>
+                    {{-- the edit is made on Edit order and submitted there (client, 15 Dec 2026; a reason only before) --}}
+                    <a href="{{ \App\Filament\Pages\EditOrder::urlFor($this->recordType ?? 'order', (int) ($this->recordId ?? 0)) }}" class="ow-btn ow-btn-primary">Request edit</a>
                 @elseif ($can['review_edit'] ?? false)
                     <button type="button" wire:click="mountAction('approveEdit')" class="ow-btn ow-btn-primary">Approve edit</button>
                     <button type="button" wire:click="mountAction('rejectEdit')" class="ow-btn">Reject edit</button>
@@ -61,6 +62,16 @@
                 @endif
             </div>
         </div>
+
+        {{-- an edit of this order that waits for approval (client, 15 Dec 2026): who, why and each field it changes --}}
+        @if ($editRequest && filled($editRequest->changes))
+            <div style="margin:0 0 .8rem;padding:.7rem .9rem;border:2px solid rgb(234 179 8);border-radius:.7rem">
+                <div style="font-weight:800;font-size:.85rem;margin-bottom:.15rem">Edit waiting for approval</div>
+                <div style="font-size:.8rem;margin-bottom:.45rem">{{ $editRequest->requester?->name ?? 'A user' }} · {{ $editRequest->created_at?->format('d/m/Y H:i') }} · Reason: {{ $editRequest->reason }}</div>
+                @include('filament.partials.order-edit-changes', ['changes' => (array) $editRequest->changes])
+                <div style="font-size:.78rem;opacity:.7;margin-top:.4rem">Nothing is changed on the order until this edit is approved.</div>
+            </div>
+        @endif
 
         {{-- Progress --}}
         <div class="ow-steps">

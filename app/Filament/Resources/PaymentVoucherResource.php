@@ -62,7 +62,7 @@ class PaymentVoucherResource extends Resource
                 Tables\Columns\TextColumn::make('amount')->label('Voucher amount')->money('MYR')->weight('bold'),
                 Tables\Columns\TextColumn::make('reason')->label('Reason')->wrap()->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('loan')
-                    ->label('Subcom loan')
+                    ->label('Subcon loan')
                     ->badge()
                     ->state(fn (PaymentVoucher $record) => $record->employeeLoan ? 'Recorded' : 'Not recorded')
                     ->color(fn (string $state) => $state === 'Recorded' ? 'success' : 'gray'),
@@ -76,7 +76,7 @@ class PaymentVoucherResource extends Resource
                     ->openUrlInNewTab(),
                 // the shortage as the driver's loan (client: "driver shortages can be recorded as an employee loan")
                 Tables\Actions\Action::make('recordLoan')
-                    ->label('Record as Subcom loan')
+                    ->label('Record as Subcon loan')
                     ->icon('heroicon-o-user-minus')
                     ->visible(fn (PaymentVoucher $record) => ! $record->employeeLoan && \App\Support\Permissions::can(static::class, 'create'))
                     ->form(fn (PaymentVoucher $record) => [
@@ -98,7 +98,7 @@ class PaymentVoucherResource extends Resource
                             'payment_voucher_id' => $record->id,
                             'created_by' => auth()->id(),
                         ]);
-                        Notification::make()->title('Recorded on Subcom Loans')->success()->send();
+                        Notification::make()->title('Recorded on Subcon Loans')->success()->send();
                     }),
             ]);
     }

@@ -30,17 +30,15 @@
                 <td class="lh-small">@if(filled($letterhead['sst_no'] ?? null))SST No. : {{ $letterhead['sst_no'] }}@endif</td>
             </tr></table>
         </div>
-    </td><td class="lh-qr">@if (filled($copyLabel ?? null))<div class="lh-copy">{{ $copyLabel }}</div>@endif@if($qr)<img src="{{ $qr }}" alt="Barcode {{ $meta['number'] ?? '' }}"><div class="lh-qr-text">{{ $meta['number'] ?? '—' }}</div>@endif</td></tr></table>
+    </td><td class="lh-qr">@include('pdf.partials.cancellation-mark')@if (filled($copyLabel ?? null))<div class="lh-copy">{{ $copyLabel }}</div>@endif@if($qr)<img src="{{ $qr }}" alt="Barcode {{ $meta['number'] ?? '' }}"><div class="lh-qr-text">{{ $meta['number'] ?? '—' }}</div>@endif</td></tr></table>
     <div class="lh-rule"></div>
     <table class="lh-meta"><tr>
         {{-- one layout for the three payment types (user, 11 Nov 2026): the title at the left, the payment type at the right --}}
         <td class="lh-title" style="text-align:left">{{ $meta['title'] ?? ($isCashBill ? 'CASH BILL' : 'INVOICE') }}</td>
-        @include('pdf.partials.cancellation-mark')
         @if (filled($meta['payment_label'] ?? null))<td class="lh-title">{{ $meta['payment_label'] }}</td>@endif
     </tr></table>
 
     {{-- the billing customer and the invoice details: no invoice number, type or payment term here (client, 6 Nov 2026) --}}
-    @include('pdf.partials.cancellation-box')
     <table class="inv-parties">
         <tr><th colspan="2" class="bt-heading">{{ ! empty($return_slip) ? 'Customer Information' : 'Billing Information' }}</th></tr>
         <tr class="bt-body">
@@ -75,8 +73,16 @@
     @if (! empty($other))
         @include('documents.partials.other-lines', ['lines' => $lines, 'remarks' => $remarks ?? null])
     @else
-        @include('documents.partials.billing-lines', ['lines' => $lines])
+        @include('documents.partials.billing-lines', ['lines' => $lines, 'cancellationFee' => $cancellation['fee'] ?? null])
     @endif
+
+    {{-- a cancelled bill with a cancellation fee (client, 15 Dec 2026): the fee is the only amount of the bill --}}
+    @php
+        if (! empty($cancellation['fee'])) {
+            $totals = ['subtotal_label' => 'Cancellation Fee', 'subtotal_excl_tax' => number_format((float) $cancellation['fee'], 2), 'tax_amount' => '0.00', 'rounding' => '0.00', 'total' => number_format((float) $cancellation['fee'], 2)] + (array) $totals;
+            $amountInWords = \App\Support\AmountInWords::ringgit((float) $cancellation['fee']);
+        }
+    @endphp
 
     @include('documents.partials.billing-totals', ['totals' => $totals, 'amountInWords' => $amountInWords])
 

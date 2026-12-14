@@ -8,13 +8,14 @@ use App\Domains\Quotation\Models\Quotation;
 use App\Models\User;
 
 /**
- * A voided order's documents say so (client, via user 14 Dec 2026): the word CANCELLATION beside the title and a box
- * with the reason, when and by whom - on the order's PDF, its CSNs, its Cash Bill / invoice and its proforma invoice.
- * Black only, no filled colour (printed by the client). Views: pdf.partials.cancellation-mark / cancellation-box.
+ * A voided order's documents say so (client, via user 14-15 Dec 2026): the word CANCELLATION above the barcode and a
+ * line through each item - on the order's PDF, its CSNs, its Cash Bill / invoice and its proforma invoice. The box with
+ * the reason, when and by whom is on the order's PDF only. A bill with a cancellation fee shows the fee as its only
+ * amount. Black only, no filled colour (printed by the client). Views: pdf.partials.cancellation-mark / cancellation-box.
  */
 class OrderCancellation
 {
-    /** @return array{reason: string, at: string, by: string}|null null: the order is not voided */
+    /** @return array{reason: string, at: string, by: string, fee: ?float}|null null: the order is not voided */
     public static function ofOrder(?Quotation $order): ?array
     {
         if (! $order || $order->voided_at === null) {
@@ -25,6 +26,9 @@ class OrderCancellation
             'reason' => trim((string) $order->void_reason) ?: '—',
             'at' => $order->voided_at->format('d/m/Y g:i A'),
             'by' => ($order->voided_by ? User::query()->whereKey($order->voided_by)->value('name') : null) ?: '—',
+            // the customer was charged for the void (VoidOrder: an Other Invoice 'Void charge · order ...'): its amount
+            'fee' => ((float) \App\Domains\Billing\Models\OtherInvoice::query()->withoutGlobalScopes()
+                ->where('company_id', $order->company_id)->where('remarks', 'Void charge · order '.$order->orderNumber())->whereNull('voided_at')->sum('total_amount')) ?: null,
         ];
     }
 

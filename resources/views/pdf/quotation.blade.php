@@ -174,7 +174,7 @@
                 <td class="lh-small">@if ($sstNo)SST No. : {{ $sstNo }}@endif</td>
             </tr></table>
         </div>
-        </td><td class="lh-qr"><img src="{{ \App\Support\BarcodeImage::code128DataUri($quotation->orderNumber()) }}" alt="Barcode {{ $quotation->orderNumber() }}"><div class="lh-qr-text">{{ $quotation->orderNumber() }}</div></td></tr></table>
+        </td><td class="lh-qr">@include('pdf.partials.cancellation-mark')<img src="{{ \App\Support\BarcodeImage::code128DataUri($quotation->orderNumber()) }}" alt="Barcode {{ $quotation->orderNumber() }}"><div class="lh-qr-text">{{ $quotation->orderNumber() }}</div></td></tr></table>
         <div class="lh-rule"></div>
         {{-- the number is under the barcode only; the page number is stamped bottom right (client, 5 Nov 2026);
              the order type (Cash, Credit / Term, COD) at the left in the title's size, paid or not with the payment
@@ -183,7 +183,6 @@
         {{-- the payment term (CASH, CREDIT / TERM, COD) at the right of the title, as the CSN (client, 7 Nov 2026) --}}
         <table class="lh-meta"><tr>
             <td class="lh-title" style="text-align:left">{{ $documentTitle }}</td>
-            @include('pdf.partials.cancellation-mark')
             <td class="lh-title">{{ $orderType === \App\Enums\OrderType::Term ? 'TERM' : strtoupper($orderType?->getLabel() ?? ($quotation->terms_of_payment ?: '')) }}</td>
         </tr></table>
     </header>

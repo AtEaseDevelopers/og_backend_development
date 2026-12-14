@@ -55,18 +55,15 @@
                 <td class="lh-small">@if ($branch?->sst_no)SST No. : {{ $branch->sst_no }}@endif</td>
             </tr></table>
         </div>
-    </td><td class="lh-qr">@if (filled($copyLabel ?? null))<div class="lh-copy">{{ $copyLabel }}</div>@endif<img src="{{ \App\Support\BarcodeImage::code128DataUri($proforma->number) }}" alt="Barcode {{ $proforma->number }}"><div class="lh-qr-text">{{ $proforma->number }}</div></td></tr></table>
+    </td><td class="lh-qr">@php $cancellation = \App\Support\OrderCancellation::ofOrder($quotation ?? null); @endphp@include('pdf.partials.cancellation-mark')@if (filled($copyLabel ?? null))<div class="lh-copy">{{ $copyLabel }}</div>@endif<img src="{{ \App\Support\BarcodeImage::code128DataUri($proforma->number) }}" alt="Barcode {{ $proforma->number }}"><div class="lh-qr-text">{{ $proforma->number }}</div></td></tr></table>
     <div class="lh-rule"></div>
     {{-- the title at the left, no order type or payment line (client, 7 Nov 2026) --}}
     <table class="lh-meta"><tr>
-        @php $cancellation = \App\Support\OrderCancellation::ofOrder($quotation ?? null); @endphp
         <td class="lh-title" style="text-align:left">PROFORMA INVOICE</td>
-        @include('pdf.partials.cancellation-mark')
         <td style="text-align:right;vertical-align:bottom"><span class="stamp">NOT A TAX INVOICE</span></td>
     </tr></table>
     <div style="height:10px"></div>
 
-    @include('pdf.partials.cancellation-box')
     <table class="meta">
         <tr><th colspan="2" class="bt-heading">Billing Information</th></tr>
         <tr class="bt-body">

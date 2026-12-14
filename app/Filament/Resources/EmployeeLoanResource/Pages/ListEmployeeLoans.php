@@ -26,7 +26,7 @@ class ListEmployeeLoans extends ListRecords
                 ->url(fn (): string => route('filament.admin.employee-loans.export', ['tenant' => Filament::getTenant()]))
                 ->openUrlInNewTab(),
             Actions\CreateAction::make()
-                ->label('New Subcom loan')
+                ->label('New Subcon loan')
                 ->modalWidth('2xl')
                 ->mutateFormDataUsing(fn (array $data): array => $data + [
                     'company_id' => CurrentCompany::id(),

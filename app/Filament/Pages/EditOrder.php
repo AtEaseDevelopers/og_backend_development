@@ -91,6 +91,30 @@ class EditOrder extends CreateOrder
     public bool $amendRefundNote = false;
 
     /**
+     * An order whose Cash Bill is paid, edited by a user who cannot approve it (client, 15 Dec 2026): Save keeps the
+     * edit as a request with its reason; the order changes when it is approved (OrderEditRequest).
+     */
+    #[Locked]
+    public bool $forApproval = false;
+
+    public string $editReason = '';
+
+    /** The blocks and the total when the page opened: what the edit changes is worked out against them. */
+    #[Locked]
+    public array $originalPairs = [];
+
+    #[Locked]
+    public float $originalTotal = 0;
+
+    /** Every request of such a page: its records are open to the editor (the approval decides). */
+    public function hydrateForApproval(mixed $value): void
+    {
+        if ($value) {
+            \App\Domains\Quotation\Models\OrderEditRequest::$drafting = true;
+        }
+    }
+
+    /**
      * The order has a bill: locked = one is older than 3 days (a Credit Note can be asked for), paid = money was
      * received (a Refund Note can be asked for). Null = no bill, no ticks.
      *
@@ -163,6 +187,10 @@ class EditOrder extends CreateOrder
 
         $records = $enquiry ? UpdateOrderRecords::recordsFor($enquiry) : collect([$single->loadMissing(['destinations', 'lines', 'customer'])]);
 
+        // an order whose Cash Bill is paid, and this user cannot approve its edit: the edit is made here and submitted
+        $this->forApproval = $user !== null && $records->contains(fn (Quotation $q) => \App\Domains\Quotation\Models\OrderEditRequest::maySubmit($q, $user));
+        \App\Domains\Quotation\Models\OrderEditRequest::$drafting = $this->forApproval;
+
         if ($records->isNotEmpty() && ! $records->contains(fn (Quotation $q) => UpdateOrderRecords::isEditable($q))) {
             Notification::make()->title('Nothing to edit')->body('Every record of this order is confirmed or locked. Change it with Revise (new version) on the order page.')->warning()->send();
             $this->redirect($detailUrl, navigate: false);
@@ -198,6 +226,11 @@ class EditOrder extends CreateOrder
         }
 
         $this->refreshAllPrices();
+
+        if ($this->forApproval) {
+            $this->originalPairs = $this->pairs;
+            $this->originalTotal = (float) ($this->orderSummary()['total'] ?? 0);
+        }
     }
 
     public function getTitle(): string
@@ -574,7 +607,7 @@ class EditOrder extends CreateOrder
                 $this->enquiryOnly ? 'not priced yet' : $count.' '.Str::plural('record', $count),
             ])->filter()->implode(' · '),
             'cancel_url' => $detailUrl,
-            'submit' => 'Save changes',
+            'submit' => $this->forApproval ? 'Submit for approval' : 'Save changes',
         ];
     }
 
@@ -960,7 +993,7 @@ class EditOrder extends CreateOrder
                 'payload_index' => $pair['payload_index'] ?? null,
             ] + $this->pairDataWithPhotos($pair, $index), $blocks, array_keys($blocks));
 
-            $result = app(UpdateOrderRecords::class)->execute($enquiry, $single, [
+            $payload = [
                 'customer_id' => $this->form['customer_id'],
                 // the order's billing address (every record's customer_address)
                 'customer_address' => trim((string) ($this->form['customer_address'] ?? '')),
@@ -985,7 +1018,16 @@ class EditOrder extends CreateOrder
                 // photos are kept per block (pairs.*.attachments); nothing new for the whole order
                 'attachments' => [],
                 'pairs' => $pairs,
-            ], $user);
+            ];
+
+            // submitted for approval: nothing is saved to the order now
+            if ($this->forApproval) {
+                $this->submitForApproval($enquiry, $single, $payload, $user);
+
+                return;
+            }
+
+            $result = app(UpdateOrderRecords::class)->execute($enquiry, $single, $payload, $user);
 
             $result['enquiry']?->releaseLock($user);
 
@@ -1014,6 +1056,42 @@ class EditOrder extends CreateOrder
         } catch (Throwable $e) {
             Notification::make()->title($e->getMessage())->danger()->send();
         }
+    }
+
+    /** The edit of an order whose Cash Bill is paid, kept with its reason until it is approved (client, 15 Dec 2026). */
+    private function submitForApproval(?PortalEnquiry $enquiry, ?Quotation $single, array $payload, \App\Models\User $user): void
+    {
+        if (trim($this->editReason) === '') {
+            Notification::make()->title('Enter the reason for the edit')->danger()->send();
+
+            return;
+        }
+
+        $header = fn (array $form) => ['customer_pic_name' => static::customerPics($form)['name'], 'customer_pic_phone' => static::customerPics($form)['phone']] + $form;
+        $changes = \App\Support\OrderEditDiff::between($header($this->originalForm), $header($this->form), $this->originalPairs, array_values($this->pairs), $this->originalTotal, (float) ($this->orderSummary()['total'] ?? 0));
+
+        if ($changes === []) {
+            Notification::make()->title('Nothing was changed')->warning()->send();
+
+            return;
+        }
+
+        if ($this->amendCreditNote) {
+            $changes[] = ['label' => 'Create credit note', 'from' => '—', 'to' => 'Yes'];
+        }
+        if ($this->amendRefundNote) {
+            $changes[] = ['label' => 'Create refund note', 'from' => '—', 'to' => 'Yes'];
+        }
+
+        // the request is the order's: the paid record of the order (the first that needs the approval)
+        $records = $enquiry ? UpdateOrderRecords::recordsFor($enquiry) : collect([$single]);
+        $order = $records->first(fn (Quotation $q) => \App\Domains\Quotation\Models\OrderEditRequest::needsApproval($q)) ?? $records->first();
+
+        \App\Domains\Quotation\Models\OrderEditRequest::submit($order, $user, $this->editReason, ['type' => $this->recordType, 'id' => $this->recordId, 'data' => $payload], $changes);
+        $enquiry?->releaseLock($user);
+
+        Notification::make()->title('Edit of '.$this->orderNumber.' sent for approval')->body('The order changes when the edit is approved.')->success()->send();
+        $this->redirect(OrderDetail::urlFor('order', (int) $order->id), navigate: false);
     }
 
     /**

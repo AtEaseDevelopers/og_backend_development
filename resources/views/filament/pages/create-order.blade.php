@@ -1353,6 +1353,13 @@
 
         {{-- a billed order whose total goes down (client, via user 14 Dec 2026): its own line above the buttons, at the
              right (user, 15 Dec 2026; it stood between Cancel and Save) --}}
+        {{-- an edit that waits for approval (client, 15 Dec 2026): its reason, asked here --}}
+        @if ($editing && ! $viewOnly && ($this->forApproval ?? false))
+            <div style="display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:.4rem .7rem;margin:.2rem 0 .5rem;font-size:.82rem;font-weight:600">
+                <label for="ow-edit-reason">Reason for the edit <span style="color:rgb(220 38 38)">*</span></label>
+                <input id="ow-edit-reason" type="text" maxlength="500" wire:model="editReason" class="ow-input" style="flex:0 1 26rem;min-width:14rem" placeholder="Why the order is changed">
+            </div>
+        @endif
         @if ($editing && ! $viewOnly && method_exists($this, 'amendBillChoice') && ($amendBill = $this->amendBillChoice()))
             <div style="display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:.4rem 1.1rem;margin:.2rem 0 .5rem;font-size:.82rem;font-weight:600">
                 @if ($amendBill['locked'])
