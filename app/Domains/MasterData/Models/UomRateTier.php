@@ -53,7 +53,8 @@ class UomRateTier extends Model
                 return null;
             }
 
-            $each = round($each * $weight, 2);
+            // a rate per ton (client, 16 Dec 2026): RM 130 / ton × 1,500 kg = RM 195
+            $each = round($each * $weight / ($this->pricedPerTon() ? 1000 : 1), 2);
         }
 
         return round($each + (float) ($this->fixed_charge ?? 0) / max($quantity, 0.01), 2);
@@ -65,10 +66,24 @@ class UomRateTier extends Model
         return (bool) ($this->uom?->priced_per_kg ?? false);
     }
 
-    /** "RM 4.00 each", "RM 0.14 per kg", or "RM 250.00 + RM 4.00 each" with a fixed charge. */
+    /** The product's rate is per ton, not per kg. */
+    public function pricedPerTon(): bool
+    {
+        return $this->pricedPerKg() && (bool) ($this->uom?->priced_per_ton ?? false);
+    }
+
+    /** How a price by weight was worked out: "1,500 kg × RM 130.00/ton"; without a weight, what to do. */
+    public function weightWorking(?float $weight): string
+    {
+        $unit = $this->pricedPerTon() ? 'ton' : 'kg';
+
+        return $weight > 0 ? number_format($weight, 0).' kg × RM '.number_format((float) $this->price, 2).'/'.$unit : 'Priced per '.$unit.' · enter the weight';
+    }
+
+    /** "RM 4.00 each", "RM 0.14 per kg", "RM 130.00 per ton", or "RM 250.00 + RM 4.00 each" with a fixed charge. */
     public function priceText(): string
     {
-        $each = 'RM '.number_format((float) $this->price, 2).($this->pricedPerKg() ? ' per kg' : ' each');
+        $each = 'RM '.number_format((float) $this->price, 2).($this->pricedPerTon() ? ' per ton' : ($this->pricedPerKg() ? ' per kg' : ' each'));
 
         return $this->fixed_charge !== null && (float) $this->fixed_charge > 0 ? 'RM '.number_format((float) $this->fixed_charge, 2).' + '.$each : $each;
     }

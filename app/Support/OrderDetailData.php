@@ -775,7 +775,7 @@ class OrderDetailData
                 'price' => $resolved['price'] !== null ? (float) $resolved['price'] : null,
                 'source' => $resolved['source'],
                 'tier' => $tier ? ($tier->pricedPerKg()
-                    ? ($weight > 0 ? number_format($weight, 0).' kg × RM '.number_format((float) $tier->price, 2).'/kg' : 'Per kg · enter the weight')
+                    ? $tier->weightWorking($weight)
                     : 'Tier '.($tier->max_qty ? number_format((float) $tier->min_qty, 0).'–'.number_format((float) $tier->max_qty, 0) : number_format((float) $tier->min_qty, 0).'+')) : null,
             ];
         }

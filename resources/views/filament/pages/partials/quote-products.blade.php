@@ -35,7 +35,7 @@
     .ow-page .ow-q-block { display: grid; gap: .5rem; border-top: 1px solid rgb(148 163 184 / .55); padding-top: .55rem; }
     .ow-page .ow-q-products-title { font-weight: 600; font-size: .8rem; margin-top: .2rem; }
     .ow-page .ow-q-pick-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-start; }
-    .ow-page .ow-q-pick-row > .ow-dim:first-child { flex: 1 1 30rem; min-width: 0; }
+    .ow-page .ow-q-pick-row > .ow-dim:first-child { flex: 1 1 30rem; min-width: 0; grid-template-columns: minmax(0, 1fr); }
     /* the type and the sub-category wide enough to read (user, 30 Nov 2026); the product takes the rest */
     .ow-page .ow-q-pick-row .ow-product-pick { grid-template-columns: 11.5rem minmax(12rem, 1fr); }
     .ow-page .ow-q-pick-row .ow-product-pick:has(> :nth-child(3)) { grid-template-columns: 11.5rem 13rem minmax(12rem, 1fr); }
@@ -300,6 +300,9 @@
                             }
                             $shown = min(count(\App\Support\UomPriceRows::RANGES), max($lastFilled, (int) ($pairs[$t]['items'][0]['ranges_shown'] ?? 1)));
                             $typeLabel = $allTypes[($pairs[$t]['drop_off_type'] ?? '') ?: 'default'] ?? '';
+                            // a product priced by weight: the price keyed in is a rate, per kg or per ton (client, 16 Dec 2026)
+                            $byWeight = \App\Domains\MasterData\Models\Uom::query()->where('name', $pairs[$t]['items'][0]['item_name'] ?? '')->first(['priced_per_kg', 'priced_per_ton']);
+                            $rateUnit = $byWeight?->priced_per_kg ? ($byWeight->priced_per_ton ? 'ton' : 'kg') : null;
                             $moreTypes = count($product['types']) < count($allTypes);
                         @endphp
                         <div class="ow-q-typebox" wire:key="ow-q{{ $oi }}-type-{{ $pair['product_group'] ?? $i }}-{{ $t }}">
@@ -324,7 +327,7 @@
                                     <tr>
                                         <th>Qty from</th>
                                         <th>Qty to</th>
-                                        <th>Price (RM)</th>
+                                        <th @if ($rateUnit) title="This product is priced by weight: key in the rate per {{ $rateUnit }}. An order's price is its weight × this rate." @endif>Price (RM{{ $rateUnit ? ' per '.$rateUnit : '' }})</th>
                                         <th></th>
                                     </tr>
                                 </thead>

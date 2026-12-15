@@ -102,6 +102,9 @@ class Uom extends Model
         'min_lwh', 'max_lwh', 'min_length', 'max_length', 'max_width', 'max_height', 'min_weight', 'max_weight',
         // priced per kg (client, 1 Nov 2026): the range price is a rate per kg, the unit price = rate × weight
         'priced_per_kg',
+        // a product priced by weight whose rate is per ton (client, 16 Dec 2026: "1 ton & above RM 130 / ton"): the
+        // range price is keyed in and kept per ton, the unit price = rate × weight in kg ÷ 1000
+        'priced_per_ton',
     ];
 
     protected function casts(): array
@@ -109,6 +112,7 @@ class Uom extends Model
         return [
             'is_active' => 'boolean',
             'priced_per_kg' => 'boolean',
+            'priced_per_ton' => 'boolean',
             'min_lwh' => 'decimal:2',
             'max_lwh' => 'decimal:2',
             'min_length' => 'decimal:2',

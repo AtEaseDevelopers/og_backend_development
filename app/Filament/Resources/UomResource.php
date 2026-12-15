@@ -150,6 +150,13 @@ class UomResource extends Resource
                     Forms\Components\Toggle::make('is_active')->label('Active')->default(true)->inline(false),
                     $lorry ? null : Forms\Components\Toggle::make('priced_per_kg')
                         ->label('Priced per kg')
+                        ->live()
+                        ->default(false)->inline(false),
+                    // the rate is keyed in per ton (client, 16 Dec 2026): RM 130 / ton, price = weight in kg ÷ 1000 × rate
+                    $lorry ? null : Forms\Components\Toggle::make('priced_per_ton')
+                        ->label('Rate is per ton')
+                        ->helperText('The prices below are RM per ton (1,500 kg at RM 130 = RM 195), not RM per kg.')
+                        ->visible(fn (Forms\Get $get): bool => (bool) $get('priced_per_kg'))
                         ->default(false)->inline(false),
                 ])))->columns(3),
             Forms\Components\Section::make($lorry ? 'Weight limit' : 'Size and weight limits')

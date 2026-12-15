@@ -183,7 +183,10 @@ class ClientPriceListImporter
                     'is_active' => true,
                     // "Weight * 0.14" rows: the range price is a rate per kg
                     'priced_per_kg' => (bool) ($product['priced_per_kg'] ?? false),
+                    // a band from 1 ton up is priced per ton (client, 16 Dec 2026); one an admin set per ton stays so
+                    'priced_per_ton' => (bool) ($product['priced_per_kg'] ?? false) && ($uom->priced_per_ton || (float) ($product['min_weight'] ?? 0) >= 1000),
                 ] + array_intersect_key($product, array_flip(self::BANDS)))->save();
+                $perTon[$key] = (bool) $uom->priced_per_ton;
 
                 $uomIds[$key] = $uom->id;
             }
@@ -307,7 +310,8 @@ class ClientPriceListImporter
                         'uom_id' => $uomIds[$rate['product']],
                         'min_qty' => $tier['min'],
                         'max_qty' => $tier['max'],
-                        'price' => $tier['price'],
+                        // the file's "Weight * 0.13" is per kg: kept per ton (RM 130) for a product priced per ton
+                        'price' => ($perTon[$rate['product']] ?? false) && $tier['price'] < 5 ? round($tier['price'] * 1000, 2) : $tier['price'],
                         'pickup_min_charge' => $rate['pickup_min_charge'],
                         'construction_min_charge' => $rate['construction_min_charge'],
                         'drop_off_min_charge' => $rate['drop_off_min_charge'],

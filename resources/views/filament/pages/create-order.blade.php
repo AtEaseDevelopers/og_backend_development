@@ -93,6 +93,8 @@
         .dark .ow-page .ow-pay-change { background: rgb(34 197 94 / .12); border-color: rgb(34 197 94 / .35); color: rgb(134 239 172); }
         /* the type and the sub-category wide enough to read (user, 30 Nov 2026); the product takes the rest */
         .ow-page .ow-product-pick { display: grid; grid-template-columns: minmax(9rem, 11.5rem) minmax(0, 1fr); gap: .4rem; }
+        /* a dropdown never grows past its column over the box beside it: its longest option was setting its width (user, 16 Dec 2026) */
+        .ow-page .ow-product-pick > * { min-width: 0; }
         /* type, sub-category, product on one line: the product gets the room (user, 25 Oct 2026) */
         .ow-page .ow-product-pick:has(> :nth-child(3)) { grid-template-columns: minmax(9rem, 11.5rem) minmax(9.5rem, 13rem) minmax(12rem, 1fr); }
         /* the product column takes the room: Quantity, Photos and the prices only what they need (user, 30 Nov 2026) */

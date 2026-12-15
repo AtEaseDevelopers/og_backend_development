@@ -2373,7 +2373,7 @@ class CreateOrder extends Page
         $item['source'] = $resolved['source'];
         $item['tier'] = match (true) {
             ! $tier => null,
-            $tier->pricedPerKg() => $weight > 0 ? number_format($weight, 0).' kg × RM '.number_format((float) $tier->price, 2).'/kg' : 'Priced per kg · enter the weight',
+            $tier->pricedPerKg() => $tier->weightWorking($weight),
             default => 'Qty '.$tier->rangeLabel(),
         };
         $this->fillPriceBox($item);
