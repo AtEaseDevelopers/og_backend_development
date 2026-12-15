@@ -49,25 +49,28 @@ class VoidOrder
      */
     public static function formSchema(?Quotation $order = null): array
     {
-        // a bill older than 3 days is fixed (App\Support\BillWindow): only then a Credit Note can be asked for
+        // the user chooses (client, 16 Dec 2026; before, only a bill older than 3 days could get a Credit Note): Yes =
+        // the bill stays and a Credit Note is made; No = the bill itself is voided, or brought down to the
+        // cancellation fee. Asked whenever the order has a bill; Yes to start with when a bill is older than 3 days
+        $billed = $order ? \App\Support\BillWindow::billsOf($order)->isNotEmpty() : false;
         $locked = $order ? \App\Support\BillWindow::orderLocked($order) : false;
 
         return [
             \Filament\Forms\Components\Textarea::make('reason')->label('Reason')->rows(2)->required()->maxLength(500),
             \Filament\Forms\Components\Toggle::make('credit_note')
                 ->label('Create credit note?')
-                ->default(true)
-                ->visible($locked),
+                ->default($locked)
+                ->visible($billed),
             // its own choice (client, via user 14 Dec 2026): Yes = a draft Refund Note for what was paid; No = what was
             // paid is the customer's extra money for another order
             \Filament\Forms\Components\Toggle::make('refund_note')
                 ->label('Create refund note?')
                 ->default(false),
             \Filament\Forms\Components\Toggle::make('charge')
-                ->label('Charge the customer for this void?')
+                ->label('Charge a cancellation fee?')
                 ->live(),
             \Filament\Forms\Components\TextInput::make('charge_amount')
-                ->label('Amount to charge (RM)')
+                ->label('Cancellation fee (RM)')
                 ->numeric()
                 ->minValue(0.01)
                 ->prefix('RM')
@@ -105,6 +108,8 @@ class VoidOrder
             ($done['refund_notes'] ?? []) ? 'Refund Note '.implode(', ', $done['refund_notes']).' (draft)' : null,
             ($done['extra_money'] ?? null) ? 'RM '.number_format($done['extra_money']['amount'], 2).' kept as the customer\'s extra money for a new order' : null,
             ($done['bills_kept'] ?? []) ? 'Bill '.implode(', ', $done['bills_kept']).' stays as it is (no Credit Note)' : null,
+            ($done['bills_amended'] ?? []) ? 'Bill '.implode(', ', $done['bills_amended']) : null,
+            ($done['fee_on_bill'] ?? 0) > 0 && ! ($done['bills_amended'] ?? []) ? 'Cancellation fee RM '.number_format($done['fee_on_bill'], 2).' stays charged on the bill' : null,
             ($done['charge_invoice'] ?? null) ? 'Void charge: Other Invoice '.$done['charge_invoice']['number'].' · RM '.number_format($done['charge_invoice']['amount'], 2) : null,
             $done['payments_kept'] > 0 && ! ($done['extra_money'] ?? null) ? 'RM '.number_format($done['payments_kept'], 2).' already received stays in Payment Records' : null,
         ]);
@@ -213,6 +218,10 @@ class VoidOrder
             $cancelledNow = [];
             $received = round((float) $order->payments()->where('status', '!=', 'cancelled')->sum('amount'), 2);
             $extraMoney = null;
+            // the cancellation fee stays charged on the order's bill (client, 16 Dec 2026): what of it a bill has taken
+            $feeLeft = (float) ($charge ?? 0);
+            $feeOnBill = 0.0;
+            $amended = [];
 
             // the bill of each CSN (client, via user 14 Dec 2026): within 3 days it is cancelled itself (the user
             // updates LHDN in the LHDN system), no Credit Note; older than 3 days it is fixed - a Credit Note when
@@ -224,21 +233,35 @@ class VoidOrder
                     continue;
                 }
 
-                if (\App\Support\BillWindow::locked($bill)) {
-                    if ($creditNote && ($note = $this->creditNotes->forVoidedCsn($csn, $actor, $reason))) {
+                $own = (int) $bill->consignment_note_id === (int) $csn->id;
+                $fee = round(min($feeLeft, \App\Domains\Billing\Actions\IssueCreditNote::creditable($bill)), 2);
+
+                if ($creditNote) {
+                    // the bill stays; a Credit Note for it, less the cancellation fee
+                    if ($note = $this->creditNotes->forVoidedCsn($csn, $actor, $reason, $fee)) {
                         $creditNotes[] = $note->number.' (RM '.number_format((float) $note->total_amount, 2).' off '.$note->invoice?->number.')';
                         $notesMade[] = $note;
-                    } elseif (! $creditNote) {
-                        $billsKept[] = (string) $bill->number;
                     }
 
+                    $feeLeft = round($feeLeft - $fee, 2);
+                    $feeOnBill = round($feeOnBill + $fee, 2);
                     $credited[] = (int) $bill->id;
-                } elseif ((int) $bill->consignment_note_id === (int) $csn->id) {
+                } elseif ($own && $fee > 0) {
+                    // no Credit Note, a cancellation fee: the bill itself becomes the fee, its only item
+                    $bill->lines()->delete();
+                    $bill->lines()->create(['quotation_id' => $order->id, 'consignment_note_id' => $csn->id, 'description' => 'Cancellation Fee', 'amount' => $fee]);
+                    $bill->update(['subtotal' => $fee, 'tax_amount' => 0, 'rounding_amount' => 0, 'total_amount' => $fee]);
+                    \App\Domains\Billing\Actions\IssueCreditNote::refreshInvoice($bill->fresh());
+                    $amended[] = $bill->number.' (now RM '.number_format($fee, 2).', Cancellation Fee)';
+                    $feeLeft = round($feeLeft - $fee, 2);
+                    $feeOnBill = round($feeOnBill + $fee, 2);
+                    $credited[] = (int) $bill->id;
+                } elseif ($own) {
                     $bill->update(['status' => InvoiceStatus::Cancelled->value]);
                     $cancelledNow[] = (string) $bill->number;
                     $credited[] = (int) $bill->id;
                 } else {
-                    // a bill of several CSNs within its 3 days: changed by the user, not here
+                    // a bill of several CSNs, no Credit Note: changed by the user, not here
                     $billsKept[] = (string) $bill->number;
                     $credited[] = (int) $bill->id;
                 }
@@ -247,6 +270,9 @@ class VoidOrder
             // "Create refund note?" Yes: draft Refund Notes for what was paid - for the Credit Notes made, the rest
             // (or all of it, with no Credit Note) for the payments
             $refundNotes = [];
+
+            // the cancellation fee taken on the bill is not paid back
+            $received = round(max(0, $received - $feeOnBill), 2);
 
             if ($refundNote && $received > 0) {
                 $refundable = $received;
@@ -328,9 +354,15 @@ class VoidOrder
             }
 
             // the customer is charged for the void (user, 10 Dec 2026): an Other Invoice of that amount
+            // (client, 16 Dec 2026) only what no bill of the order took: an order not billed yet
             $chargeInvoice = null;
+            $unbilledFee = $charge !== null ? round($feeLeft, 2) : 0.0;
 
             if ($charge !== null) {
+                $order->forceFill(['void_fee' => $charge])->saveQuietly();
+            }
+
+            if ($unbilledFee > 0) {
                 $chargeInvoice = \App\Domains\Billing\Models\OtherInvoice::query()->create([
                     'company_id' => $order->company_id,
                     'branch_id' => $order->branch_id,
@@ -343,7 +375,7 @@ class VoidOrder
                 $chargeInvoice->lines()->create([
                     'item_name' => 'Void charge',
                     'description' => 'Order '.$order->orderNumber().' voided: '.$reason,
-                    'amount' => $charge,
+                    'amount' => $unbilledFee,
                 ]);
                 $chargeInvoice->recalculate();
             }
@@ -358,6 +390,8 @@ class VoidOrder
                 'refund_notes' => $refundNotes,
                 'extra_money' => $extraMoney,
                 'bills_kept' => $billsKept,
+                'bills_amended' => $amended,
+                'fee_on_bill' => $feeOnBill,
                 'payments_kept' => round((float) $order->payments()->where('status', '!=', 'cancelled')->sum('amount'), 2),
             ];
         });

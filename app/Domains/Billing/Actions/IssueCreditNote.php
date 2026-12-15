@@ -121,7 +121,7 @@ class IssueCreditNote
      * CSN's amount, against the invoice / cash bill that bills it, so the invoice's balance, the statement and the
      * customer's credit used go down. Null when the CSN is on no invoice (nothing was billed) or nothing is left.
      */
-    public function forVoidedCsn(ConsignmentNote $csn, User $actor, string $reason): ?CreditNote
+    public function forVoidedCsn(ConsignmentNote $csn, User $actor, string $reason, float $fee = 0): ?CreditNote
     {
         $invoice = static::invoiceOf($csn);
 
@@ -133,6 +133,9 @@ class IssueCreditNote
             (float) $csn->total_amount - (float) CreditNote::query()->where('consignment_note_id', $csn->id)->sum('total_amount'),
             static::creditable($invoice),
         ), 2);
+        // a cancellation fee stays charged on the bill (client, 16 Dec 2026): the note is for the rest, and says so
+        $fee = round(max(0, min($fee, $total)), 2);
+        $total = round($total - $fee, 2);
 
         if ($total <= 0) {
             return null;
@@ -149,7 +152,7 @@ class IssueCreditNote
             'invoice_id' => $invoice->id,
             'consignment_note_id' => $csn->id,
             'credit_date' => now()->toDateString(),
-            'reason' => 'CSN '.$csn->number.' voided: '.$reason,
+            'reason' => 'CSN '.$csn->number.' voided: '.$reason.($fee > 0 ? ' · Cancellation fee RM '.number_format($fee, 2).' charged' : ''),
             'subtotal' => $subtotal,
             'tax_amount' => round($total - $subtotal, 2),
             'total_amount' => $total,
