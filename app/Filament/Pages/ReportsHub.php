@@ -48,6 +48,12 @@ class ReportsHub extends Page
     }
 
     /** Open to the roles ticked for "reports.view" on Master Data → Roles & Permission (13 Nov 2026). */
+    /** The commission report is for a user who may open the Commission pages only (client, 18 Dec 2026). */
+    public static function mayOpen(string $key): bool
+    {
+        return $key !== 'commission' || \App\Support\Permissions::allows('commission.view');
+    }
+
     public static function canAccess(): bool
     {
         return \App\Support\Permissions::screen(static::class);

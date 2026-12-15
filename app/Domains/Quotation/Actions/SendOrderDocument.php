@@ -138,7 +138,10 @@ class SendOrderDocument
             };
             $default = self::defaultEmail($order, $key);
             // the same PDF the "PDF" links open
-            $pdf = app($controller)((string) (Filament::getTenant()?->getRouteKey() ?? ''), (int) $id)->getContent();
+            $pdf = $type === 'csn'
+                // the customer's copy only (client, 18 Dec 2026: every PDF names its copy)
+                ? ConsignmentNotePdfController::build(ConsignmentNote::query()->findOrFail((int) $id), 'stack', 'CUSTOMER USE')->output()
+                : app($controller)((string) (Filament::getTenant()?->getRouteKey() ?? ''), (int) $id)->getContent();
 
             $log = $this->notify->execute(
                 event: 'document_sent',

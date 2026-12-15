@@ -40,13 +40,18 @@
             <div class="csn-field"><div class="csn-label"><x-filament::icon icon="heroicon-m-truck" class="csn-ico" />Pickup date</div><div class="csn-value">{{ $display($summary['pickup_date'] ?? null) }}</div></div>
             <div class="csn-field"><div class="csn-label"><x-filament::icon icon="heroicon-m-document-text" class="csn-ico" />Customer DO no.</div><div class="csn-value">{{ $display($summary['do_number'] ?? null) }}</div></div>
             <div class="csn-field"><div class="csn-label"><x-filament::icon icon="heroicon-m-map-pin" class="csn-ico" />Route</div><div class="csn-value">{{ $display($summary['route'] ?? null) }}</div></div>
-            <div class="csn-field csn-span-2"><div class="csn-label"><x-filament::icon icon="heroicon-m-user" class="csn-ico" />Customer</div><div class="csn-value">{{ $display($summary['customer'] ?? null) }}@if (filled($summary['customer_phone'] ?? null)) <span class="csn-label" style="display:inline">· {{ $summary['customer_phone'] }}</span>@endif</div></div>
+            <div class="csn-field csn-span-2"><div class="csn-label"><x-filament::icon icon="heroicon-m-user" class="csn-ico" />Customer</div><div class="csn-value">{{ $display($summary['customer'] ?? null) }}@if (filled($summary['customer_phone'] ?? null)) · {{ $summary['customer_phone'] }}@endif</div></div>
+            {{-- the CSN no. and the Order form no. side by side under Customer DO no. and Route (client, 18 Dec 2026) --}}
+            <div class="csn-field"><div class="csn-label"><x-filament::icon icon="heroicon-m-document-text" class="csn-ico" />CSN no.</div><div class="csn-value">{{ $display($task['number'] ?? null) }}</div></div>
             <div class="csn-field">
-                <div class="csn-label"><x-filament::icon icon="heroicon-m-shopping-bag" class="csn-ico" />Order</div>
+                <div class="csn-label"><x-filament::icon icon="heroicon-m-shopping-bag" class="csn-ico" />Order form no.</div>
                 <div class="csn-value">@if ($summary['order_url'] ?? null)<a href="{{ $summary['order_url'] }}" class="csn-trace-link">{{ $summary['order'] }}</a>@else — @endif</div>
             </div>
             @if (($charges['other_do_numbers'] ?? []) !== [])
                 <div class="csn-field"><div class="csn-label"><x-filament::icon icon="heroicon-m-document-duplicate" class="csn-ico" />Other DO no.</div><div class="csn-value">{{ implode(', ', $charges['other_do_numbers']) }}</div></div>
+            @endif
+            @if (filled($summary['admin_notes'] ?? null))
+                <div class="csn-field csn-span-2"><div class="csn-label"><x-filament::icon icon="heroicon-m-pencil-square" class="csn-ico" />Admin notes</div><div class="csn-value whitespace-pre-line">{{ $summary['admin_notes'] }}</div></div>
             @endif
             @if (filled($summary['remarks'] ?? null))
                 <div class="csn-field csn-span-2"><div class="csn-label"><x-filament::icon icon="heroicon-m-chat-bubble-left-ellipsis" class="csn-ico" />Remark</div><div class="csn-value whitespace-pre-line">{{ $summary['remarks'] }}</div></div>
@@ -191,26 +196,5 @@
             </div>
         </div>
     @endif
-
-    @if (($task['commissions'] ?? []) !== [])
-        <div class="csn-card csn-card-compact">
-            <div class="csn-card-title"><x-filament::icon icon="heroicon-o-banknotes" class="csn-ico csn-ico-title" />Commission</div>
-            <div class="overflow-x-auto">
-                <table class="csn-table">
-                    <thead><tr><th>Delivery</th><th>Driver</th><th>Lorry</th><th class="text-right">Commission</th><th class="text-right">Amount</th></tr></thead>
-                    <tbody>
-                        @foreach ($task['commissions'] as $row)
-                            <tr>
-                                <td>{{ $row['segment'] }}</td>
-                                <td>{{ $row['driver'] }}</td>
-                                <td>{{ $row['lorry'] }}</td>
-                                <td class="text-right">{{ filled($row['commission_pct'] ?? null) ? $row['commission_pct'].'%' : '—' }}</td>
-                                <td class="text-right whitespace-nowrap">{{ ($row['amount'] ?? null) !== null ? 'RM '.number_format((float) $row['amount'], 2) : 'Not assigned' }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    @endif
+    {{-- no Commission card (client, 18 Dec 2026: what a driver earns is shown on the Commission pages only) --}}
 </div>

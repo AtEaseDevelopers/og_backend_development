@@ -19,14 +19,14 @@ use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
- * A CSN may be amended - its details and its amount - for 15 minutes after it is created (client, 6 Dec 2026: to
- * correct a typo); after that it is locked for everyone but a super admin.
+ * A CSN has no Edit of its own (client, 18 Dec 2026): it is changed from its order only. Before: amended for 15 minutes
+ * after it was created, then by a super admin (6 Dec 2026).
  */
 class CsnEditWindowTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_a_csn_is_amended_for_15_minutes_then_by_a_super_admin_only(): void
+    public function test_a_csn_is_not_edited_on_its_own_by_anyone(): void
     {
         $this->seed();
         Permissions::flush();
@@ -54,36 +54,16 @@ class CsnEditWindowTest extends TestCase
         app(ExpressCounterOrder::class)->execute($records, $admin);
         $csn = ConsignmentNote::query()->withoutGlobalScopes()->where('quotation_id', $records->first()->id)->firstOrFail();
 
-        // just created: the staff may amend it, and the button says how long is left
+        // just created: not by the staff
         $this->actingAs($clerk, 'web');
         Permissions::flush();
-        $this->assertTrue(ConsignmentNoteResource::editWindowOpen($csn));
-        $this->assertTrue(ConsignmentNoteResource::canEdit($csn));
-        $this->assertSame('Edit · 15 min left', ConsignmentNoteResource::editLabel($csn));
-
-        // the typo corrected on the Edit CSN page
-        Livewire::test(EditConsignmentNote::class, ['record' => $csn->getRouteKey()])
-            ->assertOk()
-            ->fillForm(['consignee_name' => 'ACME RECEIVER'])
-            ->call('save')
-            ->assertHasNoFormErrors();
-        $this->assertSame('ACME RECEIVER', $csn->fresh()->consignee_name);
-
-        // 14 minutes old: still open; 16 minutes old: locked for the staff - the page refuses them
-        $csn->forceFill(['created_at' => now()->subMinutes(14)])->saveQuietly();
-        $this->assertTrue(ConsignmentNoteResource::canEdit($csn->fresh()));
-        $this->assertSame('Edit · 1 min left', ConsignmentNoteResource::editLabel($csn->fresh()));
-
-        $csn->forceFill(['created_at' => now()->subMinutes(16)])->saveQuietly();
-        $this->assertFalse(ConsignmentNoteResource::editWindowOpen($csn->fresh()));
-        $this->assertFalse(ConsignmentNoteResource::canEdit($csn->fresh()));
+        $this->assertFalse(ConsignmentNoteResource::canEdit($csn));
         Livewire::test(EditConsignmentNote::class, ['record' => $csn->getRouteKey()])->assertForbidden();
 
-        // a super admin still may
+        // and not by a super admin
         $this->actingAs($admin, 'web');
         Permissions::flush();
-        $this->assertTrue(ConsignmentNoteResource::canEdit($csn->fresh()));
-        $this->assertSame('Edit', ConsignmentNoteResource::editLabel($csn->fresh()));
-        Livewire::test(EditConsignmentNote::class, ['record' => $csn->getRouteKey()])->assertOk();
+        $this->assertFalse(ConsignmentNoteResource::canEdit($csn->fresh()));
+        Livewire::test(EditConsignmentNote::class, ['record' => $csn->getRouteKey()])->assertForbidden();
     }
 }

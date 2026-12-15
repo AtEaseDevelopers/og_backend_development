@@ -367,6 +367,9 @@
                                     @if ($co['consignee_pic'] ?? null)
                                         <div><div class="ow-dt">Consignee PIC</div><div class="ow-dd">{{ $co['consignee_pic'] }}</div></div>
                                     @endif
+                                    @if ($co['admin_notes'] ?? null)
+                                        <div style="grid-column:1/-1"><div class="ow-dt">Admin notes</div><div class="ow-dd" style="white-space:pre-line">{{ $co['admin_notes'] }}</div></div>
+                                    @endif
                                 </div>
                                 <div class="ow-stop">
                                     <span class="ow-stop-badge">A</span>

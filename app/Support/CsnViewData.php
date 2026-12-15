@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use App\Domains\Quotation\Actions\UpdateOrderRecords;
-use App\Domains\Commission\Actions\ResolveCommissionShares;
 use App\Domains\Consignment\Models\ConsignmentNote;
 use App\Domains\Dispatch\Models\DeliveryOrder;
 use App\Enums\CsnStatus;
@@ -96,6 +95,8 @@ class CsnViewData
             'order' => $order ? ($order->orderNumber() ?: $order->number) : null,
             'order_url' => $order ? \App\Filament\Pages\OrderDetail::urlFor('order', $order->id) : null,
             'remarks' => $csn->remarks ?: (UpdateOrderRecords::instructionsFromNotes($order?->notes) ?: null),
+            // the office's own remark of the order (client, 18 Dec 2026); on the page only, never on the printed CSN
+            'admin_notes' => filled($order?->admin_notes) ? trim((string) $order->admin_notes) : null,
         ];
     }
 
@@ -420,31 +421,7 @@ class CsnViewData
             ],
         ];
 
-        // what each assigned segment's driver earns under the commission rules (the same calculation as the
-        // month-end commission slips: rate % of the CSN total, shared between the CSN's drivers by the rule)
-        $commissions = [];
-
-        if ($mainDo) {
-            $commissions[] = $this->commissionRow(
-                'Main Delivery Segment',
-                $mainDo->driver?->name,
-                $mainDo->lorry?->registration_no,
-                $mainRoute ?: '—',
-                $mainDo,
-                null,
-            );
-        }
-
-        foreach ($csn->subsheets as $index => $subsheet) {
-            $commissions[] = $this->commissionRow(
-                'Sub Segment '.($index + 1).' · '.$subsheet->typeLabel(),
-                $subsheet->subDriver?->name,
-                $subsheet->subLorry?->registration_no,
-                $subsheet->segment_route ?: '—',
-                $subsheet->deliveryOrder,
-                $subsheet->transfer_code,
-            );
-        }
+        // what a driver earns is not on the CSN page (client, 18 Dec 2026): the Commission pages only
 
         $traceability = array_values(array_filter([
             [
@@ -497,7 +474,6 @@ class CsnViewData
             'traceability_description' => $traceabilityDescription,
             'segment_actions' => $segmentActions,
             'segments' => $segments,
-            'commissions' => $commissions,
         ];
     }
 
@@ -505,43 +481,6 @@ class CsnViewData
     private function traceabilityUrl(string $resourceClass, mixed $record, ConsignmentNote $csn): string
     {
         return $resourceClass::getUrl('view', ['record' => $record], true, null, $csn->company);
-    }
-
-    /** @return array<string, mixed> */
-    private function commissionRow(
-        string $segment,
-        ?string $driver,
-        ?string $lorry,
-        string $route,
-        ?DeliveryOrder $do,
-        ?string $transferCode = null,
-    ): array {
-        // a segment without a driver yet earns nothing yet
-        $assigned = $do !== null && $do->driver_id !== null;
-        $shares = app(ResolveCommissionShares::class);
-        $rate = $assigned ? $shares->rateFor($do) : null;
-        $amount = $assigned
-            ? round((float) $shares->execute($do)->where('driver_id', $do->driver_id)->sum('amount'), 2)
-            : null;
-
-        return [
-            'segment' => $segment,
-            'driver' => $driver ?? '—',
-            'lorry' => $lorry ?? '—',
-            // a transfer code belongs to a subsheet / break bulk leg only
-            'transfer_code' => $transferCode ?: '—',
-            'route' => $route,
-            'commission_pct' => $rate !== null ? $this->percent($rate['rate']) : null,
-            'rule' => $rate !== null ? ($rate['rule'] ?? 'Default rate') : null,
-            // a Pickup driver's fixed amount, else this driver's equal part of what is left
-            'share' => match (true) {
-                $rate === null => null,
-                $rate['pickup'] ?? false => 'Pickup · fixed amount',
-                $rate['drivers'] > 1 => 'Shared by '.$rate['drivers'].' drivers',
-                default => null,
-            },
-            'amount' => $amount,
-        ];
     }
 
     private function percent(float $value): string

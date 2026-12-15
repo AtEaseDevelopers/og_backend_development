@@ -103,7 +103,16 @@
                         @foreach ($locations as $id => $label)
                             <option value="{{ $id }}">{{ $label }}</option>
                         @endforeach
+                        {{-- a place that is not an area yet, e.g. a consignee's own place with its own price (client,
+                             18 Dec 2026): Others, then its name; it is kept as an area (Master Data > Area) --}}
+                        <option value="other">Others</option>
                     </select>
+                    @if (($pairs[$pl]['to_location_id'] ?? '') === 'other')
+                        <span style="display:flex;gap:.35rem;margin-top:.3rem" x-data="{ name: '' }">
+                            <input type="text" x-model="name" maxlength="150" class="ow-input" placeholder="Place name" aria-label="Place name of drop-off {{ $pn + 1 }}" x-init="$nextTick(() => $el.focus())" x-on:keydown.enter.prevent="name.trim() && $wire.otherLocation({{ $oi }}, {{ $pl }}, name)">
+                            <button type="button" class="ow-btn-link" x-on:click="name.trim() && $wire.otherLocation({{ $oi }}, {{ $pl }}, name)">Add</button>
+                        </span>
+                    @endif
                     @error($ep.'pairs.'.$pl.'.to_location_id')<div class="ow-field-error">{{ $message }}</div>@enderror
                 </label>
                 {{-- the minimum charge of this drop-off location (client, 6 Dec 2026: beside the location, one per

@@ -926,6 +926,37 @@ class CreateQuotation extends CreateOrder
         return array_diff_key($this->dropOffTypeOptions(), array_flip($used));
     }
 
+    /**
+     * Drop-off location 'Others' with a place name (client, 18 Dec 2026: a price to one consignee's own place, e.g.
+     * 'To <consignee> per pallet RM ...'): the place becomes an area (Master Data > Area, found by its name when it is
+     * there already) and is the card's drop-off location. A consignee whose Area is that place takes its price on an order.
+     */
+    public function otherLocation(int $order, int $row, string $name): void
+    {
+        abort_if($this->viewOnly, 403);
+
+        $name = mb_substr(trim((string) preg_replace('/\s+/', ' ', $name)), 0, 150);
+
+        if ($name === '' || ! isset($this->orders[$order]['pairs'][$row])) {
+            return;
+        }
+
+        $location = \App\Domains\MasterData\Models\Location::query()->withTrashed()->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->first();
+
+        if ($location?->trashed()) {
+            $location->restore();
+        }
+
+        $location ??= \App\Domains\MasterData\Models\Location::query()->create(['name' => $name, 'type' => 'delivery', 'is_active' => true]);
+
+        if (! $location->is_active) {
+            $location->update(['is_active' => true]);
+        }
+
+        $this->orders[$order]['pairs'][$row]['to_location_id'] = (string) $location->id;
+        $this->updatedOrders((string) $location->id, $order.'.pairs.'.$row.'.to_location_id');
+    }
+
     /** "+ Add pickup location": another pickup of the quotation, with its own extra charges. */
     public function addPickup(): void
     {
@@ -1354,6 +1385,11 @@ class CreateQuotation extends CreateOrder
     public function updatedPairs($value, string $key): void
     {
         abort_if($this->viewOnly, 403);
+
+        // 'Others' on a drop-off location: nothing to price until its place name is added (otherLocation)
+        if ($value === 'other' && preg_match('/^\d+\.to_location_id$/', $key)) {
+            return;
+        }
 
         // the price rows are what the user typed: a change of product, destination or drop-off type (which starts a
         // row again from the price list) leaves their quantity ranges as they are

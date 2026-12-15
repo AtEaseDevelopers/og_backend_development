@@ -59,6 +59,8 @@ class OrderStops
                 'pic_phone' => $pics['phone'] ?: null,
                 'location' => $location !== '' ? $location : null,
                 'do_number' => $do !== '' ? $do : null,
+                // the To (price list location) of Consignee 2, 3 ... (client, 18 Dec 2026)
+                ...(filled($row['location_id'] ?? null) ? ['location_id' => (int) $row['location_id']] : []),
                 // kept when a CSN's stop was scanned already (the order form never sets these)
                 ...array_intersect_key($row, ['scanned_at' => true, 'scanned_by' => true]),
                 // Consignee 1 of Multiple consignees: the record's own consignee (see merge)

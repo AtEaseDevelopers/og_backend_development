@@ -19,7 +19,7 @@
         .dark .rh-open { color: rgb(var(--primary-400)); }
     </style>
 
-    @foreach (collect(\App\Filament\Pages\ReportsHub::REPORTS)->groupBy('group', preserveKeys: true) as $group => $reports)
+    @foreach (collect(\App\Filament\Pages\ReportsHub::REPORTS)->filter(fn ($report, $key) => \App\Filament\Pages\ReportsHub::mayOpen($key))->groupBy('group', preserveKeys: true) as $group => $reports)
         <section class="rh-group">
             <div class="rh-group-title">{{ $group }}</div>
             <div class="rh-grid">

@@ -14,6 +14,8 @@ use Filament\Notifications\Notification;
  */
 trait EditsCardsInPlace
 {
+    use StartsEditingOnRequest;
+
     /** The page is in edit mode: every card shows its boxes (user, 12 Dec 2026). */
     public bool $editing = false;
 

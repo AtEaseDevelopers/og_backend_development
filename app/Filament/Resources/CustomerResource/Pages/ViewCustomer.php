@@ -18,6 +18,8 @@ class ViewCustomer extends ViewRecord
      * The page is in edit mode (user, 12 Dec 2026: one Edit at the top, each card had its own): the Account, Credit term
      * and Notes cards show their boxes together; Cancel and Save at the top.
      */
+    use \App\Filament\Concerns\StartsEditingOnRequest;
+
     public bool $editing = false;
 
     /** @var array<string, array<string, mixed>> the fields of each card, by card */

@@ -888,7 +888,7 @@ class CreateOrder extends Page
     /** A button of order n (add / remove a block or product, consignor quick actions, remove a photo). */
     public function inOrder(int $index, string $method, mixed ...$arguments): void
     {
-        $allowed = ['addPair', 'removePair', 'addItem', 'removeItem', 'clearConsignor', 'useCustomerAsConsignor', 'removePhoto', 'addStop', 'removeStop', 'addPic', 'removePic', 'usePicList', 'addStopPic', 'removeStopPic'];
+        $allowed = ['addPair', 'removePair', 'addItem', 'removeItem', 'clearConsignor', 'useCustomerAsConsignor', 'removePhoto', 'addStop', 'removeStop', 'addPic', 'removePic', 'usePicList', 'addStopPic', 'removeStopPic', 'addDropPic', 'removeDropPic'];
 
         if (! in_array($method, $allowed, true) || ! isset($this->orders[$index])) {
             return;
@@ -2008,6 +2008,9 @@ class CreateOrder extends Page
                     'pic_name' => (string) $party->pic_name,
                     'pic_phone' => (string) $party->phone,
                     'location' => (string) $party->address,
+                    // its To, found as Consignee 1's: the area named in the address, else the consignee's saved area
+                    'location_id' => (string) (OrderFormOptions::areaIdFromAddress($party->address, CurrentCompany::branch()?->code, destination: true)
+                        ?? ($party->location_id ?: '')),
                 ]);
             }
 
@@ -2765,6 +2768,22 @@ class CreateOrder extends Page
         }
     }
 
+    /** "+ Add PIC" on Consignee 2, 3 ... as on Consignee 1 (client, 18 Dec 2026). */
+    public function addDropPic(int $index, int $stop): void
+    {
+        if (isset($this->pairs[$index]['dropoff_stops'][$stop]) && ! $this->isPairLocked($index)) {
+            $this->pairs[$index]['dropoff_stops'][$stop]['pics_extra'][] = ['name' => '', 'phone' => ''];
+        }
+    }
+
+    public function removeDropPic(int $index, int $stop, int $row): void
+    {
+        if (isset($this->pairs[$index]['dropoff_stops'][$stop]['pics_extra'][$row]) && ! $this->isPairLocked($index)) {
+            unset($this->pairs[$index]['dropoff_stops'][$stop]['pics_extra'][$row]);
+            $this->pairs[$index]['dropoff_stops'][$stop]['pics_extra'] = array_values($this->pairs[$index]['dropoff_stops'][$stop]['pics_extra']);
+        }
+    }
+
     /** Another address of a side (consignor = pickup, consignee = dropoff), with its own DO number (user, 28 Oct 2026). */
     public function addStop(int $index, string $side = 'pickup'): void
     {
@@ -3076,6 +3095,19 @@ class CreateOrder extends Page
                 }
 
                 $this->savedPartyRows = null;
+
+                // "+ New consignee" of Consignee 2, 3 ... (client, 18 Dec 2026): picked on that consignee
+                if ($role === 'consignee' && is_numeric($arguments['stop'] ?? null) && isset($this->pairs[$index]['dropoff_stops'][(int) $arguments['stop']])) {
+                    $stop = (int) $arguments['stop'];
+                    $this->pairs[$index]['dropoff_stops'][$stop]['party_id'] = (string) $party->id;
+                    $this->updatedPairs((string) $party->id, $index.'.dropoff_stops.'.$stop.'.party_id');
+                    $this->stashActive();
+
+                    Notification::make()->title('Consignee '.$party->name.' created and selected')->success()->send();
+
+                    return;
+                }
+
                 $this->pairs[$index][$role.'_party_id'] = (string) $party->id;
                 $this->updatedPairs((string) $party->id, $index.'.'.$role.'_party_id');
 
@@ -3359,6 +3391,7 @@ class CreateOrder extends Page
             'pairs.*.dropoff_stops.*.pic_name' => 'nullable|string|max:100',
             'pairs.*.dropoff_stops.*.pic_phone' => 'nullable|string|max:50',
             'pairs.*.dropoff_stops.*.location' => 'nullable|string|max:500',
+            'pairs.*.dropoff_stops.*.location_id' => 'nullable|exists:locations,id',
             'pairs.*.dropoff_stops.*.do_number' => 'required_if:pairs.*.multi_dropoff,true|nullable|string|max:255',
             // becomes the CSN date when the record's CSN is created
             // optional free text (a remark, e.g. "Mon 13/10 before noon"); not the CSN date

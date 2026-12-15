@@ -36,7 +36,12 @@ class ConsignmentNotePdfController
         $filename = ($record->number ?: 'consignment-note').'.pdf';
 
         // two layouts (client, 6 Nov 2026): the consignees at the bottom, or beside the consignor (?layout=side)
-        return static::build($record, request()->query('layout') === 'side' ? 'side' : 'stack')->stream($filename);
+        // every CSN PDF names its copy (client, 18 Dec 2026): Cash / COD one page 'OFFICE USE'; Credit / Term two
+        // copies, page 1 'CUSTOMER USE' and page 2 'OFFICE USE' (OrderPrintSet::csnCopies)
+        return response(\App\Support\OrderPrintSet::csnPdf($record, request()->query('layout') === 'side' ? 'side' : 'stack'), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.preg_replace('/[^A-Za-z0-9._-]+/', '-', $filename).'"',
+        ]);
     }
 
     /** The CSN as a PDF with its page numbers (also a page of the order's print set). */

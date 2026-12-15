@@ -58,7 +58,45 @@ class RefundNoteResource extends Resource
             ->filters([
                 Tables\Filters\SelectFilter::make('status')->options(['draft' => 'Draft', 'completed' => 'Completed']),
             ])
+            // a click on the row opens the note's details (client, 18 Dec 2026: nothing opened, no PDF, no reprint)
+            ->recordAction('details')
             ->actions([
+                Tables\Actions\Action::make('details')
+                    ->label('View')
+                    ->icon('heroicon-o-eye')
+                    ->color('gray')
+                    ->modalHeading(fn (RefundNote $r) => 'Refund note '.$r->number)
+                    ->modalWidth('2xl')
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Close')
+                    ->infolist(fn (\Filament\Infolists\Infolist $infolist) => $infolist->columns(2)->schema([
+                        \Filament\Infolists\Components\TextEntry::make('number')->label('Refund note no.'),
+                        \Filament\Infolists\Components\TextEntry::make('status')->badge()->color(fn ($state) => $state === 'completed' ? 'success' : 'warning')->formatStateUsing(fn ($state) => ucfirst((string) $state)),
+                        \Filament\Infolists\Components\TextEntry::make('created_at')->label('Created')->dateTime('d/m/Y H:i'),
+                        \Filament\Infolists\Components\TextEntry::make('completed_at')->label('Completed')->dateTime('d/m/Y H:i')->placeholder('—'),
+                        \Filament\Infolists\Components\TextEntry::make('customer.company_name')->label('Customer')->placeholder('—'),
+                        \Filament\Infolists\Components\TextEntry::make('amount')->money('MYR'),
+                        \Filament\Infolists\Components\TextEntry::make('quotation.number')->label('Order')->placeholder('—')
+                            ->url(fn (RefundNote $r) => $r->quotation_id ? \App\Filament\Pages\OrderDetail::urlFor('order', $r->quotation_id) : null),
+                        \Filament\Infolists\Components\TextEntry::make('invoice.number')->label('Bill')->placeholder('—'),
+                        \Filament\Infolists\Components\TextEntry::make('knock_off_invoice_number')->label('Knock-off invoice')->placeholder('—'),
+                        \Filament\Infolists\Components\TextEntry::make('bank_account')->label('Refund bank account')->placeholder('—'),
+                        \Filament\Infolists\Components\TextEntry::make('remarks')->label('Remarks')->placeholder('—')->columnSpanFull(),
+                        \Filament\Infolists\Components\TextEntry::make('creator.name')->label('Created by')->placeholder('—'),
+                        \Filament\Infolists\Components\TextEntry::make('autocount_sync_status')->label('AutoCount')->placeholder('—'),
+                    ]))
+                    ->extraModalFooterActions(fn (RefundNote $r) => [
+                        Tables\Actions\Action::make('pdfInDetails')
+                            ->label('View / print PDF')
+                            ->icon('heroicon-o-printer')
+                            ->url(route('filament.admin.refund-notes.pdf', ['tenant' => \Filament\Facades\Filament::getTenant(), 'refundNote' => $r->id]))
+                            ->openUrlInNewTab(),
+                    ]),
+                Tables\Actions\Action::make('pdf')
+                    ->label('PDF')
+                    ->icon('heroicon-o-printer')
+                    ->url(fn (RefundNote $r): string => route('filament.admin.refund-notes.pdf', ['tenant' => \Filament\Facades\Filament::getTenant(), 'refundNote' => $r->id]))
+                    ->openUrlInNewTab(),
                 Tables\Actions\Action::make('complete')
                     ->label('Complete refund')
                     ->icon('heroicon-o-check')

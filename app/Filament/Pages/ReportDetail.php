@@ -65,6 +65,8 @@ class ReportDetail extends Page implements HasForms, HasTable
     public function mount(): void
     {
         abort_unless(isset(ReportsHub::REPORTS[$this->report]) && ! isset(ReportsHub::REPORTS[$this->report]['page']), 404);
+        // the commission report: only for a user who may open the Commission pages (client, 18 Dec 2026)
+        abort_unless(ReportsHub::mayOpen($this->report), 403);
 
         $this->form->fill([
             'source_branch_id' => \App\Support\CurrentBranch::id() ?? auth()->user()?->defaultBranch()?->id,

@@ -756,8 +756,14 @@
                                             <input type="text" wire:model="orders.{{ $oi }}.pairs.{{ $i }}.dropoff_stops.{{ $si }}.do_number" class="ow-input" maxlength="255" placeholder="Several: separate with a comma · none: type -" @disabled($locked)>
                                             @error($ep.'pairs.'.$i.'.dropoff_stops.'.$si.'.do_number')<div class="ow-field-error">{{ $message }}</div>@enderror
                                         </div>
+                                        @php $dm = "orders.{$oi}.pairs.{$i}.dropoff_stops.{$si}"; @endphp
                                         <div class="ow-field">
-                                            <label>Consignee</label>
+                                            {{-- "+ New consignee", "To (price list location)" and "+ Add PIC" as on Consignee 1
+                                                 (client, 18 Dec 2026: the further consignees missed them) --}}
+                                            <div class="ow-label-row">
+                                                <label>Consignee</label>
+                                                @unless ($locked)<button type="button" wire:click="mountAction('createParty', { order: {{ (int) $oi }}, pair: {{ (int) $i }}, role: 'consignee', stop: {{ (int) $si }} })" class="ow-btn-link">+ New consignee</button>@endunless
+                                            </div>
                                             {{-- the saved consignees, as on the first consignee (user, 9 Dec 2026): picking one fills the name,
                                                  PIC, contact number and address; a consignee not in the list is typed in the box under it --}}
                                             <select wire:model.live="orders.{{ $oi }}.pairs.{{ $i }}.dropoff_stops.{{ $si }}.party_id" class="ow-select" aria-label="Consignee {{ $si + 2 }}" @disabled($locked)>
@@ -779,14 +785,35 @@
                                             </select>
                                             <input type="text" wire:model="orders.{{ $oi }}.pairs.{{ $i }}.dropoff_stops.{{ $si }}.name" class="ow-input" style="margin-top:.35rem" placeholder="Consignee name" @disabled($locked)>
                                         </div>
+                                        <div class="ow-field">
+                                            <label>To (price list location)</label>
+                                            <select wire:model="{{ $dm }}.location_id" class="ow-select" aria-label="To (price list location) of consignee {{ $si + 2 }}" @disabled($locked)>
+                                                <option value="">— Select —</option>
+                                                @foreach ($locations as $id => $label)
+                                                    <option value="{{ $id }}">{{ $label }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
                                         <div class="ow-pic-grid">
                                             <div class="ow-field">
-                                                <label>PIC name</label>
-                                                <input type="text" wire:model="orders.{{ $oi }}.pairs.{{ $i }}.dropoff_stops.{{ $si }}.pic_name" class="ow-input" autocomplete="off" @disabled($locked)>
+                                                <div class="ow-label-row">
+                                                    <label>PIC name</label>
+                                                    @unless ($locked)<button type="button" wire:click="inOrder({{ $oi }}, 'addDropPic', {{ $i }}, {{ $si }})" class="ow-btn-link">+ Add PIC</button>@endunless
+                                                </div>
+                                                <input type="text" wire:model="{{ $dm }}.pic_name" class="ow-input" autocomplete="off" @disabled($locked)>
+                                                @foreach ($stop['pics_extra'] ?? [] as $pi => $extraPic)
+                                                    <input type="text" wire:key="ow-o{{ $oi }}-pair-{{ $i }}-dropoff-stop-{{ $si }}-pic-{{ $pi }}" wire:model="{{ $dm }}.pics_extra.{{ $pi }}.name" class="ow-input ow-pic-extra" autocomplete="off" placeholder="PIC name {{ $pi + 2 }}" @disabled($locked)>
+                                                @endforeach
                                             </div>
                                             <div class="ow-field">
                                                 <label>Contact number</label>
-                                                <input type="tel" inputmode="tel" wire:model="orders.{{ $oi }}.pairs.{{ $i }}.dropoff_stops.{{ $si }}.pic_phone" class="ow-input" autocomplete="off" @disabled($locked)>
+                                                <input type="tel" inputmode="tel" wire:model="{{ $dm }}.pic_phone" class="ow-input" autocomplete="off" @disabled($locked)>
+                                                @foreach ($stop['pics_extra'] ?? [] as $pi => $extraPic)
+                                                    <div class="ow-pic-extra-row" wire:key="ow-o{{ $oi }}-pair-{{ $i }}-dropoff-stop-{{ $si }}-phone-{{ $pi }}">
+                                                        <input type="tel" inputmode="tel" wire:model="{{ $dm }}.pics_extra.{{ $pi }}.phone" class="ow-input" autocomplete="off" placeholder="Contact number {{ $pi + 2 }}" @disabled($locked)>
+                                                        @unless ($locked)<button type="button" wire:click="inOrder({{ $oi }}, 'removeDropPic', {{ $i }}, {{ $si }}, {{ $pi }})" class="ow-icon-btn" title="Remove this PIC" aria-label="Remove this PIC">✕</button>@endunless
+                                                    </div>
+                                                @endforeach
                                             </div>
                                         </div>
                                         <div class="ow-field">
@@ -931,7 +958,9 @@
                                             @php
                                                 // the sizes asked: a Measurement row L, W, H and weight; an Item row those its bands use (Cable Drum: L and weight)
                                                 $dims = match (true) {
-                                                    ($item['sub_category'] ?? '') === \App\Filament\Pages\CreateOrder::OTHER_PRODUCT => [],
+                                                    // Others (a product not in the system): its size and weight can be keyed too, not required here
+                                                    // (client, 18 Dec 2026; the customer portal requires them); not a chartered lorry, not a quotation
+                                                    ($item['sub_category'] ?? '') === \App\Filament\Pages\CreateOrder::OTHER_PRODUCT => $isQuote || $kind === 'lorry' ? [] : ['length', 'width', 'height', 'weight'],
                                                     $kind === 'measurement' => ['length', 'width', 'height', 'weight'],
                                                     $kind === 'item' && filled($item['base_item'] ?? null) => $this->itemLimits((string) $item['sub_category'], (string) $item['base_item']),
                                                     default => [],
@@ -963,7 +992,9 @@
                                                     </label>
                                                     @endif
                                                 </div>
+                                                @if (($item['sub_category'] ?? '') !== \App\Filament\Pages\CreateOrder::OTHER_PRODUCT)
                                                 <div class="ow-price-hint">{{ $kind === 'measurement' ? $this->measurementNote($item) : $this->itemNote($item) }}</div>
+                                                @endif
                                             @endif
                                         @endif
                                         @error($ep.'pairs.'.$i.'.items.'.$j.'.item_name')<div class="ow-field-error">{{ $message }}</div>@enderror
@@ -1443,7 +1474,7 @@
                                 },
                             }"
                             x-init="void Livewire.hook('request', ({ fail }) => fail(() => done(null)))"
-                            x-on:click="$dispatch('og-assign-open', { then: 'print' })"
+                            x-on:click="go()"
                             x-on:og-assign-print.window="go()"
                             x-on:og-print-tab.window="done($event.detail.url)"
                             x-on:og-print-tab-cancel.window="done(null)"
@@ -1454,7 +1485,8 @@
     </div>
     {{-- on create (user, 10 Dec 2026): a window asks for the lorry and the transfer code of each record, both optional -
          a short cut, they can still be set on the CSN afterwards. It was the field "Assign lorry (optional)" of every
-         record. Both buttons open it; the tab of "Confirm, pay & print" opens on the click of this window --}}
+         record. "Save order" opens it; "Confirm, pay & print" saves and prints straight away, without the window
+         (client, 18 Dec 2026: the lorry is assigned from the CSN) --}}
     @if (! $editing && ! $isQuote)
         @php
             $assignCodes = \App\Filament\Resources\ConsignmentNoteResource::transferCodeOptions();

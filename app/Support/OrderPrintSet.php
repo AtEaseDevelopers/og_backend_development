@@ -69,16 +69,61 @@ class OrderPrintSet
 
             // Cash / COD: the CSN is the office's (the customer has the bill); Credit / Term: no bill at the counter,
             // the CSN twice - the customer's and the office's
-            $copies = in_array($type, [OrderType::Cash, OrderType::Cod], true) ? ['OFFICE USE'] : ['CUSTOMER USE', 'OFFICE USE'];
-
             foreach ($csns as $csn) {
-                foreach ($copies as $copy) {
+                foreach (static::csnCopies($csn, $type) as $copy) {
                     $set[] = ['label' => 'CSN '.$csn->number, 'document' => $csn, 'copy' => $copy];
                 }
             }
         }
 
         return $set;
+    }
+
+    /**
+     * The copies a CSN is printed in, wherever it is opened (client, 18 Dec 2026: every PDF names its copy, not only
+     * the counter's print set): Cash / COD - 'OFFICE USE' (the customer has the bill); Credit / Term - page 1
+     * 'CUSTOMER USE', page 2 'OFFICE USE'.
+     *
+     * @return list<string>
+     */
+    public static function csnCopies(ConsignmentNote $csn, ?OrderType $type = null): array
+    {
+        $type ??= $csn->quotation?->orderType() ?? match ((string) $csn->billing_type) {
+            'cash_bill', 'cash' => OrderType::Cash,
+            'cod' => OrderType::Cod,
+            default => null,
+        };
+
+        return in_array($type, [OrderType::Cash, OrderType::Cod], true) ? ['OFFICE USE'] : ['CUSTOMER USE', 'OFFICE USE'];
+    }
+
+    /**
+     * A CSN on its own as one PDF, in its copies (the Preview PDF of a CSN, the bulk print). Without the merger
+     * library: its first copy only.
+     */
+    public static function csnPdf(ConsignmentNote $csn, string $layout = 'stack'): string
+    {
+        $copies = static::csnCopies($csn);
+
+        if (count($copies) === 1 || ! static::available()) {
+            return ConsignmentNotePdfController::build($csn, $layout, $copies[0])->output();
+        }
+
+        $merged = new Fpdi;
+        $merged->SetAutoPageBreak(false);
+
+        foreach ($copies as $copy) {
+            $pages = $merged->setSourceFile(StreamReader::createByString(ConsignmentNotePdfController::build($csn, $layout, $copy)->output()));
+
+            for ($page = 1; $page <= $pages; $page++) {
+                $template = $merged->importPage($page);
+                $size = $merged->getTemplateSize($template);
+                $merged->AddPage($size['orientation'], [$size['width'], $size['height']]);
+                $merged->useTemplate($template);
+            }
+        }
+
+        return $merged->Output('S');
     }
 
     /**

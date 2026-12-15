@@ -113,19 +113,16 @@ class ConsignmentNoteResource extends Resource
     public const EDIT_MINUTES = 15;
 
     /**
-     * A CSN is amended - every detail, and its amount - for 15 minutes after it is created (client, 6 Dec 2026); after
-     * that it is locked for everyone but a super admin. A CSN moved here from another company is only assigned to a
-     * lorry here.
+     * A CSN is not edited on its own (client, 18 Dec 2026: no Edit on the CSN, only from the order - Edit order changes
+     * the order, its CSN and its bill together). It was amended here for 15 minutes after it was created, and by a
+     * super admin afterwards (6 Dec 2026). No Edit button on the list or the CSN page; the edit page is refused.
      */
     public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool
     {
-        return ! $record->isMovedIn()
-            && \App\Support\Permissions::can(static::class, 'edit')
-            && (static::editWindowOpen($record) || (bool) auth()->user()?->isSuperadmin())
-            && parent::canEdit($record);
+        return false;
     }
 
-    /** Still within the 15 minutes of its creation. */
+    /** Within the 15 minutes after the CSN was created (the 6 Dec 2026 rule; not used while a CSN has no Edit). */
     public static function editWindowOpen(ConsignmentNote $record): bool
     {
         return $record->created_at !== null && $record->created_at->gt(now()->subMinutes(self::EDIT_MINUTES));

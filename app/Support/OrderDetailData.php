@@ -379,6 +379,8 @@ class OrderDetailData
                 'customer_pic' => $this->contactLine($order->attention, $order->customer_pic_phone),
                 'consignor_pic' => $this->contactLine($order->consignor_pic_name, $order->consignor_pic_phone),
                 'consignee_pic' => $this->contactLine($order->consignee_pic_name, $order->consignee_pic_phone),
+                // the office's own remark of Create order (client, 18 Dec 2026: it showed nowhere after saving)
+                'admin_notes' => filled($order->admin_notes) ? trim((string) $order->admin_notes) : null,
                 'pickup' => [
                     'title' => $order->service_type === ServiceType::Store
                         ? 'Store · '.($order->store?->name ?? $order->storeBranch?->name ?? $order->fromLocation?->name ?? '—')
