@@ -155,9 +155,14 @@ class OrderStage
         $submissions = $q->relationLoaded('paymentSubmissions') ? $q->paymentSubmissions : $q->paymentSubmissions()->get();
         $latest = $submissions->sortByDesc('id')->first();
         $outstanding = max(0, $total - $paid);
+        // how the money was paid (user, 15 Dec 2026): each method used, in the order paid - "Cash / eWallet" for a first
+        // payment by cash and a second by eWallet; the customer's extra money of a voided order is "Extra money"
+        $paidBy = $submissions->reject(fn ($s) => $s->status === PaymentSubmissionStatus::Rejected)->sortBy('id')
+            ->map(fn ($s) => $s->method())->filter()->unique(fn (PaymentMethod $m) => $m->value)
+            ->map(fn (PaymentMethod $m) => $m === PaymentMethod::CustomerCredit ? 'Extra money' : $m->getLabel())->implode(' / ') ?: $method;
 
         if ($paid + 0.005 >= $total && $total > 0 && $paid > 0) {
-            return ['key' => 'paid', 'label' => 'Paid', 'color' => 'done', 'method' => $method, 'hint' => 'Paid RM '.number_format($paid, 2)];
+            return ['key' => 'paid', 'label' => 'Paid', 'color' => 'done', 'method' => $paidBy, 'hint' => 'Paid RM '.number_format($paid, 2)];
         }
 
         if (in_array($stage['key'], ['quotation', 'awaiting_customer', 'closed', 'voided'], true) && $paid <= 0) {
@@ -181,7 +186,7 @@ class OrderStage
         }
 
         if ($paid > 0) {
-            return ['key' => 'partial', 'label' => 'Partial', 'color' => 'action', 'method' => $method, 'hint' => 'Outstanding RM '.number_format($outstanding, 2)];
+            return ['key' => 'partial', 'label' => 'Partial', 'color' => 'action', 'method' => $paidBy, 'hint' => 'Outstanding RM '.number_format($outstanding, 2)];
         }
 
         return ['key' => 'unpaid', 'label' => 'Unpaid', 'color' => 'action', 'method' => $method, 'hint' => $hasProforma ? 'Proforma '.$q->proformaInvoice?->number : 'Awaiting payment'];

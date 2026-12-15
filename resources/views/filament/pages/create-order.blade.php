@@ -1476,9 +1476,23 @@
                     </div>
                     <div style="padding:.9rem;overflow:auto;max-height:calc(100vh - 12rem)">
                         <div class="ow-note" style="margin-bottom:.7rem">Optional. Leave both empty to assign later on the CSN.</div>
-                        @foreach ($assignRows as $row)
+                        {{-- each record is set by itself (the first assigned, the second left for later). From the second
+                             record on, "Same as above" takes the transfer code and lorry chosen for the record above it
+                             (user, 15 Dec 2026) --}}
+                        @foreach ($assignRows as $rn => $row)
+                            @php
+                                $above = $assignRows[$rn - 1] ?? null;
+                                $mine = 'orders.'.$row['oi'].'.pairs.'.$row['i'];
+                                $theirs = $above ? 'orders.'.$above['oi'].'.pairs.'.$above['i'] : null;
+                            @endphp
                             <div wire:key="assign-{{ $row['oi'] }}-{{ $row['i'] }}" style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.7rem">
-                                <div style="grid-column:1 / -1;font-weight:600">{{ $row['label'] }}@if ($row['name'] !== '') <span class="ow-note">· {{ $row['name'] }}</span>@endif</div>
+                                <div style="grid-column:1 / -1;font-weight:600;display:flex;align-items:center;gap:.5rem">
+                                    <span>{{ $row['label'] }}@if ($row['name'] !== '') <span class="ow-note">· {{ $row['name'] }}</span>@endif</span>
+                                    @if ($above)
+                                        <button type="button" class="ow-btn" style="margin-left:auto;padding:.15rem .55rem;font-size:.72rem"
+                                                x-on:click="$wire.set('{{ $mine }}.transfer_code', $wire.get('{{ $theirs }}.transfer_code') ?? '', false); $wire.set('{{ $mine }}.lorry_id', $wire.get('{{ $theirs }}.lorry_id') ?? '', false)">Same as above</button>
+                                    @endif
+                                </div>
                                 <div class="ow-field">
                                     <label for="assign-code-{{ $row['oi'] }}-{{ $row['i'] }}">Transfer code</label>
                                     <select id="assign-code-{{ $row['oi'] }}-{{ $row['i'] }}" wire:model="orders.{{ $row['oi'] }}.pairs.{{ $row['i'] }}.transfer_code" class="ow-select">
