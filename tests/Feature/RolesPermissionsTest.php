@@ -248,6 +248,19 @@ class RolesPermissionsTest extends TestCase
         $company = Company::query()->where('is_active', true)->orderBy('code')->firstOrFail();
         $chartOf = fn () => OrgChart::query()->where('company_id', $company->id)->first();
 
+        // the roles follow the chart's positions (user, 15 Dec 2026): one each, starting from the nearest built-in role;
+        // the role list of 14 Dec is gone
+        // (run again here: on a new database the built-in roles get their permissions after the migrations)
+        \Spatie\Permission\Models\Role::query()->whereIn('name', ['accounts_executive', 'finance_admin_hr_manager', 'store_supervisor', 'clerk'])->get()->each->delete();
+        \Spatie\Permission\Models\Role::create(['name' => 'warehouse', 'guard_name' => 'web']);
+        (require database_path('migrations/2026_12_16_120000_roles_follow_org_chart.php'))->up();
+        $perms = fn (string $role) => \Spatie\Permission\Models\Role::findByName($role, 'web')->permissions->pluck('name')->sort()->values()->all();
+        $this->assertSame($perms('finance'), $perms('accounts_executive'));
+        $this->assertSame($perms('branch_manager'), $perms('finance_admin_hr_manager'));
+        $this->assertSame($perms('storekeeper'), $perms('store_supervisor'));
+        $this->assertSame($perms('counter'), $perms('clerk'));
+        $this->assertFalse(\Spatie\Permission\Models\Role::query()->whereIn('name', ['accounts_team', 'warehouse'])->exists());
+
         // a company with no chart shows the default format (user, 14 Dec 2026)
         $page = Livewire::test(\App\Filament\Pages\OrganisationChartPage::class)->set('chartCompany', (string) $company->id)->assertSee($company->name);
         $shown = $page->instance()->chartData();
