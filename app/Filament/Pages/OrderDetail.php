@@ -395,7 +395,6 @@ class OrderDetail extends Page
         $rules = [];
 
         if ($can['edit_details'] ?? false) {
-            $rules['details.do_number'] = 'required|string|max:100';
             $rules['details.expected_delivery'] = 'nullable|string|max:255';
         }
 
@@ -408,7 +407,6 @@ class OrderDetail extends Page
         }
 
         $this->validate($rules, [], [
-            'details.do_number' => 'DO number',
             'details.expected_delivery' => 'expected delivery date',
             'details.order_type' => 'payment term',
             'details.pickup_date' => 'pickup date',
@@ -427,14 +425,8 @@ class OrderDetail extends Page
 
         try {
             if ($can['edit_details'] ?? false) {
-                $do = trim((string) ($this->details['do_number'] ?? ''));
                 $delivery = trim((string) ($this->details['expected_delivery'] ?? ''));
                 $fields = [];
-
-                if ($do !== trim((string) $order->customer_do_number)) {
-                    $fields['customer_do_number'] = $do;
-                    $changes[] = 'DO number '.($order->customer_do_number ?: '—').' → '.$do;
-                }
 
                 if ($delivery !== trim((string) $order->expected_delivery_date)) {
                     $fields['expected_delivery_date'] = $delivery !== '' ? $delivery : null;

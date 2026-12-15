@@ -172,7 +172,9 @@ class CreateOrder extends Page
     /**
      * Prefills the page from an existing order (every record of it, latest versions): customer, salesperson, payment
      * term, each consignor & consignee block and its products. Nothing is created until Save; the record numbers,
-     * DO numbers, delivery dates, photos and locks are not copied, and the prices are looked up again.
+     * DO numbers, delivery dates, photos and locks are not copied. The prices are the duplicated order's (user,
+     * 15 Dec 2026: a price keyed in by hand came back as 0, as the prices were only looked up again); a product the
+     * order had no price for takes the price list's.
      */
     protected function duplicateFrom(int $id): void
     {
@@ -197,6 +199,8 @@ class CreateOrder extends Page
         $loader = new EditOrder();
         $this->form = array_merge($this->form, $loader->formFrom($enquiry, $records));
         $this->pairs = array_values(array_map(function (array $pair): array {
+            // the prices of the order duplicated, by product: put back after the price list lookup below
+            $kept = $pair['existing_prices'] ?? [];
             unset($pair['record_id'], $pair['record_number'], $pair['original_order_type'], $pair['lock_label'], $pair['lock_note'], $pair['existing_prices'], $pair['payload_index'], $pair['pickup_restore'], $pair['legacy_store_branch_id']);
             $pair['locked'] = false;
             $pair['existing_photos'] = [];
@@ -206,13 +210,27 @@ class CreateOrder extends Page
                 'unit_price' => null, 'tier' => null, 'source' => null, 'manual_price' => '', 'price_edited' => false, 'photos' => [], 'existing_photos' => [], 'base_item' => '',
             ]), $pair['items']));
 
-            return array_merge($this->pairTemplate(), $pair);
+            return array_merge($this->pairTemplate(), $pair, ['duplicated_prices' => $kept]);
         }, $loader->pairsFromRecords($records, $enquiry)));
 
         foreach ($this->pairs as $i => $pair) {
             foreach (array_keys($pair['items']) as $j) {
                 $this->refreshItemPrice($i, $j);
+
+                // the duplicated order's price in the unit price box: a change by hand when it is not the list price
+                $item = &$this->pairs[$i]['items'][$j];
+                $kept = collect($pair['duplicated_prices'] ?? [])->firstWhere('name', (string) ($item['item_name'] ?? ''));
+
+                if ($kept && $kept['price'] !== null) {
+                    $item['manual_price'] = $this->priceText((float) $kept['price']);
+                    $item['price_edited'] = ($item['unit_price'] ?? null) === null || abs((float) $kept['price'] - (float) $item['unit_price']) >= 0.005;
+                    $this->fillLineTotal($item);
+                }
+
+                unset($item);
             }
+
+            unset($this->pairs[$i]['duplicated_prices']);
         }
 
         $this->duplicatedFrom = (string) ($enquiry?->order_number ?: $order->number);

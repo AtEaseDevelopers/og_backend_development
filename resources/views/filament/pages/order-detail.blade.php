@@ -197,7 +197,6 @@
                                 <div><div class="ow-dt">Salesperson</div><div class="ow-dd">{!! $f['salesperson'] ? e($f['salesperson']) : '<span class="ow-pill ow-pill-action">Not assigned</span>' !!}</div></div>
                                 <div><div class="ow-dt">Enquiry</div><div class="ow-dd">{{ $f['enquiry_ref'] }}</div></div>
                                 <div><div class="ow-dt">Received through</div><div class="ow-dd">{{ $f['received_through'] }}</div></div>
-                                <div><div class="ow-dt">DO number</div><div class="ow-dd">{{ $f['do_number'] }}</div></div>
                                 @if ($f['pickup_date'] ?? null)
                                     <div><div class="ow-dt">Pickup date</div><div class="ow-dd">{{ $f['pickup_date'] }}</div></div>
                                 @else
@@ -321,15 +320,7 @@
                                     <div><div class="ow-dt">Salesperson / branch</div><div class="ow-dd">{{ $co['salesperson_sa'] }}</div></div>
                                     <div><div class="ow-dt">Enquiry</div><div class="ow-dd">@if ($co['enquiry_url'])<a href="{{ $co['enquiry_url'] }}" class="ow-link">{{ $co['enquiry_ref'] }}</a>@else {{ $co['enquiry_ref'] }} @endif</div></div>
                                     <div><div class="ow-dt">Received through</div><div class="ow-dd">{{ $co['received_through'] }}</div></div>
-                                    <div>
-                                        <div class="ow-dt">DO number</div>
-                                        @if ($this->editingDetails && $can['edit_details'])
-                                            <input type="text" wire:model="details.do_number" class="ow-input" maxlength="100" aria-label="DO number">
-                                            @error('details.do_number')<div class="ow-field-error">{{ $message }}</div>@enderror
-                                        @else
-                                            <div class="ow-dd">{{ $co['do_number'] }}</div>
-                                        @endif
-                                    </div>
+                                    {{-- no DO number on the order page (user, 15 Dec 2026) --}}
                                     <div>
                                         {{-- "Order type", not "Payment term" (user, 10 Dec 2026) --}}
                                         <div class="ow-dt">Order type</div>

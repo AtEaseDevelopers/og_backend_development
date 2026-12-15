@@ -3,7 +3,7 @@
 @php
     /** @var \App\Domains\Commission\Models\CommissionSlip $record */
     $record = $getRecord();
-    $lines = $record->lines()->with(['deliveryOrder:id,number', 'consignmentNote:id,number', 'driver:id,name'])->orderBy('id')->get();
+    $lines = $record->lines()->with(['consignmentNote:id,number', 'driver:id,name'])->orderBy('id')->get();
     $typeLabels = ['delivery' => 'Delivery', 'psi' => 'Pickup (PSI)', 'pso' => 'Pickup out (PSO)', 'subsheet' => 'Subsheet', 'transfer' => 'Transfer'];
     $flag = fn (bool $on) => $on ? '<span class="cs-yes">Yes</span>' : '<span class="cs-no">—</span>';
 @endphp
@@ -41,7 +41,7 @@
             <thead>
                 <tr>
                     <th class="cs-num">No.</th>
-                    <th>CSN / DO</th>
+                    <th>CSN</th>
                     <th>Type</th>
                     <th>Driver</th>
                     <th>How it is worked out</th>
@@ -58,7 +58,6 @@
                         <td class="cs-num">{{ $i + 1 }}</td>
                         <td class="cs-doc">
                             {{ $line->consignmentNote?->number ?? '—' }}@if ($line->voided_at)<span style="display:inline-block;margin-left:.35rem;padding:0 .4rem;border-radius:999px;border:1px solid rgb(203 213 225);font-size:.68rem;font-weight:600;color:rgb(100 116 139)">Void</span>@endif
-                            <span class="cs-sub">{{ $line->deliveryOrder?->number }}</span>
                         </td>
                         <td><span class="cs-type">{{ $typeLabels[$line->line_type] ?? ucfirst((string) $line->line_type) }}</span></td>
                         <td>{{ $line->driver?->name ?? '—' }}</td>
