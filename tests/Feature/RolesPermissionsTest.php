@@ -269,7 +269,18 @@ class RolesPermissionsTest extends TestCase
         $data = $chartOf()->data;
         $this->assertSame(['a', 'b', 'c'], array_column($data['nodes'], 'id'));
         $this->assertSame(['x' => 40, 'y' => 10], ['x' => $data['nodes'][0]['x'], 'y' => $data['nodes'][0]['y']]);
-        $this->assertSame([['title' => 'Director', 'name' => 'Person A'], ['title' => 'Director', 'name' => 'Person B']], $data['nodes'][0]['boxes']);
+        $this->assertSame([['id' => 'a-b0', 'title' => 'Director', 'name' => 'Person A'], ['id' => 'a-b1', 'title' => 'Director', 'name' => 'Person B']], $data['nodes'][0]['boxes']);
+
+        // a user put in a box on the user form shows there by themselves, and is gone once inactive (user, 15 Dec 2026)
+        $place = $company->id.':a-b1';
+        $this->assertSame('Director', OrgChart::positionOptions([$company])[$company->name][$place]);
+        $this->assertSame('Fleet Department · Workshop · '.str_repeat('M', 120), OrgChart::positionOptions([$company])[$company->name][$company->id.':c-g0m0']);
+        $staff = User::query()->role('counter')->firstOrFail();
+        $staff->update(['org_chart_position' => $place, 'is_active' => true]);
+        $this->assertSame(['a-b1' => [$staff->name]], (array) $page->instance()->chartData()['staff']);
+        $staff->update(['is_active' => false]);
+        $this->assertSame([], (array) $page->instance()->chartData()['staff']);
+        $staff->update(['is_active' => true]);
         $this->assertSame(0, $data['nodes'][1]['y']);
         $this->assertCount(1, $data['nodes'][1]['boxes']);
         $this->assertSame(120, mb_strlen($data['nodes'][2]['groups'][0]['members'][0]['title']));

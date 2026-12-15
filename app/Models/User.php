@@ -48,6 +48,9 @@ class User extends Authenticatable implements FilamentUser, HasTenants
         'ordering_token',
         // the Register Link allowed for this user (a super admin sets it on Master Data -> Users, 17 Nov 2026)
         'register_link_enabled',
+        // the user's box or row on the Organisation Chart, "companyId:placeId" (user, 15 Dec 2026) - see OrgChart
+        // ponytail: one place a user; a user on two companies' charts needs a table of its own
+        'org_chart_position',
     ];
 
     /** The Register Link is allowed for this user (allowed unless a super admin disabled it). */

@@ -35,6 +35,8 @@
         .og-box { min-width: 10rem; border: 1px solid rgb(51 65 85); font-size: .74rem; text-align: center; background: #fff; }
         .og-box-title { position: relative; padding: .2rem .5rem; font-weight: 700; background: rgb(226 232 240); border-bottom: 1px solid rgb(51 65 85); }
         .og-box-name { padding: .2rem .5rem; }
+        .og-staff { white-space: pre-line; }
+        .og-staff-note { display: block; font-size: .6rem; color: rgb(100 116 139); text-transform: none; }
         .og-dept { border-collapse: collapse; font-size: .72rem; min-width: 17rem; background: #fff; }
         .og-dept th { padding: .22rem .5rem; background: rgb(15 23 42); color: #fff; font-weight: 700; text-align: center; border: 1px solid rgb(15 23 42); }
         .og-dept td { position: relative; padding: .16rem .45rem; border: 1px solid rgb(51 65 85); text-align: left; white-space: nowrap; }
@@ -73,6 +75,8 @@
         window.ogChart = window.ogChart || function (data, canEdit) {
             return {
                 chart: { nodes: data.nodes, links: data.links },
+                staff: data.staff || {},   // the users put in each box or row on the user form: they show by themselves
+                names(p) { return (this.staff[p.id] || []).join('\n'); },
                 isDefault: data.default,
                 canEdit: canEdit,
                 editing: false,
@@ -166,8 +170,8 @@
                     const r = this.$refs.canvas.getBoundingClientRect();
                     const at = { id: this.uid(), x: this.snap(e.clientX - r.left - 80), y: this.snap(e.clientY - r.top - 20) };
                     this.chart.nodes.push(this.tool === 'department'
-                        ? { ...at, type: 'department', title: 'Department', groups: [{ name: '', members: [{ name: '', title: '' }] }] }
-                        : { ...at, type: 'position', boxes: [{ title: 'Position', name: '' }] });
+                        ? { ...at, type: 'department', title: 'Department', groups: [{ name: '', members: [{ id: this.uid(), name: '', title: '' }] }] }
+                        : { ...at, type: 'position', boxes: [{ id: this.uid(), title: 'Position', name: '' }] });
                     this.tool = null;
                 },
                 remove(n) {
@@ -247,8 +251,9 @@
                                                 <template x-if="! editing"><span x-text="b.title"></span></template>
                                             </div>
                                             <div class="og-box-name">
-                                                <template x-if="editing"><input class="og-in" x-model="b.name" x-bind:size="wide(b.name, 10)" placeholder="Name" maxlength="120"></template>
-                                                <template x-if="! editing"><span x-text="b.name || '—'"></span></template>
+                                                <template x-if="editing && ! names(b)"><input class="og-in" x-model="b.name" x-bind:size="wide(b.name, 10)" placeholder="Name" maxlength="120"></template>
+                                                <template x-if="! editing || names(b)"><span class="og-staff" x-text="names(b) || b.name || '—'"></span></template>
+                                                <template x-if="editing && names(b)"><span class="og-staff-note">From Users</span></template>
                                             </div>
                                         </div>
                                     </template>
@@ -270,8 +275,9 @@
                                             <template x-for="(m, mi) in g.members" :key="mi">
                                                 <tr>
                                                     <td>
-                                                        <template x-if="editing"><input class="og-in" x-model="m.name" x-bind:size="wide(m.name, 12)" placeholder="Name" maxlength="120"></template>
-                                                        <template x-if="! editing"><span x-text="m.name || '—'"></span></template>
+                                                        <template x-if="editing && ! names(m)"><input class="og-in" x-model="m.name" x-bind:size="wide(m.name, 12)" placeholder="Name" maxlength="120"></template>
+                                                        <template x-if="! editing || names(m)"><span class="og-staff" x-text="names(m) || m.name || '—'"></span></template>
+                                                        <template x-if="editing && names(m)"><span class="og-staff-note">From Users</span></template>
                                                     </td>
                                                     <td>
                                                         <template x-if="editing"><span><input class="og-in" x-model="m.title" x-bind:size="wide(m.title, 12)" placeholder="Position" maxlength="120"><button type="button" class="og-x" x-on:click.stop="g.members.splice(mi, 1)" title="Remove person">×</button></span></template>
@@ -279,10 +285,10 @@
                                                     </td>
                                                 </tr>
                                             </template>
-                                            <tr class="og-add" x-show="editing"><td colspan="2"><button type="button" x-on:click.stop="g.members.push({ name: '', title: '' })">+ Person</button></td></tr>
+                                            <tr class="og-add" x-show="editing"><td colspan="2"><button type="button" x-on:click.stop="g.members.push({ id: uid(), name: '', title: '' })">+ Person</button></td></tr>
                                         </tbody>
                                     </template>
-                                    <tbody x-show="editing"><tr class="og-add"><td colspan="2"><button type="button" x-on:click.stop="n.groups.push({ name: '', members: [{ name: '', title: '' }] })">+ Group</button></td></tr></tbody>
+                                    <tbody x-show="editing"><tr class="og-add"><td colspan="2"><button type="button" x-on:click.stop="n.groups.push({ name: '', members: [{ id: uid(), name: '', title: '' }] })">+ Group</button></td></tr></tbody>
                                 </table>
                             </template>
 

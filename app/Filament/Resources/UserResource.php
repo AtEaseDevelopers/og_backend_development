@@ -154,6 +154,15 @@ class UserResource extends Resource
                 ->dehydrated(false)
                 // an account that is only a driver or a portal customer has no staff role to pick
                 ->required(fn (?User $record): bool => ! $record?->hasAnyRole(['customer', 'driver'])),
+            // where the user shows on the Organisation Chart (user, 15 Dec 2026: no more typing names on the chart) -
+            // picked here, the name is in that box by itself, and gone once the user is inactive
+            Forms\Components\Select::make('org_chart_position')
+                ->label('Organisation chart position')
+                ->options(fn () => \App\Domains\MasterData\Models\OrgChart::positionOptions(\App\Domains\MasterData\Models\Company::query()->where('is_active', true)
+                    ->when(! auth()->user()?->isSuperadmin(), fn ($q) => $q->whereIn('id', auth()->user()?->companies()->pluck('companies.id') ?? []))
+                    ->orderBy('code')->get(['id', 'name'])))
+                ->searchable()
+                ->helperText('The user shows in this box of the Organisation Chart. Leave empty for a user who is not on the chart.'),
             Forms\Components\Toggle::make('is_active')->default(true),
             static::permissionsSection(),
         ]);

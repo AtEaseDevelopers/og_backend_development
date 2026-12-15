@@ -43,12 +43,11 @@ trait HasCompanyOrgChart
         return (string) \App\Domains\MasterData\Models\Company::query()->whereKey($this->chartCompanyId())->value('name');
     }
 
-    /** @return array{nodes: list<array>, links: list<array>, default: bool} */
+    /** @return array{nodes: list<array>, links: list<array>, default: bool, staff: array<string, list<string>>} */
     public function chartData(): array
     {
-        $own = OrgChart::query()->where('company_id', $this->chartCompanyId())->first();
-
-        return ($own ? OrgChart::clean($own->data ?? []) : OrgChart::defaultFormat()) + ['default' => $own === null];
+        // staff: the users put in each box or row on the user form - they show by themselves (user, 15 Dec 2026)
+        return OrgChart::forCompany($this->chartCompanyId()) + ['staff' => (object) OrgChart::staffOf($this->chartCompanyId())];
     }
 
     /** Save: the chart as it is on the page becomes the company's own. */
