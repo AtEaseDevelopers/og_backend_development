@@ -127,6 +127,25 @@ class PaymentSubmissionResource extends Resource
         })->all();
     }
 
+    /**
+     * The CSN numbers one payment record paid: its order's CSNs, or - a payment recorded straight away - the CSNs
+     * of its invoice and the CSN paid at the counter.
+     *
+     * @return list<string>
+     */
+    public static function csnNumbers(PaymentSubmission $one): array
+    {
+        if ($order = $one->quotation) {
+            return $order->consignmentNotes()->orderBy('id')->pluck('number')->map(fn ($n) => (string) $n)->all();
+        }
+
+        $invoice = $one->invoice;
+        $ids = ($invoice ? $invoice->lines()->whereNotNull('consignment_note_id')->pluck('consignment_note_id')->push($invoice->consignment_note_id) : collect())
+            ->push($one->payment?->consignment_note_id)->filter()->unique();
+
+        return $ids->isEmpty() ? [] : \App\Domains\Consignment\Models\ConsignmentNote::query()->whereIn('id', $ids)->orderBy('id')->pluck('number')->map(fn ($n) => (string) $n)->all();
+    }
+
     /** The Official Receipt PDF of the record's payment, once something of it is approved. */
     public static function receiptUrl(PaymentSubmission $record): ?string
     {
@@ -212,12 +231,12 @@ class PaymentSubmissionResource extends Resource
                         ->whereHas('payment.receipt', fn (Builder $r) => $r->where('number', 'like', "%{$search}%"))
                         ->orWhereIn('payment_submissions.payment_group', PaymentSubmission::query()->whereNotNull('payment_group')
                             ->whereHas('payment.receipt', fn (Builder $r) => $r->where('number', 'like', "%{$search}%"))->select('payment_group')))),
-                // the order number only (user, 9 Dec 2026; the record's Q number with its proforma under it before)
+                // the CSN numbers of what was paid, not the order number (user, 15 Dec 2026; the order number 9-15 Dec):
+                // every CSN of the payment, one under the other. A payment with no CSN (an order not yet on a CSN, an
+                // invoice without one) keeps its order / invoice number. The search still finds it by its order number
                 Tables\Columns\TextColumn::make('quotation.number')->label('Order / invoice / CSN')
-                    // every order of the payment, one under the other
-                    ->state(fn (PaymentSubmission $r) => $r->groupMembers()->map(fn (PaymentSubmission $one) => $one->documentNumber())->filter()->unique()->values()->all())
+                    ->state(fn (PaymentSubmission $r) => $r->groupMembers()->flatMap(fn (PaymentSubmission $one) => static::csnNumbers($one) ?: [$one->documentNumber()])->filter()->unique()->values()->all())
                     ->listWithLineBreaks()
-                    // no CSN tags under it (user, 14 Dec 2026; shown 12-14 Dec): the search still finds a payment by its CSN number
                     ->searchable(query: function (Builder $query, string $search) {
                         // also by the CSN number of the order (user, 10 Dec 2026): the column shows the order only
                         $orders = fn (Builder $o) => $o->where('number', 'like', "%{$search}%")->orWhereHas('portalEnquiry', fn (Builder $e) => $e->where('order_number', 'like', "%{$search}%"))
