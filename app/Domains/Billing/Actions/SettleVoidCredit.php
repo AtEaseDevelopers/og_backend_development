@@ -19,8 +19,13 @@ class SettleVoidCredit
 {
     public function __construct(private IssueCreditNote $issue) {}
 
-    /** Takes up to $amount of the customer's extra money; returns what was taken. */
-    public function use(int $customerId, float $amount, User $actor): float
+    /**
+     * Takes up to $amount of the customer's extra money; returns what was taken. $from gets each part taken:
+     * the voided order it was of, and the amount.
+     *
+     * @param  list<array{quotation_id: int, amount: float}>  $from
+     */
+    public function use(int $customerId, float $amount, User $actor, array &$from = []): float
     {
         $left = round($amount, 2);
 
@@ -28,7 +33,7 @@ class SettleVoidCredit
             return 0.0;
         }
 
-        return DB::transaction(function () use ($customerId, $left, $actor): float {
+        return DB::transaction(function () use ($customerId, $left, $actor, &$from): float {
             $taken = 0.0;
 
             foreach (CustomerCredit::query()->withoutGlobalScopes()->where('customer_id', $customerId)->usable()->orderBy('id')->lockForUpdate()->get() as $credit) {
@@ -43,6 +48,7 @@ class SettleVoidCredit
                 $credit->save();
 
                 $taken = round($taken + $part, 2);
+                $from[] = ['quotation_id' => (int) $credit->quotation_id, 'amount' => $part];
                 $left = round($left - $part, 2);
 
                 if ($left <= 0) {
@@ -52,6 +58,29 @@ class SettleVoidCredit
 
             return $taken;
         });
+    }
+
+    /**
+     * The payment the extra money of an order is of (user, 15 Dec 2026): the order's latest payment; when the order
+     * was itself paid with extra money only, the payment that money came from.
+     */
+    public static function sourcePayment(?int $quotationId): ?\App\Domains\Billing\Models\Payment
+    {
+        if (! $quotationId) {
+            return null;
+        }
+
+        $payment = \App\Domains\Billing\Models\Payment::query()->withoutGlobalScopes()->where('quotation_id', $quotationId)
+            ->where('method', '!=', \App\Enums\PaymentMethod::CustomerCredit->value)->where('status', '!=', 'cancelled')->orderByDesc('id')->first();
+
+        if ($payment) {
+            return $payment;
+        }
+
+        $earlier = \App\Domains\Billing\Models\PaymentSubmission::query()->withoutGlobalScopes()->where('quotation_id', $quotationId)
+            ->whereNotNull('source_payment_id')->orderByDesc('id')->value('source_payment_id');
+
+        return $earlier ? \App\Domains\Billing\Models\Payment::query()->withoutGlobalScopes()->find($earlier) : null;
     }
 
     /** @return list<\App\Domains\Billing\Models\CreditNote> the Credit Notes made now (none when already made) */

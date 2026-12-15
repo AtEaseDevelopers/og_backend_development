@@ -66,7 +66,8 @@ class PaymentSubmissionResource extends Resource
      */
     public static function onePerPayment(Builder $query): Builder
     {
-        return $query->where(fn (Builder $w) => $w->whereNull('payment_submissions.payment_group')
+        // extra money of a voided order is not a payment of its own (user, 15 Dec 2026): see paidFromThis()
+        return $query->whereNull('payment_submissions.source_payment_id')->where(fn (Builder $w) => $w->whereNull('payment_submissions.payment_group')
             ->orWhereRaw('payment_submissions.id = (select min(p2.id) from payment_submissions p2 where p2.payment_group = payment_submissions.payment_group)'));
     }
 
@@ -77,7 +78,12 @@ class PaymentSubmissionResource extends Resource
      */
     public static function orderRows(PaymentSubmission $record): array
     {
-        return $record->groupMembers()->map(function (PaymentSubmission $one): array {
+        // the orders paid with this payment's money as the extra money of a voided order (user, 15 Dec 2026): listed
+        // with what was used, not added to the payment's total
+        $used = $record->paidFromThis()->map(fn (PaymentSubmission $one) => [...static::orderRows($one)[0],
+            'status' => 'Extra money used · RM '.number_format((float) $one->amount, 2), 'amount' => 0.0])->all();
+
+        return [...$record->groupMembers()->map(function (PaymentSubmission $one): array {
             $order = $one->quotation;
             $documents = [];
 
@@ -124,7 +130,7 @@ class PaymentSubmissionResource extends Resource
                 'status' => (string) ($one->status?->getLabel() ?? ''),
                 'amount' => (float) $one->amount,
             ];
-        })->all();
+        })->all(), ...$used];
     }
 
     /**
@@ -235,7 +241,7 @@ class PaymentSubmissionResource extends Resource
                 // every CSN of the payment, one under the other. A payment with no CSN (an order not yet on a CSN, an
                 // invoice without one) keeps its order / invoice number. The search still finds it by its order number
                 Tables\Columns\TextColumn::make('quotation.number')->label('Order / invoice / CSN')
-                    ->state(fn (PaymentSubmission $r) => $r->groupMembers()->flatMap(fn (PaymentSubmission $one) => static::csnNumbers($one) ?: [$one->documentNumber()])->filter()->unique()->values()->all())
+                    ->state(fn (PaymentSubmission $r) => $r->groupMembers()->concat($r->paidFromThis())->flatMap(fn (PaymentSubmission $one) => static::csnNumbers($one) ?: [$one->documentNumber()])->filter()->unique()->values()->all())
                     ->listWithLineBreaks()
                     ->searchable(query: function (Builder $query, string $search) {
                         // also by the CSN number of the order (user, 10 Dec 2026): the column shows the order only
@@ -249,6 +255,8 @@ class PaymentSubmissionResource extends Resource
                             ->orWhere(fn (Builder $n) => $n->whereNull('payment_submissions.quotation_id')->whereHas('payment', $csns));
 
                         return $query->where(fn (Builder $w) => $w->where($any)
+                            // an order paid with this payment's money as extra money
+                            ->orWhereIn('payment_submissions.payment_id', PaymentSubmission::query()->whereNotNull('source_payment_id')->where($any)->select('source_payment_id'))
                             ->orWhereIn('payment_submissions.payment_group', PaymentSubmission::query()->whereNotNull('payment_group')->where($any)->select('payment_group')));
                     }),
                 Tables\Columns\TextColumn::make('customer.company_name')->label('Customer')->searchable(),

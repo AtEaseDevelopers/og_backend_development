@@ -180,6 +180,27 @@ class GenerateOrderBilling
 
         $bills = collect();
 
+        // an order paid with the customer's extra money has one Cash Bill, for all of it (user, 15 Dec 2026: the
+        // extra money and the money paid now were a Cash Bill each)
+        if ($payments->contains('method', \App\Enums\PaymentMethod::CustomerCredit->value)) {
+            $billOf = fn (Payment $payment) => Invoice::query()->where('payment_id', $payment->id)->first()
+                ?? ($payment->invoice_id ? Invoice::query()->whereKey($payment->invoice_id)->where('type', 'cash_bill')->first() : null);
+            $open = $payments->reject(fn (Payment $payment) => $billOf($payment) !== null)->values();
+            $bills = $payments->map($billOf)->filter()->unique('id')->values();
+
+            if ($open->isNotEmpty()) {
+                $main = $open->first(fn (Payment $payment) => $payment->method !== \App\Enums\PaymentMethod::CustomerCredit->value) ?? $open->first();
+                $amount = round((float) $open->sum('amount'), 2);
+                $bill = $this->createInvoice($quotation, 'cash_bill', $amount, InvoiceStatus::Paid, [
+                    ['description' => 'Cash Bill — payment for order '.$quotation->number, 'amount' => $amount],
+                ], $main);
+                Payment::query()->whereIn('id', $open->pluck('id'))->update(['invoice_id' => $bill->id]);
+                $bills->push($bill);
+            }
+
+            return $bills;
+        }
+
         foreach ($payments as $payment) {
             // its own Cash Bill, or the order's Cash Bill this payment was added to
             $existing = Invoice::query()->where('payment_id', $payment->id)->first()

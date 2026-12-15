@@ -28,7 +28,7 @@ class PaymentSubmission extends Model
         'company_id', 'branch_id', 'quotation_id', 'proforma_invoice_id', 'customer_id',
         'submitted_by', 'submitted_channel', 'amount', 'payment_date', 'method', 'bank_account',
         'reference', 'receipt_path', 'receipt_paths', 'status', 'rejection_reason',
-        'level1_by', 'level1_at', 'level2_by', 'level2_at', 'payment_id', 'remarks', 'payment_group', 'invoice_id',
+        'level1_by', 'level1_at', 'level2_by', 'level2_at', 'payment_id', 'remarks', 'payment_group', 'invoice_id', 'source_payment_id',
     ];
 
     protected function casts(): array
@@ -150,6 +150,30 @@ class PaymentSubmission extends Model
     public function payment(): BelongsTo
     {
         return $this->belongsTo(Payment::class);
+    }
+
+    /**
+     * Extra money of a voided order used on this order (user, 15 Dec 2026): the payment that money came from. Such
+     * a record has no payment number and no line of its own in Payment Records: its order is listed on the line of
+     * the payment the money came from.
+     */
+    public function sourcePayment(): BelongsTo
+    {
+        return $this->belongsTo(Payment::class, 'source_payment_id');
+    }
+
+    /**
+     * The records of other orders paid with money of this payment (extra money of a voided order).
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, self>
+     */
+    public function paidFromThis(): \Illuminate\Database\Eloquent\Collection
+    {
+        $payments = $this->groupMembers()->pluck('payment_id')->filter();
+
+        return $payments->isEmpty()
+            ? $this->newCollection()
+            : static::query()->whereIn('source_payment_id', $payments)->where('status', PaymentSubmissionStatus::Approved)->orderBy('id')->get();
     }
 
     public function method(): ?PaymentMethod

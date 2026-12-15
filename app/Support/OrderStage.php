@@ -156,9 +156,10 @@ class OrderStage
         $latest = $submissions->sortByDesc('id')->first();
         $outstanding = max(0, $total - $paid);
         // how the money was paid (user, 15 Dec 2026): each method used, in the order paid - "Cash / eWallet" for a first
-        // payment by cash and a second by eWallet; the customer's extra money of a voided order is "Extra money"
+        // payment by cash and a second by eWallet; the customer's extra money of a voided order is the method that
+        // money was paid with ("Extra money" when its payment is not known)
         $paidBy = $submissions->reject(fn ($s) => $s->status === PaymentSubmissionStatus::Rejected)->sortBy('id')
-            ->map(fn ($s) => $s->method())->filter()->unique(fn (PaymentMethod $m) => $m->value)
+            ->map(fn ($s) => ($s->source_payment_id ? PaymentMethod::tryFrom((string) $s->sourcePayment?->method) : null) ?? $s->method())->filter()->unique(fn (PaymentMethod $m) => $m->value)
             ->map(fn (PaymentMethod $m) => $m === PaymentMethod::CustomerCredit ? 'Extra money' : $m->getLabel())->implode(' / ') ?: $method;
 
         if ($paid + 0.005 >= $total && $total > 0 && $paid > 0) {

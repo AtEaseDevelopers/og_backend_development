@@ -67,14 +67,17 @@ class RecordPayment
             ]);
 
             $receiptType = $data['receipt_type'] ?? 'official';
-            Receipt::query()->create([
-                'number' => $this->numbering->next($branchId, DocumentType::Receipt),
-                'source_branch_id' => $branchId,
-                'payment_id' => $payment->id,
-                'customer_id' => $payment->customer_id,
-                'amount' => $amount,
-                'type' => $receiptType,
-            ]);
+
+            if (empty($data['no_receipt'])) {
+                Receipt::query()->create([
+                    'number' => $this->numbering->next($branchId, DocumentType::Receipt),
+                    'source_branch_id' => $branchId,
+                    'payment_id' => $payment->id,
+                    'customer_id' => $payment->customer_id,
+                    'amount' => $amount,
+                    'type' => $receiptType,
+                ]);
+            }
 
             if ($csn) {
                 $this->updateCsnPaymentStatus($csn, $amount, $data['method'] ?? null);

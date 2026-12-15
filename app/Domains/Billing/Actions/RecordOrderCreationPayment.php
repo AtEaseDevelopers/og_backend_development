@@ -67,20 +67,33 @@ class RecordOrderCreationPayment
                     recordedByStaff: true,
                 )->fresh();
 
+                $from = [];
+
                 if ($creditPay > 0) {
-                    $creditPay = $this->voidCredit->use((int) $confirmed->customer_id, $creditPay, $actor);
+                    $creditPay = $this->voidCredit->use((int) $confirmed->customer_id, $creditPay, $actor, $from);
                     $creditBudget = round($creditBudget - $creditPay, 2);
                 }
 
                 if ($creditPay > 0) {
-                    $fromCredit = $this->submit->execute($confirmed, [
-                        'amount' => $creditPay,
-                        'method' => \App\Enums\PaymentMethod::CustomerCredit->value,
-                        'payment_date' => $payment['payment_date'] ?? now()->toDateString(),
-                        'payment_group' => $payment['payment_group'] ?? null,
-                        'remarks' => 'Extra money of a voided order used. Recorded when the order was created.',
-                    ], $actor, 'admin');
-                    $creditResult = $this->review->approve($fromCredit, $actor);
+                    // not a payment of its own (user, 15 Dec 2026): the money is of the voided order's payment, so
+                    // the record keeps that payment (no new payment number, not a line of Payment Records) and
+                    // stays out of the group of the money paid now
+                    foreach ($from as $part) {
+                        $source = SettleVoidCredit::sourcePayment($part['quotation_id']);
+                        $fromCredit = $this->submit->execute($confirmed, [
+                            'amount' => $part['amount'],
+                            'method' => \App\Enums\PaymentMethod::CustomerCredit->value,
+                            'payment_date' => $payment['payment_date'] ?? now()->toDateString(),
+                            'payment_group' => $source ? null : ($payment['payment_group'] ?? null),
+                            'remarks' => 'Extra money of a voided order used. Recorded when the order was created.',
+                        ], $actor, 'admin');
+
+                        if ($source) {
+                            $fromCredit->forceFill(['source_payment_id' => $source->id])->saveQuietly();
+                        }
+
+                        $creditResult = $this->review->approve($fromCredit->fresh(), $actor);
+                    }
 
                     if ($pay <= 0) {
                         $billing = $creditResult['billing'] ?? null;

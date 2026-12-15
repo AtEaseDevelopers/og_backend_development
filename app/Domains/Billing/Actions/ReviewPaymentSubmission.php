@@ -92,6 +92,8 @@ class ReviewPaymentSubmission
                 'remarks' => trim(($submission->remarks ?? '').' '.($remarks ?? '')) ?: null,
                 'status' => 'completed',
                 'receipt_type' => 'official',
+                // extra money of a voided order: the payment number is the one of the payment it came from
+                'no_receipt' => (bool) $submission->source_payment_id,
             ], $actor);
 
             $submission->update([
