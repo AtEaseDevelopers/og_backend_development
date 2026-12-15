@@ -95,7 +95,12 @@ class JobSheetController extends Controller
                 ...collect(DriverTaskPayload::RELATIONS)->map(fn ($r) => 'deliveryOrders.'.$r)->all(),
             ])
             ->where('driver_id', $driverId)
-            ->when($date, fn ($q) => $q->whereDate('operating_date', $date))
+            // a failed delivery stays with the driver until it is delivered, back at the warehouse or reassigned
+            // (client, 16 Dec 2026): its job shows on the days after too, so the driver can try again
+            ->when($date, fn ($q) => $q->where(fn ($w) => $w->whereDate('operating_date', $date)
+                ->when($date >= now()->toDateString(), fn ($x) => $x->orWhere(fn ($o) => $o->whereDate('operating_date', '<', $date)
+                    ->whereHas('deliveryOrders', fn ($d) => $d->where('status', \App\Enums\DeliveryOrderStatus::Failed->value)
+                        ->whereHas('failedDelivery', fn ($f) => $f->whereNull('received_at')->whereNull('replacement_do_id')))))))
             ->orderBy('trip_no')
             ->orderBy('id');
     }
