@@ -41,7 +41,9 @@ class CsnDocumentData
                 'number' => $csn->number,
                 'issued_at' => $csn->issued_at,
                 'do_number' => $csn->do_number ?: $csn->deliveryOrder?->number,
-                'invoice_number' => $csn->invoice?->number ?: $csn->proformaInvoice?->number,
+                // the order's Proforma when the CSN has none of its own (client, 18 Dec 2026: an order with several
+                // consignees has one Proforma, linked to its first CSN only, so the other CSNs printed "—")
+                'invoice_number' => $csn->invoice?->number ?: ($csn->proformaInvoice?->number ?: $csn->quotation?->proformaInvoice?->number),
                 'lorry_number' => $csn->deliveryOrder?->lorry?->registration_no,
                 'job_sheet_number' => $csn->deliveryOrder?->jobSheet?->number ?: $csn->job_no,
                 // the QR carries the CSN number (user, 30 Oct 2026: scanned into the search fields); the old token QRs still work

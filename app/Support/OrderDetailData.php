@@ -394,7 +394,7 @@ class OrderDetailData
                         'title' => 'Drop-off · '.($order->toLocation?->name ?? $d->city ?? $d->consignee_name).($order->consignee_name ? ' · '.$order->consignee_name : ''),
                         'sub' => trim(($type ? (DropOffType::tryFrom((string) $type)?->getLabel() ?? ucfirst((string) $type)).' · ' : '').($order->drop_off_location ?: ($d->address !== $d->consignee_name ? $d->address : ($order->consignee_name ?: $d->consignee_name)))),
                     ];
-                })->all(),
+                })->concat($this->furtherConsignees($order))->all(),
             ],
             'linked' => $this->linkedRecords($order),
             'attachments' => $this->orderAttachments($order, $enquiry),
@@ -406,6 +406,27 @@ class OrderDetailData
                 'last_activity' => ($order->statusLogs->sortByDesc('created_at')->first()?->created_at ?? $order->updated_at)?->format('d M Y · H:i') ?? '—',
             ],
         ];
+    }
+
+    /**
+     * Consignee 2, 3 ... of a record with Multiple consignees (client, 18 Dec 2026: the order page showed the first
+     * consignee only): a drop-off line each, with its area, name, DO number, PIC and address.
+     *
+     * @return list<array{title: string, sub: string}>
+     */
+    private function furtherConsignees(Quotation $order): array
+    {
+        $stops = \App\Support\OrderStops::split($order->stops, ['name' => $order->consignee_name, 'location' => $order->drop_off_location])['dropoff_stops'];
+        $areas = \App\Domains\MasterData\Models\Location::query()->whereIn('id', collect($stops)->pluck('location_id')->filter()->all())->pluck('name', 'id');
+
+        return collect($stops)->map(fn (array $stop) => [
+            'title' => 'Drop-off · '.collect([$areas[$stop['location_id'] ?? null] ?? null, $stop['name'] ?? null])->filter()->implode(' · '),
+            'sub' => collect([
+                filled($stop['do_number'] ?? null) ? 'DO '.$stop['do_number'] : null,
+                $this->contactLine($stop['pic_name'] ?? null, $stop['pic_phone'] ?? null),
+                $stop['location'] ?? null,
+            ])->filter()->implode(' · '),
+        ])->values()->all();
     }
 
     /**
