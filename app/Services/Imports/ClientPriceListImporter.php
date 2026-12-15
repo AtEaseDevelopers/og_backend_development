@@ -595,7 +595,8 @@ class ClientPriceListImporter
             ] + $bands;
         } else {
             // "Weight * 0.14": priced per kg, the quantity is the weight in kg
-            $name = $this->productName($item, $bands).($perKg ? ' (per kg)' : '');
+            // a band from 1 ton up is priced per ton (client, 16 Dec 2026): named so, the file's rate kept per ton
+            $name = $this->productName($item, $bands).($perKg ? ((float) ($bands['min_weight'] ?? 0) >= 1000 ? ' (per ton)' : ' (per kg)') : '');
             $key = strtolower($name);
             $result['products'][$key] ??= [
                 'name' => $name,
