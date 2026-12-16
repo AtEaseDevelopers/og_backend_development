@@ -185,6 +185,7 @@ class CreateAdminOrder
                     'pickup_date' => $pair['pickup_date'] ?? null,
                     'lorry_id' => $pair['lorry_id'] ?? null,
                     'transfer_code_id' => $pair['transfer_code_id'] ?? null,
+                    'csn_assignments' => $pair['csn_assignments'] ?? null,
                     'instructions' => $pair['instructions'] ?? null,
                     'admin_notes' => $pair['admin_notes'] ?? null,
                     'stops' => $pair['stops'] ?? null,

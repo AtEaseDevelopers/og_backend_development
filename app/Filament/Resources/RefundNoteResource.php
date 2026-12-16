@@ -43,16 +43,18 @@ class RefundNoteResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('number')->searchable()->sortable(),
-                Tables\Columns\TextColumn::make('created_at')->dateTime('d/m/Y H:i')->sortable(),
-                Tables\Columns\TextColumn::make('customer.company_name')->label('Customer')->searchable(),
-                Tables\Columns\TextColumn::make('quotation.number')->label('Order'),
+                // values stacked in a cell so the table needs no sideways scroll and View / PDF stay in sight
+                // (client, 18 Dec 2026): the date under the number, the order under the customer
+                Tables\Columns\TextColumn::make('number')->searchable()->sortable()
+                    ->description(fn (RefundNote $r) => $r->created_at?->format('d/m/Y H:i')),
+                Tables\Columns\TextColumn::make('customer.company_name')->label('Customer')->searchable()->wrap()
+                    ->description(fn (RefundNote $r) => $r->quotation?->number),
                 Tables\Columns\TextColumn::make('amount')->money('MYR'),
-                Tables\Columns\TextColumn::make('knock_off_invoice_number')->label('Knock-off invoice')->placeholder('—'),
-                Tables\Columns\TextColumn::make('bank_account')->placeholder('—'),
+                Tables\Columns\TextColumn::make('knock_off_invoice_number')->label('Knock-off invoice')->placeholder('—')
+                    ->description(fn (RefundNote $r) => $r->bank_account ? 'Bank: '.$r->bank_account : null),
                 Tables\Columns\TextColumn::make('remarks')->label('Remarks')->limit(40)->tooltip(fn (RefundNote $r) => $r->remarks)->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
-                Tables\Columns\TextColumn::make('status')->badge()->color(fn ($state) => $state === 'completed' ? 'success' : 'warning'),
-                Tables\Columns\TextColumn::make('autocount_sync_status')->label('AutoCount')->badge()->color('gray'),
+                Tables\Columns\TextColumn::make('status')->badge()->color(fn ($state) => $state === 'completed' ? 'success' : 'warning')
+                    ->description(fn (RefundNote $r) => $r->autocount_sync_status ? 'AutoCount: '.$r->autocount_sync_status : null),
             ])
             ->defaultSort('created_at', 'desc')
             ->filters([

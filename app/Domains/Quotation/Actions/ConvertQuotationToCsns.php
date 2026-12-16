@@ -208,6 +208,26 @@ class ConvertQuotationToCsns
             return $notes;
         });
 
+        // a lorry and a transfer code per CSN (client, 16 Dec 2026): the first CSN takes the first row, and so on
+        if (is_array($quotation->csn_assignments)) {
+            foreach ($notes->values() as $n => $csn) {
+                $row = $quotation->csn_assignments[$n] ?? [];
+                $code = filled($row['transfer_code_id'] ?? null) ? \App\Domains\MasterData\Models\TransferCode::query()->find($row['transfer_code_id']) : null;
+
+                if ($code) {
+                    try {
+                        app(\App\Domains\Dispatch\Actions\ChangeCsnTransferCode::class)->execute($csn->fresh(), $code, $actor);
+                    } catch (\Throwable $e) {
+                        report($e);
+                    }
+                }
+
+                $this->assignChosenLorry($quotation, collect([$csn]), $actor, $row['lorry_id'] ?? null);
+            }
+
+            return $notes;
+        }
+
         // the transfer code picked in Create order's window (user, 10 Dec 2026) goes on the CSN first, so a lorry
         // picked with it opens that code's job
         if ($quotation->transfer_code_id && ($code = \App\Domains\MasterData\Models\TransferCode::query()->find($quotation->transfer_code_id))) {
@@ -232,9 +252,11 @@ class ConvertQuotationToCsns
      *
      * @param  Collection<int, ConsignmentNote>  $notes
      */
-    private function assignChosenLorry(Quotation $quotation, Collection $notes, User $actor): void
+    private function assignChosenLorry(Quotation $quotation, Collection $notes, User $actor, int|string|null $lorryId = null): void
     {
-        $lorry = $quotation->lorry_id ? \App\Domains\MasterData\Models\Lorry::query()->find($quotation->lorry_id) : null;
+        // $lorryId: the lorry of one CSN (a lorry per CSN, client 16 Dec 2026); without it, the order's own lorry
+        $lorryId = func_num_args() > 3 ? $lorryId : $quotation->lorry_id;
+        $lorry = $lorryId ? \App\Domains\MasterData\Models\Lorry::query()->find($lorryId) : null;
 
         if (! $lorry || $notes->isEmpty()) {
             return;

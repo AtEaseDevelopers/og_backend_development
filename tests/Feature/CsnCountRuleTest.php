@@ -113,5 +113,40 @@ class CsnCountRuleTest extends TestCase
         // loose goods, 1 consignee: 1 CSN
         $order->stops = null;
         $this->assertCount(1, (fn () => $this->units($order, $lines))->call(app(ConvertQuotationToCsns::class)));
+
+        // a lorry and a transfer code per CSN (client, 16 Dec 2026): 2 chartered lorries = 2 rows under Expected
+        // delivery date; the first CSN goes on the first row's lorry, the second is left for later with a code
+        $truck = \App\Domains\MasterData\Models\Lorry::query()->create(['company_id' => $company->id, 'branch_id' => $kl->id, 'registration_no' => 'TST 1001', 'status' => 'available', 'is_active' => true]);
+        $code = \App\Domains\MasterData\Models\TransferCode::query()->create(['code' => 'ZQ', 'name' => 'Test ZQ', 'type' => 'transfer', 'is_active' => true]);
+        $page = Livewire::test(CreateOrder::class)
+            ->set('orders.0.form.customer_id', (string) $customer->id)
+            ->set('orders.0.form.salesperson_id', (string) $sales->id)
+            ->set($p.'service_type', 'pickup')
+            ->set($p.'consignee_name', 'ZEBRA HARDWARE')
+            ->set($p.'drop_off_location', 'Lot 5, Jalan Contoh, 41000 Klang')
+            ->set($p.'to_location_id', (string) $to->id)
+            ->set($p.'customer_do_number', 'DO-9')
+            ->set($p.'items.0.kind', Uom::LORRY)
+            ->set($p.'items.0.sub_category', 'Chartered Lorry')
+            ->set($p.'items.0.catalog_key', 'uom:'.$lorry->id)
+            ->set($p.'items.0.quantity', 2);
+        $this->assertCount(2, $page->instance()->csnRows($page->get('orders.0.pairs.0')));
+        $page->assertSee('Lorry and transfer code')
+            ->set($p.'csn_assign.0.lorry_id', (string) $truck->id)
+            ->set($p.'csn_assign.1.transfer_code', 'ZQ')
+            ->call('saveAndPrint')->assertHasNoErrors();
+        $order = Quotation::query()->latest('id')->firstOrFail();
+        $this->assertSame([['lorry_id' => $truck->id, 'transfer_code_id' => null], ['lorry_id' => null, 'transfer_code_id' => $code->id]], $order->csn_assignments);
+        $notes = $csns($order);
+        $this->assertCount(2, $notes);
+        $this->assertSame($truck->id, $notes[0]->fresh()->deliveryOrder?->lorry_id);
+        $this->assertNull($notes[1]->fresh()->deliveryOrder);
+        $this->assertNull($notes[0]->fresh()->transfer_code_id);
+        $this->assertSame($code->id, $notes[1]->fresh()->transfer_code_id);
+
+        // one chartered lorry: one row; a record of loose goods with one consignee has no such fields (the window asks)
+        $this->assertCount(1, $page->instance()->csnRows(['items' => [['kind' => Uom::LORRY, 'item_name' => 'X', 'quantity' => 1]]]));
+        $this->assertSame([], $page->instance()->csnRows(['consignee_name' => 'A', 'items' => [['kind' => 'uom', 'item_name' => 'Carton', 'quantity' => 3]]]));
+        $this->assertCount(2, $page->instance()->csnRows(['consignee_name' => 'A', 'multi_dropoff' => true, 'dropoff_stops' => [['name' => 'B', 'location' => 'Somewhere', 'do_number' => '1']], 'items' => [['kind' => 'uom', 'item_name' => 'Carton', 'quantity' => 3]]]));
     }
 }

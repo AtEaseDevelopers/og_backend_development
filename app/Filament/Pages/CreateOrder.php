@@ -1652,6 +1652,8 @@ class CreateOrder extends Page
             'lorry_id' => '',
             // the transfer code (its letter) picked in the window on create (user, 10 Dec 2026); blank = none
             'transfer_code' => '',
+            // a lorry and a transfer code per CSN of the record (client, 16 Dec 2026): rows as csnRows() lists them
+            'csn_assign' => [],
             // Driver notes (printed on the CSN) and Admin notes (internal), user 27 Oct 2026
             'instructions' => '',
             'admin_notes' => '',
@@ -2197,7 +2199,14 @@ class CreateOrder extends Page
                     $size[$dim.'_max'] = '';
                 }
 
-                $item = array_merge($item, $size);
+                // the size chosen is the product of the row (client, 16 Dec 2026): a size without a limit on a side
+                // (a pallet from 1001 kg, per ton, has no height) leaves that side empty, and was never found by its size
+                $item = array_merge($item, $size, ['picked_band' => (int) $band->id]);
+            }
+
+            // another product, or a size typed in full: the size chosen from the list no longer stands
+            if (in_array($m[3], ['kind', 'sub_category'], true)) {
+                unset($item['picked_band']);
             }
 
             // sub-category "Others" (user, 25 Oct 2026): a product not in the system, named and priced on this order
@@ -2260,6 +2269,13 @@ class CreateOrder extends Page
             } else {
                 // a Measurement row: the size band its size and weight fit is the product
                 $product = $this->measurementProduct($item);
+
+                // the size chosen from the list, while the sizes typed are not complete enough to find a band
+                if (! $product && $this->measurementSize($item) === null && filled($item['picked_band'] ?? null)) {
+                    $product = Uom::query()->whereIn('id', $this->offeredProductIds())->where('category', Uom::MEASUREMENT)
+                        ->where('sub_category', trim((string) ($item['sub_category'] ?? '')))->find((int) $item['picked_band']);
+                }
+
                 $catalogKey = $product ? 'uom:'.$product->id : '';
 
                 if ($catalogKey !== (string) ($item['catalog_key'] ?? '')) {
@@ -2766,6 +2782,53 @@ class CreateOrder extends Page
             unset($this->pairs[$index]['pickup_stops'][$stop]['pics_extra'][$row]);
             $this->pairs[$index]['pickup_stops'][$stop]['pics_extra'] = array_values($this->pairs[$index]['pickup_stops'][$stop]['pics_extra']);
         }
+    }
+
+    /**
+     * The CSNs a record will make when each can have its own lorry and transfer code (client, 16 Dec 2026): the
+     * record has a chartered lorry (one CSN per lorry), or several consignees of loose goods (one CSN per consignee).
+     * The fields show under Expected delivery date. Empty = no such fields: the window of "Save order" asks instead.
+     *
+     * @param  array<string, mixed>  $pair
+     * @return list<string> a label per CSN, in the order the CSNs are made
+     */
+    public function csnRows(array $pair): array
+    {
+        if ($this->isQuote() || $this->isEditing() || ($pair['consignee_mode'] ?? '') === 'store') {
+            return [];
+        }
+
+        $consignees = [trim((string) ($pair['consignee_name'] ?? '')), ...array_map(
+            fn (array $stop) => trim((string) ($stop['name'] ?? '')),
+            ! empty($pair['multi_dropoff']) ? \App\Support\OrderStops::clean((array) ($pair['dropoff_stops'] ?? [])) : [],
+        )];
+        $lorries = [];
+
+        foreach ((array) ($pair['items'] ?? []) as $item) {
+            if ($this->itemKind($item) !== Uom::LORRY || blank($item['item_name'] ?? null)) {
+                continue;
+            }
+
+            $count = (float) ($item['quantity'] ?? 1);
+
+            // a part of a lorry: one CSN for the record, as when the CSNs are made
+            if ($count < 1 || abs($count - round($count)) > 0.0001) {
+                return ['CSN 1 · '.$item['item_name']];
+            }
+
+            array_push($lorries, ...array_fill(0, (int) round($count), (string) $item['item_name']));
+        }
+
+        if ($lorries !== []) {
+            // one lorry carries every consignee on one CSN
+            return count($lorries) < 2
+                ? ['CSN 1 · '.$lorries[0]]
+                : array_map(fn (string $name, int $n) => 'CSN '.($n + 1).' · Lorry '.($n + 1).' · '.$name, $lorries, array_keys($lorries));
+        }
+
+        return count($consignees) < 2
+            ? []
+            : array_map(fn (string $name, int $n) => 'CSN '.($n + 1).' · Consignee '.($n + 1).($name !== '' ? ' · '.$name : ''), $consignees, array_keys($consignees));
     }
 
     /** "+ Add PIC" on Consignee 2, 3 ... as on Consignee 1 (client, 18 Dec 2026). */
@@ -3399,6 +3462,9 @@ class CreateOrder extends Page
             'pairs.*.pickup_date' => 'nullable|date|after_or_equal:today',
             'pairs.*.lorry_id' => 'nullable|exists:lorries,id',
             'pairs.*.transfer_code' => 'nullable|string|max:20',
+            'pairs.*.csn_assign' => 'nullable|array',
+            'pairs.*.csn_assign.*.transfer_code' => 'nullable|string|max:20',
+            'pairs.*.csn_assign.*.lorry_id' => 'nullable|exists:lorries,id',
             'pairs.*.drop_off_type' => 'required|in:'.implode(',', array_keys(DropOffType::options())),
             'pairs.*.items' => 'required|array|min:1',
             'pairs.*.items.*.item_name' => 'required|string|max:255',
@@ -3481,6 +3547,10 @@ class CreateOrder extends Page
         $storeRow = $store && filled($pair['store_id'] ?? null) ? Store::query()->find($pair['store_id']) : null;
         $toLocationId = filled($pair['to_location_id'] ?? null) ? (int) $pair['to_location_id'] : null;
         $pickup = $text($pair['pickup_location'] ?? null);
+        $csnRows = $this->csnRows($pair);
+        $codeId = fn (mixed $code) => filled($code)
+            ? \App\Domains\MasterData\Models\TransferCode::query()->where('is_active', true)->where('code', (string) $code)->value('id')
+            : null;
 
         return [
             'consignor_name' => $text($pair['consignor_name'] ?? null),
@@ -3504,10 +3574,13 @@ class CreateOrder extends Page
             'expected_delivery_date' => $text($pair['expected_delivery_date'] ?? null),
             // a Customer Drop Off has no pickup (user, 19 Nov 2026): no field on the form, its date is the order's day
             'pickup_date' => $store ? today()->toDateString() : $text($pair['pickup_date'] ?? null),
-            'lorry_id' => filled($pair['lorry_id'] ?? null) ? (int) $pair['lorry_id'] : null,
-            'transfer_code_id' => filled($pair['transfer_code'] ?? null)
-                ? \App\Domains\MasterData\Models\TransferCode::query()->where('is_active', true)->where('code', (string) $pair['transfer_code'])->value('id')
-                : null,
+            // a record with the per-CSN fields (csnRows) keeps a row per CSN instead of the one lorry / code
+            'lorry_id' => $csnRows === [] && filled($pair['lorry_id'] ?? null) ? (int) $pair['lorry_id'] : null,
+            'transfer_code_id' => $csnRows === [] ? $codeId($pair['transfer_code'] ?? null) : null,
+            'csn_assignments' => $csnRows === [] ? null : array_map(fn (int $n) => [
+                'lorry_id' => filled($pair['csn_assign'][$n]['lorry_id'] ?? null) ? (int) $pair['csn_assign'][$n]['lorry_id'] : null,
+                'transfer_code_id' => $codeId($pair['csn_assign'][$n]['transfer_code'] ?? null),
+            ], array_keys($csnRows)),
             'instructions' => $text($pair['instructions'] ?? null),
             'admin_notes' => $text($pair['admin_notes'] ?? null),
             // Consignee 1 (the record's own consignee, PICs joined) is saved as the first drop-off stop

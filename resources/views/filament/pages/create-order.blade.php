@@ -856,6 +856,40 @@
                     </div>
                 </div>
 
+                {{-- a chartered lorry, or several consignees (client, 16 Dec 2026): the lorry and the transfer code are set
+                     here, a row per CSN the record will make, both optional; such a record is not asked in the window --}}
+                @php $csnRows = ($editing || $isQuote) ? [] : $this->csnRows($pair); @endphp
+                @if ($csnRows !== [])
+                    @php $csnCodes = \App\Filament\Resources\ConsignmentNoteResource::transferCodeOptions(); @endphp
+                    <div style="margin-top:.85rem" wire:key="ow-o{{ $oi }}-pair-{{ $i }}-csn-assign">
+                        <div class="ow-label-row"><label style="font-weight:700">Lorry and transfer code</label><span class="ow-note">Optional · can be set on the CSN later</span></div>
+                        @foreach ($csnRows as $cn => $csnLabel)
+                            @php $cm = "orders.{$oi}.pairs.{$i}.csn_assign.{$cn}"; @endphp
+                            <div class="ow-fgrid ow-fgrid-2" style="margin-top:.4rem" wire:key="ow-o{{ $oi }}-pair-{{ $i }}-csn-assign-{{ $cn }}">
+                                <div class="ow-field">
+                                    <label for="{{ $fieldId }}-csn-lorry-{{ $cn }}">{{ $csnLabel }} · Lorry</label>
+                                    <select id="{{ $fieldId }}-csn-lorry-{{ $cn }}" wire:model="{{ $cm }}.lorry_id" class="ow-select">
+                                        <option value="">— Assign later —</option>
+                                        @foreach ($assignLorries as $id => $label)
+                                            <option value="{{ $id }}">{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error($ep.'pairs.'.$i.'.csn_assign.'.$cn.'.lorry_id')<div class="ow-field-error">{{ $message }}</div>@enderror
+                                </div>
+                                <div class="ow-field">
+                                    <label for="{{ $fieldId }}-csn-code-{{ $cn }}">Transfer code</label>
+                                    <select id="{{ $fieldId }}-csn-code-{{ $cn }}" wire:model="{{ $cm }}.transfer_code" class="ow-select">
+                                        <option value="">— None —</option>
+                                        @foreach ($csnCodes as $code => $label)
+                                            <option value="{{ $code }}">{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+
                 <div class="ow-table-wrap" style="margin-top:.9rem">
                     <table class="ow-price-table ow-products">
                         <thead>
@@ -1440,7 +1474,21 @@
                         default => $copy['submit'],
                     };
                 @endphp
-                <button type="button" @if ($editing || $isQuote) wire:click="save" @else x-data x-on:click="$dispatch('og-assign-open', { then: 'save' })" @endif wire:loading.attr="disabled" class="ow-btn ow-btn-primary">{{ $submit }}</button>
+                @php
+                    // the records the window asks about: those without the lorry and transfer code fields of their own
+                    $assignRows = [];
+                    if (! $editing && ! $isQuote) {
+                        foreach ($this->orders as $aoi => $aorder) {
+                            foreach (array_values($aorder['pairs'] ?? []) as $ai => $apair) {
+                                if ($this->csnRows($apair) === []) {
+                                    $assignRows[] = ['oi' => $aoi, 'i' => $ai, 'label' => (count($this->orders) > 1 ? 'Order '.($aoi + 1).' · ' : '').'Record '.($ai + 1),
+                                        'name' => trim((string) ($apair['consignee_name'] ?? ''))];
+                                }
+                            }
+                        }
+                    }
+                @endphp
+                <button type="button" @if ($editing || $isQuote || $assignRows === []) wire:click="save" @else x-data x-on:click="$dispatch('og-assign-open', { then: 'save' })" @endif wire:loading.attr="disabled" class="ow-btn ow-btn-primary">{{ $submit }}</button>
                 @endif
                 @if (! $editing && ! $isQuote)
                     {{-- the customer at the counter with the goods (client, 1 Nov 2026): one click confirms, records the Cash
@@ -1490,13 +1538,7 @@
     @if (! $editing && ! $isQuote)
         @php
             $assignCodes = \App\Filament\Resources\ConsignmentNoteResource::transferCodeOptions();
-            $assignRows = [];
-            foreach ($this->orders as $aoi => $aorder) {
-                foreach (array_values($aorder['pairs'] ?? []) as $ai => $apair) {
-                    $assignRows[] = ['oi' => $aoi, 'i' => $ai, 'label' => (count($this->orders) > 1 ? 'Order '.($aoi + 1).' · ' : '').'Record '.($ai + 1),
-                        'name' => trim((string) ($apair['consignee_name'] ?? ''))];
-                }
-            }
+            $assignRows = $assignRows ?? [];
         @endphp
         <div x-data="{ open: false, then: 'save',
                        run() { this.open = false; if (this.then === 'print') { $dispatch('og-assign-print') } else { $wire.save() } } }"

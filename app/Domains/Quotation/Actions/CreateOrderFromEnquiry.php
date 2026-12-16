@@ -130,6 +130,9 @@ class CreateOrderFromEnquiry
                     'pickup_date' => filled($pair['pickup_date'] ?? null) ? $pair['pickup_date'] : null,
                     // the lorry chosen on Create order (client, 23 Nov 2026): the CSN goes on it when created
                     'lorry_id' => filled($pair['lorry_id'] ?? null) ? (int) $pair['lorry_id'] : null,
+                    // the transfer code of Create order (user, 10 Dec 2026), and a lorry / code per CSN (client, 16 Dec 2026)
+                    'transfer_code_id' => filled($pair['transfer_code_id'] ?? null) ? (int) $pair['transfer_code_id'] : null,
+                    'csn_assignments' => is_array($pair['csn_assignments'] ?? null) ? array_values($pair['csn_assignments']) : null,
                     'from_location_id' => $pair['from_location_id'] ?? ($consignor['from_location_id'] ?? null),
                     'consignor_brn' => $pair['consignor_brn'] ?? ($consignor['consignor_brn'] ?? $enquiry->customer?->brn),
                     'customer_address' => $pair['customer_address'] ?? ($consignor['customer_address'] ?? $enquiry->customer?->address),
