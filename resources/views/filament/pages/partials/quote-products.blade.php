@@ -108,9 +108,13 @@
                         <option value="other">Others</option>
                     </select>
                     @if (($pairs[$pl]['to_location_id'] ?? '') === 'other')
-                        <span style="display:flex;gap:.35rem;margin-top:.3rem" x-data="{ name: '' }">
-                            <input type="text" x-model="name" maxlength="150" class="ow-input" placeholder="Place name" aria-label="Place name of drop-off {{ $pn + 1 }}" x-init="$nextTick(() => $el.focus())" x-on:keydown.enter.prevent="name.trim() && $wire.otherLocation({{ $oi }}, {{ $pl }}, name)">
-                            <button type="button" class="ow-btn-link" x-on:click="name.trim() && $wire.otherLocation({{ $oi }}, {{ $pl }}, name)">Add</button>
+                        {{-- typed, not chosen (user, 16 Dec 2026): who the price is for and where, so the place says which consignee /
+                             consignor and location it means - kept as the area "ABC SDN BHD - NILAI" --}}
+                        <span style="display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.3rem;align-items:center" x-data="{ party: '', place: '', get name() { return [this.party.trim(), this.place.trim()].filter(Boolean).join(' - ') } }">
+                            <input type="text" x-model="party" maxlength="90" class="ow-input" style="flex:1 1 11rem" placeholder="Consignee / consignor name" aria-label="Consignee or consignor of drop-off {{ $pn + 1 }}" x-init="$nextTick(() => $el.focus())" x-on:keydown.enter.prevent="name && $wire.otherLocation({{ $oi }}, {{ $pl }}, name)">
+                            <input type="text" x-model="place" maxlength="55" class="ow-input" style="flex:1 1 8rem" placeholder="Location (e.g. Nilai)" aria-label="Location of drop-off {{ $pn + 1 }}" x-on:keydown.enter.prevent="name && $wire.otherLocation({{ $oi }}, {{ $pl }}, name)">
+                            <button type="button" class="ow-btn-link" x-on:click="name && $wire.otherLocation({{ $oi }}, {{ $pl }}, name)">Add</button>
+                            <span class="ow-note" style="flex:1 1 100%" x-show="name" x-text="'Will show as: ' + name"></span>
                         </span>
                     @endif
                     @error($ep.'pairs.'.$pl.'.to_location_id')<div class="ow-field-error">{{ $message }}</div>@enderror
