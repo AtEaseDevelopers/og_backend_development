@@ -1466,7 +1466,7 @@ class CreateOrder extends Page
     /** @return array<string, string> */
     public function dropOffTypeOptions(): array
     {
-        return DropOffType::options();
+        return \App\Support\DropOffTypes::options();
     }
 
     /**
@@ -3246,7 +3246,7 @@ class CreateOrder extends Page
         $listed = $uom
             ? $uom->rateTiers()->where('customer_code', $code)->with('location:id,name')->orderBy('location_id')->orderBy('min_qty')->get()
                 ->map(fn (UomRateTier $tier) => [
-                    'destination' => ($tier->location?->name ?? '—').(($tier->drop_off_type ?? 'default') !== DropOffType::Default->value ? ' · '.(DropOffType::tryFrom((string) $tier->drop_off_type)?->getLabel() ?? $tier->drop_off_type) : ''),
+                    'destination' => ($tier->location?->name ?? '—').(($tier->drop_off_type ?? 'default') !== DropOffType::Default->value ? ' · '.(\App\Support\DropOffTypes::label((string) $tier->drop_off_type)) : ''),
                     'uom' => 'Qty '.$tier->rangeLabel().($tier->fixed_charge !== null && (float) $tier->fixed_charge > 0 ? ' · RM '.number_format((float) $tier->fixed_charge, 2).' fixed +' : ''),
                     'price' => (float) $tier->price,
                     'min_charge' => $tier->drop_off_min_charge !== null ? (float) $tier->drop_off_min_charge : null,
@@ -3476,7 +3476,7 @@ class CreateOrder extends Page
             'pairs.*.csn_assign' => 'nullable|array',
             'pairs.*.csn_assign.*.transfer_code' => 'nullable|string|max:20',
             'pairs.*.csn_assign.*.lorry_id' => 'nullable|exists:lorries,id',
-            'pairs.*.drop_off_type' => 'required|in:'.implode(',', array_keys(DropOffType::options())),
+            'pairs.*.drop_off_type' => 'required|in:'.implode(',', array_keys(\App\Support\DropOffTypes::options())),
             'pairs.*.items' => 'required|array|min:1',
             'pairs.*.items.*.item_name' => 'required|string|max:255',
             'pairs.*.items.*.quantity' => 'required|integer|min:1',

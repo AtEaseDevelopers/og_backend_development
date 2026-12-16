@@ -27,15 +27,24 @@ class DropOffMinCharge extends Model
 
         static::creating(function (self $row): void {
             $row->branch_id ??= \App\Support\CurrentCompany::branchId();
+            // a type is added by its name (client, 17 Dec 2026): Jetty is kept as "jetty"; a built-in type has its name
+            if (blank($row->drop_off_type)) {
+                $row->drop_off_type = \App\Support\DropOffTypes::valueForName((string) $row->name);
+            }
+            if (blank($row->name)) {
+                $row->name = DropOffType::tryFrom((string) $row->drop_off_type)?->getLabel() ?? \Illuminate\Support\Str::headline((string) $row->drop_off_type);
+            }
         });
+
+        static::saved(fn () => \App\Support\DropOffTypes::flush());
+        static::deleted(fn () => \App\Support\DropOffTypes::flush());
     }
 
-    protected $fillable = ['branch_id', 'drop_off_type', 'minimum_charge', 'is_active', 'remarks'];
+    protected $fillable = ['branch_id', 'drop_off_type', 'name', 'minimum_charge', 'is_active', 'remarks'];
 
     protected function casts(): array
     {
         return [
-            'drop_off_type' => DropOffType::class,
             'minimum_charge' => 'decimal:2',
             'is_active' => 'boolean',
         ];

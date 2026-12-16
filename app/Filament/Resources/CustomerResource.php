@@ -419,7 +419,7 @@ class CustomerResource extends Resource
                 'category' => $category,
                 'category_label' => Uom::CATEGORIES[$category] ?? 'Measurement',
                 'sub_category' => (string) ($uom?->sub_category ?? ''),
-                'drop_off' => DropOffType::tryFrom((string) $row['drop_off_type'])?->getLabel() ?? DropOffType::Default->getLabel(),
+                'drop_off' => \App\Support\DropOffTypes::label((string) $row['drop_off_type']),
                 'ranges' => UomPriceRows::rangeLines($row),
                 'minimums' => array_values(array_filter([
                     $row['pickup_min_charge'] !== null ? 'Pick-up '.$money($row['pickup_min_charge']) : null,

@@ -204,12 +204,18 @@ class QuotePdfController
         $columns = [];
         $groups = [];
         $lorry = [];
-
         foreach ((array) $quote->pairs as $pair) {
             $destination = strtoupper((string) ($locations[$pair['to_location_id'] ?? 0] ?? '-'));
-            $columns[$destination] = true;
             $dropOff = (string) (($pair['drop_off_type'] ?? '') ?: 'default');
-            $dropLabel = $dropOff !== 'default' ? strtoupper((string) (\App\Enums\DropOffType::tryFrom($dropOff)?->getLabel() ?? $dropOff)) : null;
+            $dropLabel = $dropOff !== 'default' ? strtoupper((string) (\App\Support\DropOffTypes::label($dropOff))) : null;
+
+            // a Construction Site row is not a block of the table (client, 17 Dec 2026): its minimum prints at the bottom,
+            // as the pick-up minimum does. The row and its prices stay on the quotation and are used on an order.
+            if ($dropOff === 'construction') {
+                continue;
+            }
+
+            $columns[$destination] = true;
 
             foreach ($pair['items'] ?? [] as $item) {
                 // Courier (the quotation's font) has no ≤ or –: written as the original does (< and -)

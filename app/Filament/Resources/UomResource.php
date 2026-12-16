@@ -307,7 +307,7 @@ class UomResource extends Resource
                 ...($hasDropOffMinimum ? [$money('drop_off_min_charge', $minimumLabels['drop_off_min_charge'])->placeholder('None')] : []),
                 Forms\Components\Select::make('drop_off_type')
                     ->label('Drop-off type')
-                    ->options(DropOffType::options())
+                    ->options(\App\Support\DropOffTypes::options())
                     ->default(DropOffType::Default->value)
                     ->selectablePlaceholder(false)
                     ->live()
@@ -347,7 +347,7 @@ class UomResource extends Resource
             return 'New price row';
         }
 
-        $type = DropOffType::tryFrom((string) ($state['drop_off_type'] ?? ''))?->getLabel() ?? DropOffType::Default->getLabel();
+        $type = \App\Support\DropOffTypes::label((string) ($state['drop_off_type'] ?? ''));
 
         return implode(' · ', array_filter([$location, $type, implode(', ', UomPriceRows::rangeLines($state))]));
     }

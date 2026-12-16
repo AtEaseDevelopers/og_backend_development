@@ -68,7 +68,7 @@ class EnquiryController extends Controller
                 'address' => OrderFormOptions::storeAddress($store),
             ])->values()->all(),
             'declaration' => PortalEnquiry::DECLARATION,
-            'dropOffTypes' => DropOffType::options(),
+            'dropOffTypes' => \App\Support\DropOffTypes::options($selectedBranch?->id ?? $customer?->branch_id),
             'defaultOrderType' => $customer?->default_order_type ?? ($customer?->is_credit ? OrderType::Term->value : OrderType::Cash->value),
             'savedConsignees' => $this->savedConsignees($customer),
             'customerDefaults' => [
@@ -232,7 +232,7 @@ class EnquiryController extends Controller
             'orders.*.destinations.*.postcode' => ['nullable', 'string'],
             'orders.*.destinations.*.state' => ['nullable', 'string'],
             'orders.*.destinations.*.city' => ['nullable', 'string'],
-            'orders.*.destinations.*.drop_off_type' => ['required', Rule::in(array_keys(DropOffType::options()))],
+            'orders.*.destinations.*.drop_off_type' => ['required', 'string', 'max:30'],
             'orders.*.destinations.*.maps_url' => ['nullable', 'url', 'max:500'],
             'orders.*.destinations.*.special_requirements' => ['nullable', 'string'],
             'orders.*.items' => ['required', 'array', 'min:1'],
@@ -314,7 +314,7 @@ class EnquiryController extends Controller
             'payload' => is_array($enquiry->payload) ? $enquiry->payload : [],
             'number' => $number,
             'kinds' => Uom::CATEGORIES,
-            'dropOffTypes' => DropOffType::options(),
+            'dropOffTypes' => \App\Support\DropOffTypes::options(),
         ])->setPaper('a4'))->stream($number.'.pdf');
     }
 

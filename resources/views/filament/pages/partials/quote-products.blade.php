@@ -326,6 +326,9 @@
                                         @foreach ($this->dropOffTypesFor($pairs, $t) as $value => $label)
                                             <option value="{{ $value }}">{{ $label }}</option>
                                         @endforeach
+                                        {{-- a type that is not on the list yet (user, 17 Dec 2026): last in the list, in grey; it
+                                             opens a small window for its name and minimum charge (newDropOffTypeAction) --}}
+                                        <option value="__new" data-og-add>+ New drop-off type</option>
                                     </select>
                                 </label>
                                 @if ($moreTypes)

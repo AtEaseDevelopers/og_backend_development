@@ -568,11 +568,11 @@ class ClientPriceListImporter
             ? 'lorry'
             : ($category === 'item' ? 'item' : 'measurement');
 
-        $type = DropOffType::fromLabel($row['drop_off_type'] ?? null);
+        $type = \App\Support\DropOffTypes::fromLabel($row['drop_off_type'] ?? null);
 
         if (! $type) {
             $result['warnings'][] = "{$where}: Drop-Off Type \"{$row['drop_off_type']}\" is not a known type · priced as Default";
-            $type = DropOffType::Default;
+            $type = DropOffType::Default->value;
         }
 
         [$tiers, $perKg] = $this->tiers($row, $where, $result['warnings']);
@@ -619,7 +619,7 @@ class ClientPriceListImporter
             'location' => $location,
             'customer_code' => $customerCode !== '' ? $customerCode : null,
             'branch' => $branch,
-            'drop_off_type' => $type->value,
+            'drop_off_type' => $type,
             'pickup_location' => $this->text($row['pickup_location'] ?? null) ?: null,
             'pickup_min_charge' => $this->number($row['pickup_min_charge'] ?? null),
             'construction_min_charge' => $this->number($row['construction_min_charge'] ?? null),

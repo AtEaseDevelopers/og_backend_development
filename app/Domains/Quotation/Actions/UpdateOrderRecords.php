@@ -941,7 +941,7 @@ class UpdateOrderRecords
             ?? ($this->headerChanged($data, 'service_type')
                 ? ($headerService ?? $order->service_type?->value)
                 : ($order->service_type?->value ?? $headerService));
-        $dropOffType = DropOffType::tryFrom((string) ($pair['drop_off_type'] ?? ''))?->value ?? DropOffType::Default->value;
+        $dropOffType = \App\Support\DropOffTypes::value((string) ($pair['drop_off_type'] ?? ''));
 
         $fields = [];
         foreach (array_keys(self::PAIR_FIELDS) as $key) {
@@ -1323,7 +1323,7 @@ class UpdateOrderRecords
             'store_id' => Store::query()->whereKey($value)->value('name') ?? (string) $value,
             'order_type' => OrderType::tryFrom((string) $value)?->getLabel() ?? (string) $value,
             'service_type' => ServiceType::tryFrom((string) $value)?->getLabel() ?? (string) $value,
-            'drop_off_type' => DropOffType::tryFrom((string) $value)?->getLabel() ?? ucfirst((string) $value),
+            'drop_off_type' => \App\Support\DropOffTypes::label((string) $value),
             default => (string) $value,
         };
 

@@ -46,9 +46,24 @@ class DropOffMinChargeResource extends Resource
             Forms\Components\Section::make()->schema([
                 // per company (user, 28 Oct 2026): the row belongs to the company switched to at the top
                 Forms\Components\Hidden::make('branch_id')->default(fn () => \App\Support\CurrentCompany::branchId()),
-                Forms\Components\Select::make('drop_off_type')
-                    ->options(DropOffType::options())
-                    ->required(),
+                // the type is typed (client, 17 Dec 2026: staff add a type such as Jetty); it then shows wherever a
+                // drop-off type is chosen. One name once per company.
+                Forms\Components\TextInput::make('name')
+                    ->label('Drop off type')
+                    ->required()
+                    ->maxLength(60)
+                    ->rule(fn (?DropOffMinCharge $record) => function (string $attribute, mixed $value, \Closure $fail) use ($record): void {
+                        $name = mb_strtolower(trim((string) $value));
+                        $taken = DropOffMinCharge::query()
+                            ->when($record, fn ($query) => $query->whereKeyNot($record->getKey()))
+                            ->get(['name', 'drop_off_type'])
+                            ->contains(fn (DropOffMinCharge $row) => mb_strtolower(trim((string) $row->name)) === $name
+                                || (! $record && $row->drop_off_type === \App\Support\DropOffTypes::valueForName((string) $value)));
+
+                        if ($name === 'default' || $taken) {
+                            $fail('This drop-off type is already on the list.');
+                        }
+                    }),
                 Forms\Components\TextInput::make('minimum_charge')->numeric()->prefix('RM')->required(),
                 Forms\Components\Toggle::make('is_active')->default(true),
                 Forms\Components\TextInput::make('remarks')->columnSpanFull(),
@@ -63,7 +78,7 @@ class DropOffMinChargeResource extends Resource
             ->recordUrl(fn ($record): string => static::getUrl('view', ['record' => $record]))
             ->columns([
                 // no Company column (the list is already the company's own rows) and no Remarks column (user, 9 Dec 2026)
-                Tables\Columns\TextColumn::make('drop_off_type')->badge(),
+                Tables\Columns\TextColumn::make('name')->label('Drop off type')->badge()->searchable(),
                 Tables\Columns\TextColumn::make('minimum_charge')->money('MYR'),
                 Tables\Columns\IconColumn::make('is_active')->boolean(),
             ])

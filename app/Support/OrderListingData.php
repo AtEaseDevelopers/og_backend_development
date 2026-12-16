@@ -579,7 +579,7 @@ class OrderListingData
     /** @return array<string, string> */
     public static function dropOffTypeOptions(): array
     {
-        return ['' => 'All'] + DropOffType::options();
+        return ['' => 'All'] + \App\Support\DropOffTypes::options();
     }
 
     /** @return array<string, string> */

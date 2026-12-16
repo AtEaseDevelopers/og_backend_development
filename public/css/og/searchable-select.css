@@ -168,6 +168,33 @@
     cursor: not-allowed;
 }
 
+/* an option that adds a new record (data-og-add): a grey bar that stays at the foot of the list while it scrolls */
+.og-ss-option.is-add {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin-top: 0.25rem;
+    border-top: 1px solid rgb(var(--gray-300, 214, 211, 209));
+    border-radius: 0;
+    background: rgb(var(--gray-200, 231, 229, 228));
+    color: rgb(var(--gray-700, 68, 64, 60));
+    font-weight: 600;
+}
+
+.og-ss-option.is-add.is-active {
+    background: rgb(var(--gray-300, 214, 211, 209));
+}
+
+.dark .og-ss-option.is-add {
+    border-top-color: rgb(var(--gray-500, 120, 113, 108));
+    background: rgb(var(--gray-700, 68, 64, 60));
+    color: rgb(var(--gray-100, 245, 245, 244));
+}
+
+.dark .og-ss-option.is-add.is-active {
+    background: rgb(var(--gray-600, 87, 83, 78));
+}
+
 .og-ss-check {
     flex: none;
     width: 1rem;

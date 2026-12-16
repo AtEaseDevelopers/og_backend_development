@@ -414,7 +414,7 @@ class EditOrder extends CreateOrder
                 'drop_off_location' => trim((string) ($q->drop_off_location ?? '')),
                 'customer_do_number' => (string) ($q->customer_do_number ?? ''),
                 'expected_delivery_date' => (string) ($q->expected_delivery_date ?? ''),
-                'drop_off_type' => DropOffType::tryFrom((string) $type)?->value ?? DropOffType::Default->value,
+                'drop_off_type' => \App\Support\DropOffTypes::value((string) $type),
                 'existing_photos' => $this->recordPhotos($q, $enquiry),
                 'instructions' => UpdateOrderRecords::instructionsFromNotes($q->notes),
                 'admin_notes' => (string) ($q->admin_notes ?? ''),
@@ -529,7 +529,7 @@ class EditOrder extends CreateOrder
                 'drop_off_location' => $dropOff,
                 'customer_do_number' => (string) ($d['customer_do_number'] ?? $enquiry->customer_do_number ?? ''),
                 'expected_delivery_date' => (string) (array_key_exists('expected_delivery_date', $d) ? ($d['expected_delivery_date'] ?? '') : ($enquiry->preferred_delivery_date?->format('d/m/Y') ?? '')),
-                'drop_off_type' => DropOffType::tryFrom((string) ($d['drop_off_type'] ?? ''))?->value ?? DropOffType::Default->value,
+                'drop_off_type' => \App\Support\DropOffTypes::value((string) ($d['drop_off_type'] ?? '')),
                 // photos saved for this block on the order form before photos were kept per product (shown read-only)
                 'existing_photos' => $this->photoList(array_values(array_filter($d['attachments'] ?? [], 'is_array'))),
                 'instructions' => (string) (array_key_exists('instructions', $d) ? ($d['instructions'] ?? '') : ($i === 0 ? ($enquiry->special_requirements ?? '') : '')),

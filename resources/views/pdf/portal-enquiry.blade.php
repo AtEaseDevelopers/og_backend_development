@@ -120,7 +120,7 @@
 
     <h2>Drop-off</h2>
     @forelse ($destinations as $i => $destination)
-        @php $dropLabel = $dropOffTypes[$destination['drop_off_type'] ?? ''] ?? ($destination['drop_off_type'] ?? null); @endphp
+        @php $dropLabel = filled($destination['drop_off_type'] ?? null) ? \App\Support\DropOffTypes::label($destination['drop_off_type']) : null; @endphp
         <div class="block">
             <div><strong>Drop-off {{ $i + 1 }}@if (! empty($destination['consignee_name'])) — {{ $destination['consignee_name'] }}@endif</strong></div>
             @if ($dropLabel)<div class="muted">{{ $dropLabel }}</div>@endif

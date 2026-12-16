@@ -96,7 +96,7 @@ class QuoteExtraCharges
         $used = array_unique(array_map(fn ($pair) => (string) (($pair['drop_off_type'] ?? '') ?: 'default'), $pairs));
         $lines = [];
 
-        foreach (\App\Enums\DropOffType::options() as $type => $label) {
+        foreach (\App\Support\DropOffTypes::options() as $type => $label) {
             // only the construction site minimum has a tick (user, 9 Dec 2026): any other type's is printed whenever
             // it has an amount
             // the construction site minimum needs a Construction Site row in section 2 and its tick (user, 10 Dec 2026)
@@ -154,7 +154,7 @@ class QuoteExtraCharges
             $several = count($amounts[$row['location'].'|'.$row['type']]) > 1;
             $place = mb_strtoupper((string) ($names[$row['location']] ?? '—'));
             $product = $several && $row['product'] !== '' ? mb_strtoupper($row['product']) : null;
-            $label = 'DROP OFF '.$place.' · '.mb_strtoupper((string) (\App\Enums\DropOffType::options()[$row['type']] ?? \Illuminate\Support\Str::headline($row['type'])))
+            $label = 'DROP OFF '.$place.' · '.mb_strtoupper((string) (\App\Support\DropOffTypes::options()[$row['type']] ?? \Illuminate\Support\Str::headline($row['type'])))
                 .($product ? ' ('.$product.')' : '');
             $lines[$label.'|'.$row['amount']] = ['label' => $label, 'amount' => $row['amount']] + ($parts ? ['place' => $place, 'type' => $row['type'], 'product' => $product] : []);
         }

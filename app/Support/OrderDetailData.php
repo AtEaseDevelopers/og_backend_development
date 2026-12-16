@@ -272,7 +272,7 @@ class OrderDetailData
                 'payment_method' => PaymentMethod::tryFrom((string) $enquiry->payment_method)?->getLabel(),
                 'pickup' => ['title' => app(OrderListingData::class)->cityFromAddress($enquiry->pickup_address) ?? ($enquiry->branch?->name ?? 'Pickup'), 'sub' => $enquiry->pickup_address ?: '—'],
                 'destinations' => $destinations->map(fn (array $d, int $i) => [
-                    'title' => trim(($d['city'] ?? $d['consignee_name'] ?? 'Area '.($i + 1)).(filled($d['drop_off_type'] ?? null) ? ' · '.(DropOffType::tryFrom((string) $d['drop_off_type'])?->getLabel() ?? ucfirst((string) $d['drop_off_type'])) : '')),
+                    'title' => trim(($d['city'] ?? $d['consignee_name'] ?? 'Area '.($i + 1)).(filled($d['drop_off_type'] ?? null) ? ' · '.(\App\Support\DropOffTypes::label((string) $d['drop_off_type'])) : '')),
                     'sub' => collect([$d['consignee_name'] ?? null, $d['address'] ?? null, $d['postcode'] ?? null, $d['state'] ?? null])->filter()->implode(', ') ?: '—',
                 ])->all(),
                 'items' => $items->map(fn (array $item) => [
@@ -392,7 +392,7 @@ class OrderDetailData
 
                     return [
                         'title' => 'Drop-off · '.($order->toLocation?->name ?? $d->city ?? $d->consignee_name).($order->consignee_name ? ' · '.$order->consignee_name : ''),
-                        'sub' => trim(($type ? (DropOffType::tryFrom((string) $type)?->getLabel() ?? ucfirst((string) $type)).' · ' : '').($order->drop_off_location ?: ($d->address !== $d->consignee_name ? $d->address : ($order->consignee_name ?: $d->consignee_name)))),
+                        'sub' => trim(($type ? (\App\Support\DropOffTypes::label((string) $type)).' · ' : '').($order->drop_off_location ?: ($d->address !== $d->consignee_name ? $d->address : ($order->consignee_name ?: $d->consignee_name)))),
                     ];
                 })->concat($this->furtherConsignees($order))->all(),
             ],

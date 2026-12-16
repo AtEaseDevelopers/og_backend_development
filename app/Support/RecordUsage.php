@@ -30,6 +30,8 @@ class RecordUsage
     private const BY_VALUE = [
         'customers' => [['uom_rate_tiers', 'customer_code', 'code']],
         'uoms' => [['consignment_note_lines', 'uom', 'code'], ['quotation_lines', 'uom', 'code']],
+        // a drop-off type chosen on a price row, an order or a CSN stays (17 Dec 2026)
+        'drop_off_min_charges' => [['uom_rate_tiers', 'drop_off_type', 'drop_off_type'], ['quotation_destinations', 'drop_off_type', 'drop_off_type'], ['consignment_notes', 'drop_off_type', 'drop_off_type']],
         'transfer_codes' => [['subsheets', 'transfer_code', 'code'], ['job_sheets', 'transfer_code', 'code']],
     ];
 

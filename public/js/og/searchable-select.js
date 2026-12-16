@@ -94,6 +94,8 @@
                 tag: (opt.dataset.ogTag || '').trim(),
                 tagTone: (opt.dataset.ogTagTone || '').trim(),
                 sub: (opt.dataset.ogSub || '').replace(/\s+/g, ' ').trim(),
+                // an option that adds a new record instead of choosing one (data-og-add): shown set apart, in grey
+                add: opt.dataset.ogAdd !== undefined,
                 key: null, // folded label (and second line), computed on the first search
             });
         }
@@ -434,6 +436,10 @@
 
             if (item.value === '') {
                 row.classList.add('is-placeholder');
+            }
+
+            if (item.add) {
+                row.classList.add('is-add');
             }
 
             if (item.disabled) {

@@ -120,7 +120,7 @@
             : ($quotation->drop_off_location ?: ($quotation->consignee_address ?: $quotation->destinations->sortBy('sequence')->first()?->address));
         $destination = $quotation->toLocation?->name ?? $quotation->destinations->sortBy('sequence')->first()?->city;
         $dropOffType = collect($quotation->destination_types ?? [])->first()['drop_off_type'] ?? $quotation->destinations->first()?->drop_off_type;
-        $dropOffLabel = $dropOffType && $dropOffType !== 'default' ? (\App\Enums\DropOffType::tryFrom((string) $dropOffType)?->getLabel() ?? ucfirst((string) $dropOffType)) : null;
+        $dropOffLabel = $dropOffType && $dropOffType !== 'default' ? (\App\Support\DropOffTypes::label((string) $dropOffType)) : null;
         $stops = \App\Support\OrderStops::split($quotation->stops);
         // a pick-up / drop-off point's lines: party (PIC · tel), address, DO
         $stopLines = function (array $stop, ?string $fallbackName) use ($address3): string {

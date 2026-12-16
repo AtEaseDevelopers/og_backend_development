@@ -160,7 +160,7 @@ class PriceListRates
     private function pick(Collection $rows, ?int $customerId, ?string $dropOffType, ?int $branchId): array
     {
         $code = $this->customerCode($customerId);
-        $type = DropOffType::tryFrom((string) $dropOffType)?->value ?? DropOffType::Default->value;
+        $type = \App\Support\DropOffTypes::value((string) $dropOffType);
         $types = array_values(array_unique([$type, DropOffType::Default->value]));
         $branchId ??= CurrentCompany::branchId();
 

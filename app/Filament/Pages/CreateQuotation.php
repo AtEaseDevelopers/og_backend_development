@@ -104,7 +104,7 @@ class CreateQuotation extends CreateOrder
                     'type' => trim((Uom::CATEGORIES[$kind] ?? '').(filled($item['sub_category'] ?? null) && ! in_array($item['sub_category'], ['__new__'], true) ? ' · '.$item['sub_category'] : ''), ' ·'),
                     'pickup' => filled($pair['from_location_id'] ?? null) ? ($locations[$pair['from_location_id']] ?? null) : null,
                     'dropoff' => filled($pair['to_location_id'] ?? null) ? ($locations[$pair['to_location_id']] ?? null) : null,
-                    'drop_off_type' => \App\Enums\DropOffType::tryFrom((string) ($pair['drop_off_type'] ?? ''))?->getLabel() ?? \App\Enums\DropOffType::Default->getLabel(),
+                    'drop_off_type' => \App\Support\DropOffTypes::label((string) ($pair['drop_off_type'] ?? '')),
                     'size' => $size($item),
                     'charges' => array_filter([
                         'Pick-up minimum' => $money($special['pickup_min_charge'] ?? null),
@@ -494,7 +494,7 @@ class CreateQuotation extends CreateOrder
     {
         $used = array_unique(array_map(fn ($pair) => (string) (($pair['drop_off_type'] ?? '') ?: 'default'), $pairs));
 
-        return array_diff_key(array_intersect_key(\App\Enums\DropOffType::options(), array_flip($used)), ['default' => 1, 'construction' => 1]);
+        return array_diff_key(array_intersect_key(\App\Support\DropOffTypes::options(), array_flip($used)), ['default' => 1, 'construction' => 1]);
     }
 
     /** Section 3 shows the construction site minimum box only when a drop-off of section 2 is a Construction Site. */
@@ -957,6 +957,82 @@ class CreateQuotation extends CreateOrder
         $this->updatedOrders((string) $location->id, $order.'.pairs.'.$row.'.to_location_id');
     }
 
+    /** The row's drop-off type before '+ New drop-off type' was chosen: it stays until the new type is added. */
+    public string $typeBeforeNew = '';
+
+    public function updatingOrders(mixed $value, string $key): void
+    {
+        if ($value === '__new' && preg_match('/^(\d+)\.pairs\.(\d+)\.drop_off_type$/', $key, $m)) {
+            $this->typeBeforeNew = (string) ($this->orders[(int) $m[1]]['pairs'][(int) $m[2]]['drop_off_type'] ?? '');
+        }
+
+        parent::updatingOrders($value, $key);
+    }
+
+    /** The small window of '+ New drop-off type' (user, 17 Dec 2026): the type's name and its minimum charge. */
+    public function newDropOffTypeAction(): Action
+    {
+        return Action::make('newDropOffType')
+            ->modalHeading('New drop-off type')
+            ->modalWidth(MaxWidth::Small)
+            ->modalSubmitActionLabel('Add')
+            ->form([
+                \Filament\Forms\Components\TextInput::make('name')->label('Drop-off type')->placeholder('e.g. Jetty')->required()->maxLength(60)->autofocus(),
+                \Filament\Forms\Components\TextInput::make('minimum_charge')->label('Minimum charge (RM)')->numeric()->minValue(0)->default(0)->prefix('RM'),
+            ])
+            ->action(function (array $data, array $arguments): void {
+                $this->newDropOffType((int) ($arguments['order'] ?? 0), (int) ($arguments['row'] ?? -1), (string) $data['name'], $data['minimum_charge'] ?? null);
+            });
+    }
+
+    /**
+     * '+ New drop-off type' at the end of a Drop-off type list (user, 17 Dec 2026): its name and minimum charge. The
+     * type is a row of Master Data > Drop-off Min Charges (found by its name when it is there already, switched on
+     * again when it was off) and is the row's drop-off type.
+     */
+    public function newDropOffType(int $order, int $row, string $name, $minimum = null): void
+    {
+        abort_if($this->viewOnly, 403);
+
+        $name = mb_substr(trim((string) preg_replace('/\s+/', ' ', $name)), 0, 60);
+
+        if ($name === '' || ! isset($this->orders[$order]['pairs'][$row])) {
+            return;
+        }
+
+        if (filled($minimum) && (! is_numeric($minimum) || (float) $minimum < 0)) {
+            \Filament\Notifications\Notification::make()->danger()->title('The minimum charge must be a number, 0 or more.')->send();
+
+            return;
+        }
+
+        $value = \App\Support\DropOffTypes::fromLabel($name) ?? \App\Support\DropOffTypes::valueForName($name);
+
+        if ($value === '' || $value === DropOffType::Default->value) {
+            $value = DropOffType::Default->value;
+        } else {
+            $type = \App\Domains\MasterData\Models\DropOffMinCharge::query()->where('drop_off_type', $value)->first();
+
+            if (! $type) {
+                \App\Domains\MasterData\Models\DropOffMinCharge::query()->create(['drop_off_type' => $value, 'name' => $name, 'minimum_charge' => filled($minimum) ? (float) $minimum : 0, 'is_active' => true]);
+            } elseif (! $type->is_active) {
+                $type->update(['is_active' => true] + (filled($minimum) ? ['minimum_charge' => (float) $minimum] : []));
+            }
+        }
+
+        // the product has this type on another row already: this row takes the first type still free
+        $pairs = $this->orders[$order]['pairs'];
+        $free = $this->dropOffTypesFor($pairs, $row);
+
+        if (! isset($free[$value])) {
+            \Filament\Notifications\Notification::make()->warning()->title('This product already has a row for '.\App\Support\DropOffTypes::label($value).'.')->send();
+            $value = (string) (array_key_first($free) ?? DropOffType::Default->value);
+        }
+
+        $this->orders[$order]['pairs'][$row]['drop_off_type'] = $value;
+        $this->updatedOrders($value, $order.'.pairs.'.$row.'.drop_off_type');
+    }
+
     /** "+ Add pickup location": another pickup of the quotation, with its own extra charges. */
     public function addPickup(): void
     {
@@ -1388,6 +1464,14 @@ class CreateQuotation extends CreateOrder
 
         // 'Others' on a drop-off location: nothing to price until its place name is added (otherLocation)
         if ($value === 'other' && preg_match('/^\d+\.to_location_id$/', $key)) {
+            return;
+        }
+
+        // '+ New drop-off type': the row keeps its type, a small window asks for the new type (newDropOffTypeAction)
+        if ($value === '__new' && preg_match('/^(\d+)\.drop_off_type$/', $key, $new)) {
+            $this->pairs[(int) $new[1]]['drop_off_type'] = $this->typeBeforeNew ?: DropOffType::Default->value;
+            $this->mountAction('newDropOffType', ['order' => $this->activeOrder, 'row' => (int) $new[1]]);
+
             return;
         }
 

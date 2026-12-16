@@ -56,7 +56,7 @@ class QuoteChangeLog
             $from = (string) ($locations[$pair['from_location_id'] ?? null] ?? '');
             $to = (string) ($locations[$pair['to_location_id'] ?? null] ?? '');
             $type = (string) ($pair['drop_off_type'] ?? '');
-            $typeLabel = $type === '' ? '' : (DropOffType::tryFrom($type)?->getLabel() ?? Str::headline($type));
+            $typeLabel = $type === '' ? '' : (\App\Support\DropOffTypes::label($type));
 
             foreach ((array) ($pair['items'] ?? [[]]) as $item) {
                 $item = (array) $item;

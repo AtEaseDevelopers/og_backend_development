@@ -296,7 +296,7 @@ class SpecialPriceExport
                 'min_weight' => $uom?->min_weight,
                 'max_weight' => $uom?->max_weight,
                 'drop_off_location' => (string) ($row['location'] ?? ''),
-                'drop_off_type_label' => DropOffType::tryFrom((string) $row['drop_off_type'])?->getLabel() ?? DropOffType::Default->getLabel(),
+                'drop_off_type_label' => \App\Support\DropOffTypes::label((string) $row['drop_off_type']),
                 'product_name' => (string) ($uom?->name ?? ''),
             ];
         })->sortBy([

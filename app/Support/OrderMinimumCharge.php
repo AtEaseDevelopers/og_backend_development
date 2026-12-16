@@ -41,7 +41,7 @@ class OrderMinimumCharge
     public function forDestination(?int $customerId, string $location, ?string $dropOffType, ?string $serviceType, array $lines, int $extraConsignees = 0, ?int $branchId = null): array
     {
         $minimums = ['pickup' => 0.0, 'construction' => 0.0, 'drop_off' => 0.0, 'type' => 0.0];
-        $labels = self::LABELS + ['type' => (DropOffType::tryFrom((string) $dropOffType)?->getLabel() ?? 'Drop-off type').' minimum'];
+        $labels = self::LABELS + ['type' => (\App\Support\DropOffTypes::label((string) $dropOffType)).' minimum'];
         $extraUnit = 0.0;
         $subtotal = 0.0;
         $pending = false;

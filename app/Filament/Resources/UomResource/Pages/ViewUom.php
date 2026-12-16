@@ -150,14 +150,14 @@ class ViewUom extends ViewRecord
             ->sortBy(fn (Collection $set, string $key) => [str_starts_with($key, '|') ? 0 : 1, $key])
             ->map(function (Collection $set) use ($names) {
                 $first = $set->first();
-                $type = DropOffType::tryFrom((string) $first->drop_off_type) ?? DropOffType::Default;
+                $type = \App\Support\DropOffTypes::value($first->drop_off_type);
                 $code = $first->customer_code;
                 $title = $code
                     ? 'Special price · '.$code.' '.($names[$code] ?? '(not a customer yet)')
                     : 'Default price';
 
-                if ($type !== DropOffType::Default) {
-                    $title .= ' · '.$type->getLabel().' drop-off';
+                if ($type !== DropOffType::Default->value) {
+                    $title .= ' · '.\App\Support\DropOffTypes::label($type).' drop-off';
                 }
 
                 $minimums = collect([
