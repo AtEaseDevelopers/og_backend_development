@@ -158,6 +158,11 @@ class UomResource extends Resource
                         ->helperText('The prices below are RM per ton (1,500 kg at RM 130 = RM 195), not RM per kg.')
                         ->visible(fn (Forms\Get $get): bool => (bool) $get('priced_per_kg'))
                         ->default(false)->inline(false),
+                    // a cable drum (client, 16 Dec 2026, Question 6): the minimum of its diameter is for each drum
+                    $lorry ? null : Forms\Components\Toggle::make('min_charge_per_piece')
+                        ->label('Minimum is per piece')
+                        ->helperText('The Drop-off minimum of the prices below is the least ONE piece costs (a cable drum, by its diameter), not the least of the whole order.')
+                        ->default(false)->inline(false),
                 ])))->columns(3),
             Forms\Components\Section::make($lorry ? 'Weight limit' : 'Size and weight limits')
                 // one row, in the order and the words of Create quotation's product line (user, 10 Dec 2026): L, W, H,

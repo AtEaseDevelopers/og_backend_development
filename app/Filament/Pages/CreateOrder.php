@@ -624,6 +624,12 @@ class CreateOrder extends Page
         return \App\Support\MeasurementBand::limitsUsed($this->itemBands($subCategory, $baseItem));
     }
 
+    /** An item whose minimum is per piece by its diameter (a cable drum): its L reads Diameter and is optional. */
+    public function drumItem(string $subCategory, string $baseItem): bool
+    {
+        return $this->itemBands($subCategory, $baseItem)->contains(fn (Uom $uom) => (bool) $uom->min_charge_per_piece);
+    }
+
     /** The band of an Item row from its sizes (one value each); the product itself when it has no limits. */
     public function itemProduct(array $item): ?Uom
     {
@@ -643,9 +649,11 @@ class CreateOrder extends Page
         $sub = trim((string) ($item['sub_category'] ?? ''));
         $base = trim((string) ($item['base_item'] ?? ''));
         $limits = $sub !== '' && $base !== '' ? $this->itemLimits($sub, $base) : [];
-        $labels = ['length' => 'L', 'width' => 'W', 'height' => 'H', 'weight' => 'weight'];
+        $drum = $limits !== [] && $this->drumItem($sub, $base);
+        $labels = ['length' => $drum ? 'diameter' : 'L', 'width' => 'W', 'height' => 'H', 'weight' => 'weight'];
         $asked = implode(', ', array_map(fn (string $d) => $labels[$d], $limits));
-        $missing = array_filter($limits, fn (string $d) => ! is_numeric($item[$d] ?? null));
+        // a drum's diameter may be left empty: it is then the smallest size (the lowest minimum)
+        $missing = array_filter($limits, fn (string $d) => ! is_numeric($item[$d] ?? null) && ! ($drum && $d === 'length'));
 
         if ($limits === []) {
             return '';
@@ -658,7 +666,7 @@ class CreateOrder extends Page
         }
 
         return filled($item['catalog_key'] ?? null)
-            ? 'Size band: '.$item['item_name']
+            ? 'Size band: '.$item['item_name'].($drum && ! is_numeric($item['length'] ?? null) ? ' · no diameter entered: the smallest size, so the lowest minimum per drum' : '')
             : 'No '.$base.' size band fits · key in the price, or check the size.';
     }
 

@@ -105,6 +105,9 @@ class Uom extends Model
         // a product priced by weight whose rate is per ton (client, 16 Dec 2026: "1 ton & above RM 130 / ton"): the
         // range price is keyed in and kept per ton, the unit price = rate × weight in kg ÷ 1000
         'priced_per_ton',
+        // the Drop-off minimum of its price rows is the least ONE PIECE costs (client, 16 Dec 2026, Question 6: a cable
+        // drum's minimum depends on its diameter, each drum by its own weight), not the least of the whole record
+        'min_charge_per_piece',
     ];
 
     protected function casts(): array
@@ -113,6 +116,7 @@ class Uom extends Model
             'is_active' => 'boolean',
             'priced_per_kg' => 'boolean',
             'priced_per_ton' => 'boolean',
+            'min_charge_per_piece' => 'boolean',
             'min_lwh' => 'decimal:2',
             'max_lwh' => 'decimal:2',
             'min_length' => 'decimal:2',

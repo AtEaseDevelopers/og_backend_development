@@ -125,6 +125,12 @@ class MeasurementBand
             return $candidates->count() === 1 ? $candidates->first() : null;
         }
 
+        // a cable drum's diameter is optional (client, 16 Dec 2026, Question 6): without one it is the smallest size,
+        // so it is priced by its weight with the lowest minimum
+        if (! is_numeric($values['length'] ?? null) && $candidates->contains(fn (Uom $uom) => (bool) $uom->min_charge_per_piece)) {
+            $values['length'] = $candidates->min(fn (Uom $uom) => (float) ($uom->min_length ?? 0));
+        }
+
         $num = fn (string $key) => is_numeric($values[$key] ?? null) ? (float) $values[$key] : null;
 
         foreach ($limits as $dim) {

@@ -185,6 +185,8 @@ class ClientPriceListImporter
                     'priced_per_kg' => (bool) ($product['priced_per_kg'] ?? false),
                     // a band from 1 ton up is priced per ton (client, 16 Dec 2026); one an admin set per ton stays so
                     'priced_per_ton' => (bool) ($product['priced_per_kg'] ?? false) && ($uom->priced_per_ton || (float) ($product['min_weight'] ?? 0) >= 1000),
+                    // a cable drum's minimum is per drum (client, 16 Dec 2026); a product an admin set so stays so
+                    'min_charge_per_piece' => $uom->min_charge_per_piece || strcasecmp((string) $product['base_item'], 'Cable Drum') === 0,
                 ] + array_intersect_key($product, array_flip(self::BANDS)))->save();
                 $perTon[$key] = (bool) $uom->priced_per_ton;
 

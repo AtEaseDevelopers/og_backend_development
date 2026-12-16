@@ -57,7 +57,14 @@ class UomRateTier extends Model
             $each = round($each * $weight / ($this->pricedPerTon() ? 1000 : 1), 2);
         }
 
-        return round($each + (float) ($this->fixed_charge ?? 0) / max($quantity, 0.01), 2);
+        // a product with a minimum per piece (a cable drum, by its diameter): a piece never costs less than it
+        return max(round($each + (float) ($this->fixed_charge ?? 0) / max($quantity, 0.01), 2), (float) $this->minimumPerPiece());
+    }
+
+    /** The least one piece costs: the row's Drop-off minimum, for a product whose minimum is per piece; null = none. */
+    public function minimumPerPiece(): ?float
+    {
+        return ($this->uom?->min_charge_per_piece ?? false) && (float) $this->drop_off_min_charge > 0 ? (float) $this->drop_off_min_charge : null;
     }
 
     /** The product's price is a rate per kg. */
@@ -77,7 +84,15 @@ class UomRateTier extends Model
     {
         $unit = $this->pricedPerTon() ? 'ton' : 'kg';
 
-        return $weight > 0 ? number_format($weight, 0).' kg × RM '.number_format((float) $this->price, 2).'/'.$unit : 'Priced per '.$unit.' · enter the weight';
+        if (! ($weight > 0)) {
+            return 'Priced per '.$unit.' · enter the weight';
+        }
+
+        $byWeight = round((float) $this->price * $weight / ($unit === 'ton' ? 1000 : 1), 2);
+        $minimum = $this->minimumPerPiece();
+
+        return number_format($weight, 0).' kg × RM '.number_format((float) $this->price, 2).'/'.$unit
+            .($minimum !== null && $byWeight < $minimum ? ' = RM '.number_format($byWeight, 2).' · minimum RM '.number_format($minimum, 2).' a piece applies' : '');
     }
 
     /** "RM 4.00 each", "RM 0.14 per kg", "RM 130.00 per ton", or "RM 250.00 + RM 4.00 each" with a fixed charge. */

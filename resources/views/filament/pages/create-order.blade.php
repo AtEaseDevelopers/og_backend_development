@@ -1004,7 +1004,9 @@
                                                 <div class="ow-dims">
                                                     {{-- Create quotation: L, W, H as min – max ranges (user, 28 Oct 2026), required; Create order: one value each,
                                                          optional (user, 2 Nov 2026) — the size band they fit sets the price, else the price is keyed in --}}
-                                                    @foreach (array_intersect_key(['length' => 'L (cm)', 'width' => 'W (cm)', 'height' => 'H (cm)'], array_flip($dims)) as $dim => $dimLabel)
+                                                    {{-- a cable drum: its L is its diameter, optional (client, 16 Dec 2026, Question 6) --}}
+                                                    @php $drum = $kind === 'item' && filled($item['base_item'] ?? null) && $this->drumItem((string) $item['sub_category'], (string) $item['base_item']); @endphp
+                                                    @foreach (array_intersect_key(['length' => $drum ? 'Diameter (cm) · optional' : 'L (cm)', 'width' => 'W (cm)', 'height' => 'H (cm)'], array_flip($dims)) as $dim => $dimLabel)
                                                         <div class="ow-dim">
                                                             <span>{{ $dimLabel }}</span>
                                                             @if ($isQuote && $kind === 'measurement')
