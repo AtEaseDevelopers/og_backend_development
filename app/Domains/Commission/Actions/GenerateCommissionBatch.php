@@ -19,6 +19,9 @@ use InvalidArgumentException;
 
 class GenerateCommissionBatch
 {
+    /** Why a pickup line is hidden: its subsheet has no commission amount. */
+    public const UNPAID_PICKUP = 'Pickup without a commission amount';
+
     public function __construct(
         private DocumentNumberingService $numbering,
         private ResolveCommissionShares $shares,
@@ -152,7 +155,11 @@ class GenerateCommissionBatch
                             'line_type' => $share['line_type'],
                             // returned: earned
                             'is_eligible' => true,
-                            'is_hidden' => false,
+                            // a pickup subsheet without a commission amount is not listed (client, 17 Dec 2026: the lorry
+                            // picked up and delivered the order itself, the batch showed a RM 0.00 pickup row beside
+                            // the main job); with an amount keyed in on the subsheet it is listed and paid
+                            'is_hidden' => $unpaidPickup = ($share['pickup'] ?? false) && (float) $share['amount'] <= 0,
+                            'hidden_reason' => $unpaidPickup ? self::UNPAID_PICKUP : null,
                             'is_carry_forward' => false,
                             'notes' => $share['notes'],
                         ]);

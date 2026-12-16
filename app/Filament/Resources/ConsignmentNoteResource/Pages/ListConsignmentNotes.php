@@ -679,9 +679,32 @@ class ListConsignmentNotes extends ListRecords
     }
 
     /** The ticked subsheet lines that can go on (or move to) a lorry: leg not delivered / cancelled, CSN not cancelled, this company. */
-    public function selectedSubsheetRecords(): Collection
+    /**
+     * A click on a subsheet's box (client, 17 Dec 2026): 'Assign to a lorry' for that subsheet straight away - no
+     * tick and no scroll to the top for each pickup. The boxes ticked stay ticked.
+     */
+    public function assignOneSubsheetAction(): Actions\Action
     {
-        $ids = array_values(array_filter(array_map('intval', $this->selectedSubsheets)));
+        return Actions\Action::make('assignOneSubsheet')
+            ->modalHeading(fn (array $arguments): string => 'Assign '.($this->selectedSubsheetRecords([(int) ($arguments['subsheet'] ?? 0)])->first()?->number ?? 'the subsheet').' to a lorry')
+            ->modalDescription('A subsheet already on a lorry moves to the lorry picked (not once delivered).')
+            ->modalWidth('lg')
+            ->modalSubmitActionLabel('Assign')
+            ->form(fn (array $arguments): array => ConsignmentNoteResource::assignLorryFormSchema($this->selectedSubsheetRecords([(int) ($arguments['subsheet'] ?? 0)])))
+            ->action(function (array $data, array $arguments): void {
+                $id = (int) ($arguments['subsheet'] ?? 0);
+                $ticked = $this->selectedSubsheets;
+
+                ConsignmentNoteResource::assignSelection(collect(), $this->selectedSubsheetRecords([$id]), $data, $this);
+
+                $this->selectedSubsheets = array_values(array_filter($ticked, fn ($value) => (int) $value !== $id));
+            });
+    }
+
+    /** The subsheets ticked - or those of the ids given - that can still go on a lorry. */
+    public function selectedSubsheetRecords(?array $only = null): Collection
+    {
+        $ids = array_values(array_filter(array_map('intval', $only ?? $this->selectedSubsheets)));
 
         if ($ids === []) {
             return collect();
@@ -706,17 +729,27 @@ class ListConsignmentNotes extends ListRecords
     /** @return list<array{value: string, label: string, count: int}> */
     public function serviceToggles(): array
     {
-        $counts = $this->filteredWithout('serviceType')
-            ->toBase()
-            ->selectRaw('service_type, count(*) as aggregate')
-            ->groupBy('service_type')
-            ->pluck('aggregate', 'service_type');
+        // each button counts the rows its own list shows (client, 17 Dec 2026: a CSN made yesterday with its pickup
+        // moved to today was in the Pick Up list of today, the button read 0): the date box is the pickup date on
+        // Pick Up and the CSN date on All and Store (stripColumn), so each is counted as if it were chosen
+        $saved = $this->serviceType;
+        $count = function (string $value): int {
+            $this->serviceType = $value;
+
+            return (int) $this->applyFilterBar(ConsignmentNoteResource::getEloquentQuery())->toBase()->count();
+        };
+
+        try {
+            $counts = collect(['' => 'All'] + ServiceType::options())->map(fn (string $label, string $value): int => $count($value));
+        } finally {
+            $this->serviceType = $saved;
+        }
 
         return collect(['' => 'All'] + ServiceType::options())
             ->map(fn (string $label, string $value): array => [
                 'value' => $value,
                 'label' => $value === '' ? 'All' : $label,
-                'count' => (int) ($value === '' ? $counts->sum() : ($counts[$value] ?? 0)),
+                'count' => $counts[$value] ?? 0,
             ])
             ->values()
             ->all();

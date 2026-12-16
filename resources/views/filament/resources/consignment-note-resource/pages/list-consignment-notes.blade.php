@@ -87,6 +87,17 @@
         .ow-sub-lines { display: grid; gap: .2rem; margin-top: .35rem; }
         /* orange: a subsheet, not the CSN itself (blue once ticked) */
         .ow-sub-line { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; padding: .2rem .35rem; border: 1px dashed rgb(249 115 22); border-radius: .4rem; background: rgb(255 247 237); font-size: .72rem; color: rgb(124 45 18); cursor: default; }
+        /* a box that opens 'Assign to a lorry' on a click */
+        .ow-sub-line.ow-sub-open { cursor: pointer; }
+        .ow-sub-line.ow-sub-open:hover { border-style: solid; background: rgb(255 237 213); }
+        .dark .ow-sub-line.ow-sub-open:hover { background: rgb(124 45 18 / .45); }
+        /* the floating bar of the rows ticked: Assign to lorry without a scroll to the top */
+        .ow-assign-bar { position: fixed; z-index: 25; left: 50%; bottom: 1rem; transform: translateX(-50%); display: flex; align-items: center; gap: .75rem; padding: .55rem .9rem; border-radius: .75rem; background: rgb(17 24 39); color: #fff; font-size: .8rem; box-shadow: 0 10px 25px rgb(0 0 0 / .3); }
+        .ow-assign-bar button { border-radius: .5rem; padding: .35rem .8rem; font-weight: 600; }
+        .ow-assign-bar .ow-assign-go { background: rgb(249 115 22); color: #fff; }
+        .ow-assign-bar .ow-assign-go:hover { background: rgb(234 88 12); }
+        .ow-assign-bar .ow-assign-clear { background: transparent; color: rgb(209 213 219); text-decoration: underline; }
+        .dark .ow-assign-bar { background: rgb(55 65 81); }
         .dark .ow-sub-line { border-color: rgb(251 146 60 / .7); background: rgb(124 45 18 / .25); color: rgb(254 215 170); }
         .ow-sub-line .ow-sub-arrow { color: rgb(234 88 12); }
         .ow-sub-line .ow-sub-lorry { color: rgb(154 52 18); }
@@ -420,4 +431,27 @@
             later();
         })();
     </script>
+
+    {{-- the rows ticked (CSNs and / or subsheet boxes): a bar fixed at the foot of the screen with Assign to lorry, so
+         there is no scroll back to the top of the list (client, 17 Dec 2026) --}}
+    <div
+        x-data="{
+            csns: 0,
+            subs: 0,
+            timer: null,
+            table() { const el = document.querySelector('.fi-resource-consignment-notes [x-data=table]'); return el ? Alpine.$data(el) : null },
+            refresh() { this.csns = (this.table()?.selectedRecords ?? []).length; this.subs = ($wire.selectedSubsheets ?? []).length },
+            assign() { this.csns > 0 ? this.table()?.mountBulkAction('bulkAssignLorry') : $wire.mountTableAction('assignSubsheetsToLorry') },
+            clear() { this.table()?.deselectAllRecords(); $wire.set('selectedSubsheets', []) },
+        }"
+        x-init="refresh(); timer = setInterval(() => refresh(), 300)"
+        x-show="csns + subs > 0"
+        x-cloak
+        class="ow-assign-bar"
+        wire:ignore.self
+    >
+        <span x-text="[csns ? csns + ' CSN' + (csns > 1 ? 's' : '') : '', subs ? subs + ' subsheet' + (subs > 1 ? 's' : '') : ''].filter(Boolean).join(' and ') + ' selected'"></span>
+        <button type="button" class="ow-assign-go" x-on:click="assign()">Assign to lorry</button>
+        <button type="button" class="ow-assign-clear" x-on:click="clear()">Clear</button>
+    </div>
 </x-filament-panels::page>

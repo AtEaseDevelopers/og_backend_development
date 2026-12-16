@@ -46,6 +46,8 @@ class LorryCommission extends Page
     protected function linesQuery(): Builder
     {
         return CommissionLineItem::query()
+            // a hidden line (a pickup without a commission amount, or one hidden on the slip) is not listed
+            ->where('is_hidden', false)
             ->where('lorry_id', $this->lorryId)
             ->whereHas('slip', fn (Builder $q) => $q->where('commission_batch_id', $this->getRecord()->id));
     }

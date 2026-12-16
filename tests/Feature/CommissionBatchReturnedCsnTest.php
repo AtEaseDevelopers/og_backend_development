@@ -53,4 +53,40 @@ class CommissionBatchReturnedCsnTest extends TestCase
         $this->assertStringStartsWith('%PDF', reset($one));
         $this->assertStringContainsString(preg_replace('/[^A-Za-z0-9]+/', '', $do->lorry->registration_no), array_key_first($one));
     }
+    /**
+     * A pickup subsheet without a commission amount is not a row of the batch (client, 17 Dec 2026: the lorry picked
+     * up and delivered the order itself; the batch listed a RM 0.00 pickup row beside the main job).
+     */
+    public function test_a_pickup_without_a_commission_amount_is_not_listed(): void
+    {
+        $this->seed();
+
+        $admin = User::query()->firstOrFail();
+        $branch = Branch::query()->where('code', 'KL')->firstOrFail();
+        $do = DeliveryOrder::query()->where('status', 'assigned')
+            ->whereHas('consignmentNote', fn ($q) => $q->where('source_branch_id', $branch->id))
+            ->whereHas('lorry', fn ($q) => $q->whereNotNull('default_driver_id'))
+            ->firstOrFail();
+        $csn = ConsignmentNote::query()->findOrFail($do->consignment_note_id);
+
+        // the same lorry also picks the goods up: a pickup subsheet on it, no commission amount
+        $subsheets = app(\App\Domains\Dispatch\Actions\CreateSubsheet::class);
+        $pickup = $subsheets->assignToLorry($subsheets->forCsn($csn, ['task_type' => 'incoming_psi']), $do->lorry);
+
+        app(RecordReturnedCsn::class)->execute($csn, ['returned_at' => now()], $admin);
+        $batch = app(GenerateCommissionBatch::class)->execute($branch, now()->format('Y-m'), $admin);
+
+        $lines = $batch->slips->flatMap->lines->where('consignment_note_id', $csn->id);
+        $hidden = $lines->firstWhere('delivery_order_id', $pickup->fresh()->delivery_order_id);
+
+        $this->assertNotNull($hidden, 'the pickup leg has a line');
+        $this->assertTrue((bool) $hidden->is_hidden);
+        $this->assertSame(GenerateCommissionBatch::UNPAID_PICKUP, $hidden->hidden_reason);
+        $this->assertSame(0.0, (float) $hidden->amount);
+        // the main job is the only row of the CSN, with its commission
+        $shown = $lines->where('is_hidden', false);
+        $this->assertCount(1, $shown);
+        $this->assertSame((int) $do->id, (int) $shown->first()->delivery_order_id);
+        $this->assertGreaterThan(0, (float) $shown->first()->amount);
+    }
 }

@@ -90,6 +90,8 @@ class ResolveCommissionShares
             'amount' => $split['amount'],
             'split_percent' => $split['share'],
             'line_type' => $do->is_duplicate ? 'duplicate' : 'delivery',
+            // a pickup leg (GenerateCommissionBatch: without a commission amount it is not listed)
+            'pickup' => (bool) $split['pickup'],
             'is_eligible' => $eligible,
             'notes' => match (true) {
                 filled($split['formula'] ?? null) => $split['formula'],

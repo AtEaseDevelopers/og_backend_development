@@ -967,7 +967,13 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
                 ? '<input type="checkbox" class="ow-sub-tick fi-checkbox-input rounded border-none bg-white shadow-sm ring-1 transition duration-75 checked:ring-0 focus:ring-2 focus:ring-offset-0 dark:bg-white/5 text-primary-600 ring-gray-950/10 focus:ring-primary-600 checked:focus:ring-primary-500/50 dark:text-primary-500 dark:ring-white/20 dark:checked:bg-primary-500 dark:focus:ring-primary-500 dark:checked:focus:ring-primary-400/50" wire:model.live="selectedSubsheets" value="'.$subsheet->id.'" aria-label="Select '.e($label).'">'
                 : '';
 
-            return '<label class="ow-sub-line">'
+            // a click on the box opens 'Assign to a lorry' for this subsheet (client, 17 Dec 2026: no tick, no scroll
+            // to the top for each pickup); the tick box still ticks it for several at once
+            $open = $tick !== ''
+                ? ' title="Click to assign a lorry" onclick="if (event.target.type !== \'checkbox\') { event.preventDefault(); event.stopPropagation(); Livewire.find(this.closest(\'[wire\\\\:id]\').getAttribute(\'wire:id\')).mountAction(\'assignOneSubsheet\', { subsheet: '.(int) $subsheet->id.' }) }"'
+                : '';
+
+            return '<label class="ow-sub-line'.($open !== '' ? ' ow-sub-open' : '').'"'.$open.'>'
                 .$tick
                 .'<span class="ow-sub-arrow" aria-hidden="true">↳</span>'
                 .'<span class="ow-sub-no">'.e($label).'</span>'
