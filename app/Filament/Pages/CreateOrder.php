@@ -2795,7 +2795,8 @@ class CreateOrder extends Page
     /**
      * The CSNs a record will make when each can have its own lorry and transfer code (client, 16 Dec 2026): the
      * record has a chartered lorry (one CSN per lorry), or several consignees of loose goods (one CSN per consignee).
-     * The fields show under Expected delivery date. Empty = no such fields: the window of "Save order" asks instead.
+     * Any other record makes one CSN: one row. The fields show under Expected delivery date. Empty (a Customer Drop
+     * Off) = no such fields: the window of "Save order" asks instead.
      *
      * @param  array<string, mixed>  $pair
      * @return list<string> a label per CSN, in the order the CSNs are made
@@ -2834,8 +2835,10 @@ class CreateOrder extends Page
                 : array_map(fn (string $name, int $n) => 'CSN '.($n + 1).' · Lorry '.($n + 1).' · '.$name, $lorries, array_keys($lorries));
         }
 
+        // an ordinary record (one consignee, loose goods) has the fields too, one row (client, 16 Dec 2026: the fields
+        // were only in the window of "Save order", which "Confirm, pay & print" skips - they were not seen)
         return count($consignees) < 2
-            ? []
+            ? ['CSN 1'.($consignees[0] !== '' ? ' · '.$consignees[0] : '')]
             : array_map(fn (string $name, int $n) => 'CSN '.($n + 1).' · Consignee '.($n + 1).($name !== '' ? ' · '.$name : ''), $consignees, array_keys($consignees));
     }
 

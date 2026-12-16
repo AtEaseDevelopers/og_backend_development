@@ -146,7 +146,7 @@ class CsnCountRuleTest extends TestCase
 
         // one chartered lorry: one row; a record of loose goods with one consignee has no such fields (the window asks)
         $this->assertCount(1, $page->instance()->csnRows(['items' => [['kind' => Uom::LORRY, 'item_name' => 'X', 'quantity' => 1]]]));
-        $this->assertSame([], $page->instance()->csnRows(['consignee_name' => 'A', 'items' => [['kind' => 'uom', 'item_name' => 'Carton', 'quantity' => 3]]]));
+        $this->assertSame(['CSN 1 · A'], $page->instance()->csnRows(['consignee_name' => 'A', 'items' => [['kind' => 'uom', 'item_name' => 'Carton', 'quantity' => 3]]]));
         $this->assertCount(2, $page->instance()->csnRows(['consignee_name' => 'A', 'multi_dropoff' => true, 'dropoff_stops' => [['name' => 'B', 'location' => 'Somewhere', 'do_number' => '1']], 'items' => [['kind' => 'uom', 'item_name' => 'Carton', 'quantity' => 3]]]));
     }
 }
