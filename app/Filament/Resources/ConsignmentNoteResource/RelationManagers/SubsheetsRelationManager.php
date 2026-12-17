@@ -46,6 +46,7 @@ class SubsheetsRelationManager extends RelationManager
                         $record->update(['handover_status' => $data['handover_status']]);
                         Notification::make()->title('Handover updated')->success()->send();
                     }),
+                \App\Filament\Resources\SubsheetResource::deleteAction(),
             ])
             ->emptyStateHeading('No subsheets yet')
             ->emptyStateDescription('Enable “Additional pickup task” on the CSN, assign a main lorry, then save to create subsheets for assisting lorries.');

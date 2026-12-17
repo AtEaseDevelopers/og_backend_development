@@ -305,7 +305,7 @@ class Orders extends Page
                     ->persistent()
                     ->actions($printUrl ? [
                         \Filament\Notifications\Actions\Action::make('print')
-                            ->label('Print '.count($printIds).' CSN'.(count($printIds) > 1 ? 's' : ''))
+                            ->label('Print documents ('.count($printIds).' CSN'.(count($printIds) > 1 ? 's' : '').')')
                             ->button()
                             ->url($printUrl, shouldOpenInNewTab: true),
                     ] : []);

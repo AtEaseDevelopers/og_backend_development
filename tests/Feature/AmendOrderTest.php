@@ -70,7 +70,8 @@ class AmendOrderTest extends TestCase
         $this->assertNull(AmendOrder::cashBalance($order));
         $this->assertTrue(AmendOrder::amendable($order));
 
-        // amended: 2 lorries and another consignee - the CSN follows, the balance is RM 500
+        // amended within the Cash Bill's 3 days: 2 lorries and another consignee - the CSN follows, and the Cash Bill
+        // itself takes the new amount (client, 17 Dec 2026); RM 500 is still to collect on it
         Livewire::test(EditOrder::class, ['type' => 'order', 'id' => $order->id])
             ->set($p.'items.0.quantity', 2)
             ->set($p.'consignee_name', 'ZEBRA HARDWARE (NEW SITE)')
@@ -82,45 +83,55 @@ class AmendOrderTest extends TestCase
         $this->assertSame('1000.00', (string) $csn->total_amount);
         $this->assertSame('ZEBRA HARDWARE (NEW SITE)', $csn->consignee_name);
         $this->assertSame(1, ConsignmentNote::query()->withoutGlobalScopes()->where('quotation_id', $order->id)->count());
-        $due = AmendOrder::cashBalance($order->fresh());
-        $this->assertSame(500.0, $due['balance']);
-
-        // the order page asks at once; the balance Cash Bill refers to the first one
-        $page = Livewire::withQueryParams(['balance' => '1'])->test(OrderDetail::class, ['type' => 'order', 'id' => $order->id])
-            ->assertSee('Balance to bill: RM 500.00')
-            ->assertSet('defaultAction', 'issueBalanceBill')
-            ->callAction('issueBalanceBill')
-            ->assertHasNoActionErrors();
-
-        $bills = $order->fresh()->invoices()->where('type', 'cash_bill')->orderBy('id')->get();
-        $this->assertCount(2, $bills);
-        $this->assertSame('500.00', (string) $bills[1]->total_amount);
-        $this->assertStringContainsString('refer to Cash Bill '.$bills[0]->number, $bills[1]->lines()->value('description'));
         $this->assertNull(AmendOrder::cashBalance($order->fresh()));
+        $bills = $order->fresh()->invoices()->where('type', 'cash_bill')->orderBy('id')->get();
+        $this->assertCount(1, $bills);
+        $this->assertSame('1000.00', (string) $bills[0]->total_amount);
+        $this->assertSame('partially_paid', $bills[0]->status);
+        $due = AmendOrder::balanceToCollect($order->fresh());
+        $this->assertSame(500.0, $due['balance']);
+        $this->assertSame($bills[0]->id, $due['invoice']->id);
 
-        // a lower total with the bills within their 3 days (client, via user 14 Dec 2026): no Credit Note, the newest
-        // bill is cancelled itself
+        // the order page asks for the payment at once, against that Cash Bill
+        Livewire::withQueryParams(['balance' => '1'])->test(OrderDetail::class, ['type' => 'order', 'id' => $order->id])
+            ->assertSee('Balance to collect: RM 500.00')
+            ->assertSet('defaultAction', 'collectBalance')
+            ->callAction('collectBalance', ['amount' => 500, 'method' => 'cash'])
+            ->assertHasNoActionErrors();
+        $this->assertSame('paid', $bills[0]->fresh()->status);
+        $this->assertNull(AmendOrder::balanceToCollect($order->fresh()));
+
+        // a lower total within the 3 days: no Credit Note, the Cash Bill itself comes down again
         Livewire::test(EditOrder::class, ['type' => 'order', 'id' => $order->id])
             ->set($p.'items.0.quantity', 1)
             ->call('save')
             ->assertHasNoErrors()
             ->assertRedirect(OrderDetail::urlFor('order', $order->id));
         $this->assertSame('500.00', (string) $csn->fresh()->total_amount);
-        $this->assertSame(0, \App\Domains\Billing\Models\CreditNote::query()->whereIn('invoice_id', $bills->pluck('id'))->count());
-        $this->assertSame('cancelled', $bills[1]->fresh()->status);
+        $this->assertSame(0, \App\Domains\Billing\Models\CreditNote::query()->where('invoice_id', $bills[0]->id)->count());
         $this->assertSame('500.00', (string) $bills[0]->fresh()->total_amount);
 
-        // the total up again and its balance billed; then the bills older than 3 days and "Create credit note" ticked:
-        // a Credit Note for the difference against the newest bill
-        Livewire::test(EditOrder::class, ['type' => 'order', 'id' => $order->id])->set($p.'items.0.quantity', 2)->call('save')->assertHasNoErrors();
-        Livewire::test(OrderDetail::class, ['type' => 'order', 'id' => $order->id])->callAction('issueBalanceBill')->assertHasNoActionErrors();
+        // the Cash Bill older than 3 days and the total up: the bill stays, a Debit Note for the difference
+        \App\Domains\Billing\Models\Invoice::query()->whereKey($bills[0]->id)->update(['created_at' => now()->subDays(5)]);
+        Livewire::test(EditOrder::class, ['type' => 'order', 'id' => $order->id])->set($p.'items.0.quantity', 2)->call('save')->assertHasNoErrors()->assertRedirectContains('balance=1');
         $bills = $order->fresh()->invoices()->where('type', 'cash_bill')->where('status', '!=', 'cancelled')->orderBy('id')->get();
         $this->assertCount(2, $bills);
-        \App\Domains\Billing\Models\Invoice::query()->whereIn('id', $bills->pluck('id'))->update(['created_at' => now()->subDays(5)]);
+        $this->assertSame('500.00', (string) $bills[0]->total_amount);
+        $this->assertTrue($bills[1]->isDebitNote());
+        $this->assertSame($bills[0]->id, (int) $bills[1]->debit_of_invoice_id);
+        $this->assertStringStartsWith('DN', $bills[1]->number);
+        $this->assertSame('500.00', (string) $bills[1]->total_amount);
+        $this->assertSame('Debit Note', $bills[1]->documentLabel());
+        Livewire::test(OrderDetail::class, ['type' => 'order', 'id' => $order->id])
+            ->assertSee('Debit Note '.$bills[1]->number)
+            ->callAction('collectBalance', ['amount' => 500, 'method' => 'cash'])
+            ->assertHasNoActionErrors();
+        $this->assertSame('paid', $bills[1]->fresh()->status);
 
+        // both bills older than 3 days and the total down: a Credit Note for the difference, made by itself
+        \App\Domains\Billing\Models\Invoice::query()->whereIn('id', $bills->pluck('id'))->update(['created_at' => now()->subDays(5)]);
         Livewire::test(EditOrder::class, ['type' => 'order', 'id' => $order->id])
             ->set($p.'items.0.quantity', 1)
-            ->set('amendCreditNote', true)
             ->call('save')
             ->assertHasNoErrors();
 

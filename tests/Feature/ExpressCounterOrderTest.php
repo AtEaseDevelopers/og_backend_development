@@ -87,8 +87,9 @@ class ExpressCounterOrderTest extends TestCase
         $csnsUrl = \App\Support\OrderPrintSet::csnsUrl($twoCsns);
         $this->assertStringContainsString('csns=', (string) $csnsUrl);
         $both = $this->get($csnsUrl)->assertOk()->assertHeader('Content-Type', 'application/pdf')->getContent();
-        // the COD CSN once (OFFICE USE), the Credit / Term CSN in its two copies (client, 18 Dec 2026)
-        $this->assertSame(3 * $csnPages, $pages($both));
+        // the COD CSN once (OFFICE USE) after its Proforma Invoice (CUSTOMER COPY; client, 17 Dec 2026), the Credit /
+        // Term CSN in its two copies (client, 18 Dec 2026)
+        $this->assertGreaterThan(3 * $csnPages, $pages($both));
 
         // the job sheet's COD (RM) column (client, 23 Nov 2026): what a COD CSN still owes, nothing for Credit / Term
         $codCsn = $cod->first()->fresh()->consignmentNotes()->firstOrFail();

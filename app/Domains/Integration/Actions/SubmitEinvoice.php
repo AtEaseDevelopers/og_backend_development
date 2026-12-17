@@ -49,6 +49,16 @@ class SubmitEinvoice
                 'buyer' => $buyer,
             ];
 
+            // a Debit Note goes to LHDN as a debit note that refers to its Cash Bill (client, 17 Dec 2026)
+            if ($invoice->isDebitNote()) {
+                $original = $invoice->debitOf;
+                $payload += [
+                    'document_type' => 'debit_note',
+                    'original_invoice_number' => $original?->number,
+                    'original_uuid' => $original?->einvoiceSubmission?->uuid,
+                ];
+            }
+
             $result = $this->client->submit($payload);
 
             $submission->update([

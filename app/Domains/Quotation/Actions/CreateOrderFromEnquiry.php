@@ -346,7 +346,8 @@ class CreateOrderFromEnquiry
 
     /**
      * A payload destination's drop-off location: the one saved by the Edit order page, else (a portal
-     * submission) consignee, address and postcode / city / state in one line.
+     * submission) address and postcode / city / state in one line - without the consignee's name, which has its own
+     * column (client, 17 Dec 2026).
      *
      * @param  array<string, mixed>  $destination
      */
@@ -357,7 +358,6 @@ class CreateOrderFromEnquiry
         }
 
         return collect([
-            $destination['consignee_name'] ?? null,
             $destination['address'] ?? null,
             collect([$destination['postcode'] ?? null, $destination['city'] ?? null, $destination['state'] ?? null])->filter()->implode(', '),
         ])->filter()->implode(', ') ?: null;

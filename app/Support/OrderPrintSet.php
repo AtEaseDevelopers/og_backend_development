@@ -80,6 +80,47 @@ class OrderPrintSet
     }
 
     /**
+     * The same set, starting from CSNs (Bulk order processing, Ready for CSN): the customer's bill of each CSN, once,
+     * then the CSN in its copies.
+     *
+     * @param  iterable<ConsignmentNote>  $csns
+     * @return list<array{label: string, document: Invoice|ProformaInvoice|ConsignmentNote, copy: ?string}>
+     */
+    public static function documentsOfCsns(iterable $csns): array
+    {
+        $set = [];
+        $seen = [];
+
+        foreach ($csns as $csn) {
+            $order = $csn->quotation;
+            $type = $order?->orderType();
+            $bills = [];
+
+            if ($type === OrderType::Cash) {
+                $own = \App\Domains\Billing\Actions\IssueCreditNote::invoiceOf($csn);
+                $bills = $own ? [$own] : ($order?->invoices->sortBy('id')->all() ?? []);
+            } elseif ($type === OrderType::Cod && $order?->proformaInvoice) {
+                $bills = [$order->proformaInvoice];
+            }
+
+            foreach ($bills as $bill) {
+                if (in_array((string) $bill->status, ['cancelled', 'draft'], true) || isset($seen[$bill::class.'#'.$bill->getKey()])) {
+                    continue;
+                }
+
+                $seen[$bill::class.'#'.$bill->getKey()] = true;
+                $set[] = ['label' => ($bill instanceof ProformaInvoice ? 'Proforma Invoice' : $bill->documentLabel()).' '.$bill->number, 'document' => $bill, 'copy' => 'CUSTOMER COPY'];
+            }
+
+            foreach (static::csnCopies($csn, $type) as $copy) {
+                $set[] = ['label' => 'CSN '.$csn->number, 'document' => $csn, 'copy' => $copy];
+            }
+        }
+
+        return $set;
+    }
+
+    /**
      * The copies a CSN is printed in, wherever it is opened (client, 18 Dec 2026: every PDF names its copy, not only
      * the counter's print set): Cash / COD - 'OFFICE USE' (the customer has the bill); Credit / Term - page 1
      * 'CUSTOMER USE', page 2 'OFFICE USE'.

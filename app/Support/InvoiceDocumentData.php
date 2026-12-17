@@ -60,6 +60,8 @@ class InvoiceDocumentData
         return [
             // a voided order's bill says so (client, 14 Dec 2026)
             'cancellation' => OrderCancellation::ofInvoice($invoice),
+            // a Debit Note is signed inside the company, not by the customer (client, 17 Dec 2026)
+            'internalSign' => $invoice->isDebitNote(),
             'letterhead' => [
                 // no logo (user, 30 Oct 2026): the company's details only
                 'logo_src' => null,
@@ -79,7 +81,7 @@ class InvoiceDocumentData
                 // the order and due date (user, 30 Oct 2026: every important detail on the document)
                 'order_no' => $invoice->quotation?->orderNumber(),
                 'due_date' => $invoice->due_date?->format('d/m/Y'),
-                'type' => $invoice->isCashBill() ? 'Cash Bill' : ucwords(str_replace('_', ' ', (string) $invoice->type)),
+                'type' => $invoice->isDebitNote() ? 'Debit Note' : ($invoice->isCashBill() ? 'Cash Bill' : ucwords(str_replace('_', ' ', (string) $invoice->type))),
                 // the title and the payment type beside it (user, 11 Nov 2026): INVOICE · CREDIT / TERM, COD INVOICE · COD,
                 // CASH BILL · CASH
                 'title' => strtoupper($invoice->documentLabel()),

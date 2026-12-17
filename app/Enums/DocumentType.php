@@ -26,6 +26,8 @@ enum DocumentType: string
     // goods given back to the customer, and the credit note issued from it (client, 6 Dec 2026)
     case GoodsReturn = 'GRS';
     case CreditNote = 'CN';
+    // a Cash order's total went up after its Cash Bill's 3 days (client, 17 Dec 2026)
+    case DebitNote = 'DN';
     /** the Quotations page (Q-KL-261000001) */
     case Quote = 'Q';
 }

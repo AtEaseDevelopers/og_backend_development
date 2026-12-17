@@ -43,7 +43,7 @@
 
 <h3 style="margin:1.5rem 0 .75rem">Delivery orders ({{ count($deliveryOrders) }})</h3>
 @forelse ($deliveryOrders as $do)
-    @include('portal.partials.delivery-order', ['do' => $do, 'showTracking' => true])
+    @include('portal.partials.delivery-order', ['do' => $do, 'showTracking' => true, 'hideNumber' => true, 'customerDo' => $csn->customer_do_number])
 @empty
     <div class="card muted">This consignment has not been assigned to a lorry yet.</div>
 @endforelse

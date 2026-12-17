@@ -39,7 +39,13 @@ class PortalDeliveryView
             || $dos->contains(fn (DeliveryOrder $do) => in_array($do->status, [DeliveryOrderStatus::InTransit, DeliveryOrderStatus::Delivered, DeliveryOrderStatus::Failed], true));
         $assigned = $moving || $status === CsnStatus::Assigned || $main?->lorry_id;
         $pod = $main?->proofOfDelivery;
-        $lorry = collect([$main?->lorry?->registration_no, $main?->driver?->name])->filter()->implode(' · ');
+        // the driver's and the attendant's phone too, to call from here (client, 17 Dec 2026)
+        $person = fn (?string $role, $name, $phone) => filled($name) ? $role.' '.trim((string) $name).(filled($phone) ? ' ('.trim((string) $phone).')' : '') : null;
+        $lorry = collect([
+            $main?->lorry?->registration_no,
+            $person('Driver', $main?->driver?->name, $main?->driver?->phone),
+            $person('Attendant', $main?->driver?->attendant_name, $main?->driver?->attendant_phone),
+        ])->filter()->implode(' · ');
 
         $steps = [
             ['key' => 'order', 'label' => 'Order confirmed', 'done' => true, 'at' => $this->fmt($csn->quotation?->confirmed_at ?? $csn->quotation?->created_at),

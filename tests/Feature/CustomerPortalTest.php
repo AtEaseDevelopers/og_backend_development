@@ -245,7 +245,7 @@ class CustomerPortalTest extends TestCase
         $this->get('/portal')->assertOk()
             ->assertSee('class="pt-side"', false)
             ->assertSee('Your overview', false)->assertSee('Needs your attention', false)->assertSee('Payment to complete', false)
-            ->assertSee('Order / your reference', false)
+            ->assertSee('DO no.', false)
             ->assertSee('Company profile', false)->assertSee('Billing &amp; Documents', false);
         foreach (['', 'attention', 'progress', 'done'] as $tab) {
             $this->get('/portal/orders'.($tab ? '?tab='.$tab : ''))->assertOk()->assertSee('Needs attention', false)->assertSee('More filters', false);

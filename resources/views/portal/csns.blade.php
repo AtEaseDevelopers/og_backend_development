@@ -39,7 +39,7 @@
 <div class="card card-table">
     <div class="table-scroll">
     <table>
-        <thead><tr><th>Consignment</th><th>Receiver / destination</th><th>Status</th><th>Action</th></tr></thead>
+        <thead><tr><th>Consignment</th><th>DO no.</th><th>Receiver / destination</th><th>Status</th><th>Action</th></tr></thead>
         <tbody>
         @forelse ($csns as $csn)
             @php
@@ -55,14 +55,15 @@
             <tr>
                 <td>
                     <span class="cell-main">{{ $csn->number }}</span>
-                    <span class="cell-sub">{{ collect([$csn->customer_do_number ? 'DO '.$csn->customer_do_number : null, $csn->created_at->format('d M Y'), $csn->quotation?->number])->filter()->implode(' · ') }}</span>
+                    <span class="cell-sub">{{ collect([$csn->created_at->format('d M Y'), $csn->quotation?->number])->filter()->implode(' · ') }}</span>
                 </td>
+                <td>{!! filled($csn->customer_do_number) ? e($csn->customer_do_number) : '<span class="muted">—</span>' !!}</td>
                 <td>{{ $csn->consignee_name ?: '—' }}<span class="cell-sub">{{ $csn->delivery_city }}</span></td>
                 <td>{!! \App\Support\PortalBadge::html($status) !!}</td>
                 <td><a class="row-action" href="{{ route('portal.csns.show', $csn) }}">Track delivery</a></td>
             </tr>
         @empty
-            <tr><td colspan="4" class="muted">No consignments match.</td></tr>
+            <tr><td colspan="5" class="muted">No consignments match.</td></tr>
         @endforelse
         </tbody>
     </table>

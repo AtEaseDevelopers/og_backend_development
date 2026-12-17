@@ -98,7 +98,11 @@
                     <div>2. All payment made by TRANSFER should be made payable to the bank account provided by our counter.</div>
                 @endif
                 <div>3. Once payment is made, please forward the bank slip to us: <strong>{{ $letterhead['email'] ?? '—' }}@if(filled($letterhead['phone'] ?? null)) / {{ $letterhead['phone'] }}@endif</strong></div>
-                <div class="inv-generated">THIS IS COMPUTER GENERATED<br>DOCUMENT NO SIGNATURE REQUIRED</div>
+                @if (! empty($internalSign))
+                    @include('pdf.partials.internal-sign')
+                @else
+                    <div class="inv-generated">THIS IS COMPUTER GENERATED<br>DOCUMENT NO SIGNATURE REQUIRED</div>
+                @endif
             </td>
             @if (empty($other))
             <td class="inv-einv">

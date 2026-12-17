@@ -152,7 +152,33 @@ class SubsheetResource extends Resource
                         $record->update(['handover_status' => $data['handover_status']]);
                         Notification::make()->title('Handover updated')->success()->send();
                     }),
+                static::deleteAction(),
             ]);
+    }
+
+    /** Delete a subsheet made by mistake (client, 17 Dec 2026): on the Subsheets list and on the CSN's Subsheets tab. */
+    public static function deleteAction(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('deleteSubsheet')
+            ->label('Delete')
+            ->icon('heroicon-o-trash')
+            ->color('danger')
+            ->visible(fn () => \App\Support\Permissions::allows('dispatch.transfer_task'))
+            ->requiresConfirmation()
+            ->modalHeading(fn ($record) => 'Delete subsheet '.$record->number.'?')
+            ->modalDescription(fn ($record) => \App\Domains\Dispatch\Actions\DeleteSubsheet::blocked($record)
+                ?? ($record->delivery_order_id ? 'It is taken off its lorry and its job. This cannot be undone.' : 'This cannot be undone.'))
+            ->modalSubmitActionLabel('Delete subsheet')
+            ->action(function ($record): void {
+                $number = $record->number;
+
+                try {
+                    app(\App\Domains\Dispatch\Actions\DeleteSubsheet::class)->execute($record, auth()->user());
+                    Notification::make()->title('Subsheet '.$number.' deleted')->success()->send();
+                } catch (\Throwable $e) {
+                    Notification::make()->title($e->getMessage())->danger()->send();
+                }
+            });
     }
 
     public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder

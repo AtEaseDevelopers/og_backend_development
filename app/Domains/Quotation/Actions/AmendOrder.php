@@ -21,8 +21,8 @@ use InvalidArgumentException;
 /**
  * Amend an order after it is confirmed (client, 26 Nov 2026): an admin with 'Amend a confirmed order' edits it on
  * Edit order like any other - items added or changed, the consignee, the address - and its CSN follows (same CSN
- * number). A Cash order whose total went up gets a Cash Bill for the balance, referring to the first one; a billed
- * order whose total went down gets a Credit Note for the difference (IssueCreditNote::forAmendedOrder, user 10 Dec 2026).
+ * number). A Cash order whose total went up: its Cash Bill within 3 days takes the new amount, an older one stays and a
+ * Debit Note is issued for the difference (settleBalance; client, 17 Dec 2026). A total that went down: SettleAmendedOrder.
  */
 class AmendOrder
 {
@@ -134,52 +134,129 @@ class AmendOrder
         return $balance >= 0.01 ? ['balance' => $balance, 'billed' => $billed, 'total' => $total, 'first' => $bills->first()] : null;
     }
 
-    /** A Cash Bill for the balance, referring to the order's first Cash Bill; it is paid like any other. */
-    public function issueBalanceBill(Quotation $order, User $actor): Invoice
+    /**
+     * A Cash order whose total went up after its Cash Bill (client, 17 Dec 2026; a second Cash Bill was issued):
+     *   - the Cash Bill within 3 days: the bill itself takes the new amount (RM 300 -> RM 320);
+     *   - the Cash Bill older than 3 days: it stays, a Debit Note is issued for the difference (RM 20).
+     * Either way the difference is then collected from the customer (balanceToCollect).
+     *
+     * @return array{invoice: Invoice, debit_note: bool, balance: float, remarks: string}|null
+     */
+    public function settleBalance(Quotation $order, User $actor): ?array
     {
         $due = static::cashBalance($order);
 
         if (! $due) {
-            throw new InvalidArgumentException('Nothing more to bill on '.$order->number.'.');
+            return null;
         }
 
-        return DB::transaction(function () use ($order, $actor, $due): Invoice {
-            $branch = $order->branch ?? $due['first']->sourceBranch;
+        return DB::transaction(function () use ($order, $actor, $due): array {
+            $bills = $order->invoices()->where('type', 'cash_bill')->where('status', '!=', InvoiceStatus::Cancelled->value)->orderByDesc('id')->get();
+            $open = $bills->first(fn (Invoice $bill) => ! \App\Support\BillWindow::locked($bill));
             $first = $due['first'];
-            $subtotalShare = (float) $order->total_amount > 0 ? $due['balance'] * (float) $order->total_amount / $due['total'] : $due['balance'];
+            $balance = $due['balance'];
 
-            $invoice = Invoice::query()->create([
-                'number' => $this->numbering->next($branch, DocumentType::CashBill),
-                'company_id' => $order->company_id,
-                'source_branch_id' => $first->source_branch_id,
-                'customer_id' => $order->customer_id,
-                'quotation_id' => $order->id,
-                'type' => 'cash_bill',
-                'billing_month' => now()->format('Y-m'),
-                'status' => InvoiceStatus::Outstanding->value,
-                'subtotal' => $due['balance'],
-                'tax_amount' => 0,
-                'rounding_amount' => 0,
-                'total_amount' => $due['balance'],
-                'invoice_date' => now()->toDateString(),
-                'due_date' => now()->toDateString(),
-            ]);
+            if ($open) {
+                // the only bill of a CSN takes the CSN's amounts and lines again; else the difference is one more line
+                $rebuilt = $bills->count() === 1 && $open->consignment_note_id && \App\Domains\Billing\Actions\SettleAmendedOrder::rebuild($open)
+                    && abs((float) $open->fresh()->total_amount - $due['total']) < 0.005;
 
-            $invoice->lines()->create([
-                'description' => 'Balance of order '.$order->number.' after amendment · refer to Cash Bill '.$first->number
-                    .' · order total RM '.number_format($due['total'], 2).' less RM '.number_format($due['billed'], 2).' billed',
-                'amount' => $due['balance'],
-            ]);
+                if (! $rebuilt) {
+                    $open->refresh();
+                    $tax = static::taxOf($open, $balance);
+                    $open->lines()->create([
+                        'description' => 'Balance of order '.$order->number.' after amendment',
+                        'amount' => round($balance - $tax, 2),
+                    ]);
+                    $open->update([
+                        'subtotal' => round((float) $open->subtotal + $balance - $tax, 2),
+                        'tax_amount' => round((float) $open->tax_amount + $tax, 2),
+                        'total_amount' => round((float) $open->total_amount + $balance, 2),
+                    ]);
+                }
+
+                \App\Domains\Billing\Actions\IssueCreditNote::refreshInvoice($open->fresh());
+                $invoice = $open->fresh();
+                $remarks = ($invoice->isDebitNote() ? 'Debit Note ' : 'Cash Bill ').$invoice->number.' changed to RM '.number_format((float) $invoice->total_amount, 2).' (RM '.number_format($balance, 2).' more)';
+            } else {
+                $branch = $order->branch ?? $first->sourceBranch;
+                $tax = static::taxOf($first, $balance);
+                $invoice = Invoice::query()->create([
+                    'number' => $this->numbering->next($branch, DocumentType::DebitNote),
+                    'company_id' => $order->company_id,
+                    'source_branch_id' => $first->source_branch_id,
+                    'customer_id' => $order->customer_id,
+                    'quotation_id' => $order->id,
+                    'debit_of_invoice_id' => $first->id,
+                    'type' => 'cash_bill',
+                    'billing_month' => now()->format('Y-m'),
+                    'status' => InvoiceStatus::Outstanding->value,
+                    'subtotal' => round($balance - $tax, 2),
+                    'tax_amount' => $tax,
+                    'rounding_amount' => 0,
+                    'total_amount' => $balance,
+                    'invoice_date' => now()->toDateString(),
+                    'due_date' => now()->toDateString(),
+                ]);
+                $invoice->lines()->create([
+                    'description' => 'Balance of order '.$order->number.' · refer to Cash Bill '.$first->number,
+                    'amount' => round($balance - $tax, 2),
+                ]);
+
+                // the Cash Bill had a valid e-invoice: the Debit Note goes to LHDN too, referring to it
+                if ($first->einvoiceSubmission?->status === 'valid') {
+                    try {
+                        app(\App\Domains\Integration\Actions\SubmitEinvoice::class)->execute($invoice, $actor, 'auto', $first->einvoiceSubmission->buyer_info);
+                    } catch (\Throwable $e) {
+                        report($e);
+                    }
+                }
+
+                $remarks = 'Debit Note '.$invoice->number.' issued for RM '.number_format($balance, 2).' (refer to Cash Bill '.$first->number.', older than '.\App\Support\BillWindow::DAYS.' days)';
+            }
 
             QuotationStatusLog::query()->create([
                 'quotation_id' => $order->id,
                 'from_status' => $order->status->value,
                 'to_status' => $order->status->value,
                 'user_id' => $actor->id,
-                'remarks' => 'Cash Bill '.$invoice->number.' issued for the balance RM '.number_format($due['balance'], 2).' (refer to '.$first->number.')',
+                'remarks' => $remarks,
             ]);
 
-            return $invoice;
+            return ['invoice' => $invoice, 'debit_note' => $invoice->isDebitNote(), 'balance' => $balance, 'remarks' => $remarks];
         });
+    }
+
+    /**
+     * What a Cash order's bills still wait for after an amend: the newest Cash Bill / Debit Note not fully paid.
+     *
+     * @return array{balance: float, invoice: Invoice, total: float}|null
+     */
+    public static function balanceToCollect(Quotation $order): ?array
+    {
+        if ($order->orderType() !== OrderType::Cash) {
+            return null;
+        }
+
+        $bills = $order->invoices()->where('type', 'cash_bill')
+            ->whereNotIn('status', [InvoiceStatus::Cancelled->value, InvoiceStatus::Draft->value, InvoiceStatus::Paid->value])
+            ->orderByDesc('id')->get();
+
+        foreach ($bills as $bill) {
+            $paid = (float) \App\Domains\Billing\Models\Payment::query()->where('invoice_id', $bill->id)->where('status', 'completed')->sum('amount');
+            $balance = round(\App\Domains\Billing\Actions\IssueCreditNote::creditable($bill) - $paid, 2);
+
+            if ($balance >= 0.01) {
+                return ['balance' => $balance, 'invoice' => $bill, 'total' => round((float) $bill->total_amount, 2)];
+            }
+        }
+
+        return null;
+    }
+
+    /** The tax inside an amount, in the bill's own proportion. */
+    private static function taxOf(Invoice $bill, float $amount): float
+    {
+        return (float) $bill->total_amount > 0 ? round($amount * (float) $bill->tax_amount / (float) $bill->total_amount, 2) : 0.0;
     }
 }

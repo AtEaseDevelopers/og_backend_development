@@ -54,7 +54,7 @@ class SettleAmendedOrder
             if ($part >= (float) $bill->total_amount - 0.005) {
                 $bill->update(['status' => \App\Enums\InvoiceStatus::Cancelled->value]);
                 $done[] = 'Bill '.$bill->number.' cancelled';
-            } elseif ($bills->count() === 1 && $bill->type === 'cash_bill' && $bill->consignment_note_id && $this->rebuild($bill)) {
+            } elseif ($bills->count() === 1 && $bill->type === 'cash_bill' && $bill->consignment_note_id && static::rebuild($bill)) {
                 $done[] = 'Cash Bill '.$bill->number.' changed to RM '.number_format((float) $bill->fresh()->total_amount, 2);
             } else {
                 $this->reduce($bill, $part);
@@ -140,7 +140,7 @@ class SettleAmendedOrder
     }
 
     /** The Cash Bill takes its CSN's amounts and lines again (as GenerateCashBillInvoice builds it). */
-    private function rebuild(Invoice $bill): bool
+    public static function rebuild(Invoice $bill): bool
     {
         $csn = ConsignmentNote::query()->withoutGlobalScopes()->with('lines')->find($bill->consignment_note_id);
 

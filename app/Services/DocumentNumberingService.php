@@ -56,6 +56,7 @@ class DocumentNumberingService
         'RN' => ['RN', false, '', 8],
         'GRS' => ['GR', true, 'ym', 5],
         'CN' => ['CN', false, 'ym', 5],
+        'DN' => ['DN', false, 'ym', 5],
     ];
 
     /** The counters that never restart (one row per company and type, this period value). */

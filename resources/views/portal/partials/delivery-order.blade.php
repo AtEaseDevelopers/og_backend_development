@@ -2,7 +2,12 @@
 <div class="card">
     <div class="page-head">
         <div>
-            <strong>{{ $do['number'] }}</strong> <span class="muted">· {{ $do['kind'] }}</span>
+            {{-- the customer's own DO number, not O&G's running number (client, 17 Dec 2026) --}}
+            @if ($hideNumber ?? false)
+                <strong>{{ $do['kind'] }}</strong>@if (filled($customerDo ?? null)) <span class="muted">· Your DO {{ $customerDo }}</span>@endif
+            @else
+                <strong>{{ $do['number'] }}</strong> <span class="muted">· {{ $do['kind'] }}</span>
+            @endif
             <div class="muted" style="font-size:.85rem">
                 @if ($do['lorry'])Lorry {{ $do['lorry'] }}@endif
                 @if ($do['driver']) · Driver {{ $do['driver'] }}@if ($do['driver_phone'] ?? null) · <a href="tel:{{ preg_replace('/[^0-9+]/', '', $do['driver_phone']) }}">{{ $do['driver_phone'] }}</a>@endif @endif
@@ -57,7 +62,10 @@
             @if ($do['qr'])<img src="{{ $do['qr'] }}" alt="Tracking QR code" style="width:96px;height:96px">@endif
             <div style="flex:1;min-width:220px">
                 <div class="muted" style="font-size:.85rem">Public tracking link (no login needed) — share it with your consignee or let them scan the QR code.</div>
-                <input readonly value="{{ $do['tracking_url'] }}" onclick="this.select()" style="margin:.4rem 0 0">
+                <div style="display:flex;gap:.5rem;align-items:center;margin:.4rem 0 0">
+                    <input readonly value="{{ $do['tracking_url'] }}" onclick="this.select()" style="margin:0;flex:1;min-width:0">
+                    <button type="button" class="btn secondary" style="white-space:nowrap" onclick="var b=this,i=b.previousElementSibling;(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).catch(function(){i.select();document.execCommand('copy')}).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy link'},1500)})">Copy link</button>
+                </div>
             </div>
         </div>
     @endif

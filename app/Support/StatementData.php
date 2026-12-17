@@ -58,7 +58,7 @@ class StatementData
 
             $rows->push([
                 'date' => $invoice->invoice_date?->toDateString(),
-                'type' => $invoice->isCashBill() ? 'Cash bill' : 'Invoice',
+                'type' => $invoice->isDebitNote() ? 'Debit note' : ($invoice->isCashBill() ? 'Cash bill' : 'Invoice'),
                 'reference' => $invoice->number,
                 'due_date' => $invoice->due_date?->toDateString(),
                 'debit' => $amount,

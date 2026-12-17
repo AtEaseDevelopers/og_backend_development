@@ -1185,14 +1185,19 @@ class UpdateOrderRecords
         }
 
         // the total went down on an order already billed (client, via user 14 Dec 2026; a Credit Note was made by
-        // itself): its bill within 3 days is changed, an older one gets a Credit Note only when ticked, and what was
-        // paid over the new total is refunded when ticked, else the customer's extra money (SettleAmendedOrder)
+        // itself): its bill within 3 days is changed, an older one stays and gets a Credit Note for the difference (made
+        // by itself again: client, 17 Dec 2026), and what was paid over the new total is refunded when ticked, else the
+        // customer's extra money (SettleAmendedOrder)
         if ((float) $order->total_amount < $oldTotal - 0.005) {
             $amend = (array) ($data['amend'] ?? []);
 
-            foreach (app(\App\Domains\Billing\Actions\SettleAmendedOrder::class)->execute($order, $actor, $oldTotal, (bool) ($amend['credit_note'] ?? false), (bool) ($amend['refund_note'] ?? false)) as $line) {
+            foreach (app(\App\Domains\Billing\Actions\SettleAmendedOrder::class)->execute($order, $actor, $oldTotal, true, (bool) ($amend['refund_note'] ?? false)) as $line) {
                 $changes[] = $line;
             }
+        } elseif ((float) $order->total_amount > $oldTotal + 0.005 && ($settled = app(AmendOrder::class)->settleBalance($order, $actor))) {
+            // the total went up on a Cash order already billed (client, 17 Dec 2026): its Cash Bill within 3 days takes
+            // the new amount, an older one stays and a Debit Note is issued for the difference
+            $changes[] = $settled['remarks'];
         }
 
         activity()

@@ -45,7 +45,7 @@ class InvoiceResource extends Resource
                 Infolists\Components\TextEntry::make('number'),
                 Infolists\Components\TextEntry::make('sourceBranch.name')->label('Company'),
                 Infolists\Components\TextEntry::make('customer.company_name')->label('Customer'),
-                Infolists\Components\TextEntry::make('type')->badge(),
+                Infolists\Components\TextEntry::make('type')->badge()->formatStateUsing(fn ($state, $record) => $record->isDebitNote() ? 'debit_note' : $state),
                 Infolists\Components\TextEntry::make('billing_month'),
                 Infolists\Components\TextEntry::make('status')->badge(),
                 Infolists\Components\TextEntry::make('subtotal')->money('MYR'),
@@ -76,7 +76,8 @@ class InvoiceResource extends Resource
                     ->state(fn (Invoice $record) => $record->quotation?->saLocation?->name ?? $record->sourceBranch?->name)
                     ->placeholder('—'),
                 Tables\Columns\TextColumn::make('customer.company_name')->searchable(),
-                Tables\Columns\TextColumn::make('type')->badge(),
+                // a Debit Note reads so (client, 17 Dec 2026)
+                Tables\Columns\TextColumn::make('type')->badge()->formatStateUsing(fn ($state, $record) => $record->isDebitNote() ? 'debit_note' : $state),
                 // a Term invoice: its billing month; a Cash Bill / COD invoice: the date it was made (user, 10 Dec 2026)
                 Tables\Columns\TextColumn::make('billing_month')
                     ->state(fn (Invoice $record) => in_array($record->type, ['cash_bill', 'cod'], true)

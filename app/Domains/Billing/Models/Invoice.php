@@ -22,7 +22,7 @@ class Invoice extends Model
         'number', 'company_id', 'source_branch_id', 'customer_id', 'consignment_note_id', 'type',
         'billing_month', 'status', 'subtotal', 'tax_amount', 'rounding_amount',
         'total_amount', 'invoice_date', 'due_date', 'autocount_sync_status',
-        'quotation_id', 'proforma_invoice_id', 'payment_id', 'sent_at',
+        'quotation_id', 'proforma_invoice_id', 'payment_id', 'sent_at', 'debit_of_invoice_id',
     ];
 
     /** The record the invoice was issued from; an order's invoice bills every record of quotations(). */
@@ -60,6 +60,17 @@ class Invoice extends Model
         return $this->belongsTo(Payment::class);
     }
 
+    /** A Debit Note: a bill for the difference, referring to the Cash Bill that stays as it is (client, 17 Dec 2026). */
+    public function isDebitNote(): bool
+    {
+        return $this->debit_of_invoice_id !== null;
+    }
+
+    public function debitOf(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'debit_of_invoice_id');
+    }
+
     public function isCashBill(): bool
     {
         return $this->type === 'cash_bill';
@@ -72,6 +83,10 @@ class Invoice extends Model
      */
     public function documentLabel(): string
     {
+        if ($this->isDebitNote()) {
+            return 'Debit Note';
+        }
+
         return match ($this->type) {
             'cash_bill' => 'Cash Bill',
             'cod' => 'COD Invoice',

@@ -1429,11 +1429,8 @@
                 <input id="ow-edit-reason" type="text" maxlength="500" wire:model="editReason" class="ow-input" style="flex:0 1 26rem;min-width:14rem" placeholder="Why the order is changed">
             </div>
         @endif
-        @if ($editing && ! $viewOnly && method_exists($this, 'amendBillChoice') && ($amendBill = $this->amendBillChoice()))
+        @if ($editing && ! $viewOnly && method_exists($this, 'amendBillChoice') && ($amendBill = $this->amendBillChoice()) && $amendBill['paid'])
             <div style="display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:.4rem 1.1rem;margin:.2rem 0 .5rem;font-size:.82rem;font-weight:600">
-                @if ($amendBill['locked'])
-                    <label style="display:inline-flex;align-items:center;gap:.4rem;cursor:pointer"><input type="checkbox" wire:model="amendCreditNote"> Create credit note</label>
-                @endif
                 @if ($amendBill['paid'])
                     <label style="display:inline-flex;align-items:center;gap:.4rem;cursor:pointer"><input type="checkbox" wire:model="amendRefundNote"> Create refund note</label>
                 @endif

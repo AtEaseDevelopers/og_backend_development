@@ -165,9 +165,9 @@ class OrderDetail extends Page
 
         $this->initPricing($detail);
 
-        // after an amend that raised a Cash order's total: the pop-up for the balance Cash Bill opens at once
+        // after an amend that raised a Cash order's total: the pop-up to collect the difference opens at once
         if (request()->boolean('balance') && $this->balanceDue()) {
-            $this->defaultAction = 'issueBalanceBill';
+            $this->defaultAction = 'collectBalance';
         }
 
         // Section A: hold the enquiry while it is being prepared (released when sent / confirmed)
@@ -1304,35 +1304,51 @@ class OrderDetail extends Page
             });
     }
 
-    /** A Cash order amended to a higher total: what is still to bill (AmendOrder), for whoever may amend. */
+    /**
+     * A Cash order amended to a higher total (client, 17 Dec 2026): what is still to collect on its Cash Bill (changed
+     * within its 3 days) or on its Debit Note (the Cash Bill older than 3 days), for whoever may amend.
+     */
     public function balanceDue(): ?array
     {
         $order = $this->order();
 
         // also the user whose approved edit made the balance (OrderEditRequest)
-        return $order && (\App\Support\Permissions::allows('orders.amend') || \App\Domains\Quotation\Models\OrderEditRequest::query()->withoutGlobalScopes()->where('quotation_id', $order->id)->where('requested_by', auth()->id())->where('status', \App\Domains\Quotation\Models\OrderEditRequest::USED)->exists())
-            ? \App\Domains\Quotation\Actions\AmendOrder::cashBalance($order) : null;
+        if (! $order || ! (\App\Support\Permissions::allows('orders.amend') || \App\Domains\Quotation\Models\OrderEditRequest::query()->withoutGlobalScopes()->where('quotation_id', $order->id)->where('requested_by', auth()->id())->where('status', \App\Domains\Quotation\Models\OrderEditRequest::USED)->exists())) {
+            return null;
+        }
+
+        // a total raised before this rule and not billed yet: billed now (bill changed, or a Debit Note)
+        if (\App\Domains\Quotation\Actions\AmendOrder::cashBalance($order)) {
+            try {
+                app(\App\Domains\Quotation\Actions\AmendOrder::class)->settleBalance($order, auth()->user());
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+
+        return \App\Domains\Quotation\Actions\AmendOrder::balanceToCollect($order);
     }
 
-    /** "The amount is different": a Cash Bill for the balance, referring to the first one (client, 26 Nov 2026). */
-    public function issueBalanceBillAction(): Action
+    /** "The amount is different": the difference is collected against the Cash Bill or its Debit Note. */
+    public function collectBalanceAction(): Action
     {
-        return Action::make('issueBalanceBill')
-            ->label('Issue Cash Bill for the balance')
-            ->icon('heroicon-o-document-plus')
+        return Action::make('collectBalance')
+            ->label('Record payment of the balance')
+            ->icon('heroicon-o-banknotes')
             ->modalHeading('The order amount is different')
             ->modalDescription(function (): string {
                 $due = $this->balanceDue();
 
-                return $due
-                    ? 'The order total is now RM '.number_format($due['total'], 2).'; RM '.number_format($due['billed'], 2).' was billed on Cash Bill '.$due['first']->number.'. A new Cash Bill will be issued for the balance of RM '.number_format($due['balance'], 2).', referring to '.$due['first']->number.'. The customer pays it now: fill in the payment below.'
-                    : 'Nothing more to bill.';
+                if (! $due) {
+                    return 'Nothing more to collect.';
+                }
+
+                return $due['invoice']->isDebitNote()
+                    ? 'Cash Bill '.$due['invoice']->debitOf?->number.' is older than '.\App\Support\BillWindow::DAYS.' days and stays as it is. Debit Note '.$due['invoice']->number.' was issued for RM '.number_format($due['total'], 2).'. Collect RM '.number_format($due['balance'], 2).' from the customer.'
+                    : 'Cash Bill '.$due['invoice']->number.' was changed to RM '.number_format($due['total'], 2).'. Collect RM '.number_format($due['balance'], 2).' from the customer.';
             })
-            // the customer pays the balance at once (user, 10 Dec 2026): the payment of this Cash Bill only, in the
-            // same window, as Record counter payment
             ->form([
-                Forms\Components\Toggle::make('pay_now')->label('Customer pays this Cash Bill now')->default(true)->live(),
-                Forms\Components\Grid::make(2)->visible(fn (Forms\Get $get): bool => (bool) $get('pay_now'))->schema([
+                Forms\Components\Grid::make(2)->schema([
                     Forms\Components\TextInput::make('amount')
                         ->label('Amount received')
                         ->numeric()
@@ -1348,28 +1364,19 @@ class OrderDetail extends Page
                     Forms\Components\TextInput::make('remarks'),
                 ]),
             ])
-            ->modalSubmitActionLabel(fn () => 'Issue Cash Bill RM '.number_format((float) ($this->balanceDue()['balance'] ?? 0), 2))
+            ->modalSubmitActionLabel('Record payment')
             ->modalCancelActionLabel('Later')
             ->visible(fn () => $this->balanceDue() !== null)
             ->action(function (array $data): void {
-                try {
-                    $invoice = app(\App\Domains\Quotation\Actions\AmendOrder::class)->issueBalanceBill($this->order(), auth()->user());
-                } catch (Throwable $e) {
-                    Notification::make()->title($e->getMessage())->danger()->send();
+                $due = $this->balanceDue();
 
+                if (! $due) {
                     return;
                 }
 
-                $title = 'Cash Bill '.$invoice->number.' issued for RM '.number_format((float) $invoice->total_amount, 2);
+                $invoice = $due['invoice'];
 
-                if (! ($data['pay_now'] ?? false)) {
-                    Notification::make()->title($title)->body('It is under Linked records. Record the payment with + Add payment.')->success()->send();
-                    $this->refreshDetail();
-
-                    return;
-                }
-
-                // the payment of this Cash Bill only, as Record counter payment records an invoice
+                // the payment of this bill only, as Record counter payment records an invoice
                 try {
                     $payment = app(\App\Domains\Billing\Actions\RecordPayment::class)->execute([
                         'source_branch_id' => $invoice->source_branch_id ?: \App\Support\CurrentCompany::branchId(),
@@ -1379,7 +1386,7 @@ class OrderDetail extends Page
                         'consignment_note_id' => $invoice->consignment_note_id,
                         'quotation_id' => $invoice->quotation_id,
                         'amount' => round((float) $data['amount'], 2),
-                        'expected_amount' => (float) $invoice->total_amount,
+                        'expected_amount' => (float) $due['balance'],
                         'method' => $data['method'],
                         'reference' => $data['reference'] ?? null,
                         'remarks' => $data['remarks'] ?? null,
@@ -1387,9 +1394,9 @@ class OrderDetail extends Page
                         'payment_date' => $data['payment_date'] ?? null,
                         'bank_account' => $data['bank_account'] ?? null,
                     ], auth()->user());
-                    Notification::make()->title($title)->body('Paid RM '.number_format((float) $payment->amount, 2).' · receipt '.($payment->receipt?->number ?? '—'))->success()->send();
+                    Notification::make()->title('Paid RM '.number_format((float) $payment->amount, 2).' on '.$invoice->documentLabel().' '.$invoice->number)->body('Receipt '.($payment->receipt?->number ?? '—'))->success()->send();
                 } catch (Throwable $e) {
-                    Notification::make()->title($title)->body('The payment was not recorded: '.$e->getMessage().' Record it with + Add payment.')->warning()->persistent()->send();
+                    Notification::make()->title('The payment was not recorded')->body($e->getMessage())->danger()->persistent()->send();
                 }
 
                 $this->refreshDetail();
@@ -1710,7 +1717,7 @@ class OrderDetail extends Page
                     // case the browser blocked the tab
                     $printUrl = \App\Support\OrderPrintSet::csnsUrl($csns->pluck('id'));
                     Notification::make()->title('CSN created')->body($csns->pluck('number')->implode(', ') ?: null)->success()->persistent()
-                        ->actions($printUrl ? [\Filament\Notifications\Actions\Action::make('print')->label('Print CSN')->button()->url($printUrl, shouldOpenInNewTab: true)] : [])
+                        ->actions($printUrl ? [\Filament\Notifications\Actions\Action::make('print')->label('Print documents')->button()->url($printUrl, shouldOpenInNewTab: true)] : [])
                         ->send();
 
                     if ($printUrl) {

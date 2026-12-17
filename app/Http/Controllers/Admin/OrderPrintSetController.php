@@ -70,8 +70,10 @@ class OrderPrintSetController
             }
         }
 
-        // each CSN in its copies (client, 18 Dec 2026): Cash / COD 'OFFICE USE'; Credit / Term 'CUSTOMER USE' then 'OFFICE USE'
-        $documents = $csns->flatMap(fn ($csn) => array_map(fn (string $copy) => ['label' => 'CSN '.$csn->number, 'document' => $csn, 'copy' => $copy], OrderPrintSet::csnCopies($csn)))->values()->all();
+        // the counter's set for each CSN (client, 17 Dec 2026: Bulk order processing printed the CSN only):
+        // Cash = Cash Bill (customer) + CSN (office) · COD = Proforma Invoice (customer) + CSN (office) · Credit / Term =
+        // the CSN twice (customer, office)
+        $documents = OrderPrintSet::documentsOfCsns($csns);
         $name = 'CSN-'.$csns->first()->number.($csns->count() > 1 ? '-and-'.($csns->count() - 1).'-more' : '').'.pdf';
 
         return response(OrderPrintSet::pdf($documents), 200, [
