@@ -25,7 +25,7 @@ class CreateUser extends CreateRecord
 
     protected function afterCreate(): void
     {
-        UserResource::syncStaffRole($this->record, $this->data['role_id'] ?? null);
+        UserResource::syncStaffRole($this->record, $this->data['role_id'] ?? null, (bool) ($this->data['also_salesperson'] ?? false));
 
         // read from the page's data: the field is not a column, so the form's saved state leaves it out
         UserResource::syncBranches($this->record, (array) ($this->data['branch_ids'] ?? []));

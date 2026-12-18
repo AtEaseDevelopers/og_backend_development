@@ -30,6 +30,7 @@ class ViewUser extends ViewRecord
 
         $data['permission_effective'] = $boxes;
         $data['role_id'] = UserResource::staffRoleId($user);
+        $data['also_salesperson'] = UserResource::alsoSalesperson($user);
         $data['branch_ids'] = $user->branches()->pluck('branches.id')->all();
 
         return $data;
@@ -46,7 +47,7 @@ class ViewUser extends ViewRecord
         $user->update($data);
         $this->form->model($user)->saveRelationships();
 
-        UserResource::syncStaffRole($user, $this->data['role_id'] ?? null);
+        UserResource::syncStaffRole($user, $this->data['role_id'] ?? null, (bool) ($this->data['also_salesperson'] ?? false));
         UserResource::syncBranches($user, (array) ($this->data['branch_ids'] ?? []));
 
         // an admin who changes their own password stays signed in

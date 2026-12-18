@@ -92,4 +92,62 @@ class StaffMoveToChartRolesTest extends TestCase
         $this->assertNotContains('Storekeeper', UserResource::staffRoleOptions());
         $this->assertContains('Logistics Executive', UserResource::staffRoleOptions());
     }
+
+    public function test_the_rest_move_by_kind_and_a_salesperson_on_another_position_stays_a_salesperson(): void
+    {
+        $this->seed();
+        $company = Company::query()->where('code', 'KL')->firstOrFail();
+
+        $staff = function (string $name, string $role) use ($company): User {
+            $user = User::factory()->create(['name' => $name, 'email' => str_replace(' ', '.', strtolower($name)).'@kind.test', 'is_active' => true]);
+            $user->assignRole($role);
+            $user->companies()->attach($company->id, ['is_default' => true]);
+
+            return $user;
+        };
+
+        $twoPlaces = $staff('Person F', 'counter');
+        $sells = $staff('Person G', 'salesperson');
+        $manager = $staff('Person H', 'branch_manager');
+        $noChart = $staff('Person I', 'dispatcher');
+        $salesNoChart = $staff('Person J', 'salesperson');
+
+        foreach (['admin_senior_executive' => 'counter', 'credit_control_senior_executive' => 'finance', 'logistics_executive' => 'dispatcher', 'admin_executive' => 'counter'] as $name => $base) {
+            Role::findOrCreate($name, 'web')->forceFill(['base_role' => $base])->save();
+        }
+
+        $box = fn (string $id, string $title, string $name) => ['id' => $id, 'type' => OrgChart::POSITION, 'x' => 10, 'y' => 10, 'boxes' => [['title' => $title, 'name' => $name]]];
+        OrgChart::query()->updateOrCreate(['company_id' => $company->id], ['data' => ['nodes' => [
+            $box('f1', 'Admin Senior Executive', 'Person F'),
+            $box('f2', 'Credit Control Senior Executive', 'Person F'),
+            $box('g', 'Logistics Executive', 'Person G'),
+            $box('h', 'Branch Manager', 'Person H'),
+        ], 'links' => []]]);
+
+        (require database_path('migrations/2026_12_19_110000_staff_move_to_chart_roles_by_kind.php'))->up();
+
+        // on two positions: the one that acts as the role held
+        $this->assertSame(['admin_senior_executive'], $twoPlaces->fresh()->roles->pluck('name')->all());
+
+        // a salesperson on a logistics position: that role, and still a salesperson
+        $sells = $sells->fresh();
+        $this->assertEqualsCanonicalizing(['logistics_executive', 'salesperson'], $sells->roles->pluck('name')->all());
+        $this->assertTrue($sells->isSalesperson());
+        $this->assertSame(Role::findByName('logistics_executive', 'web')->id, UserResource::staffRoleId($sells));
+        $this->assertTrue(UserResource::alsoSalesperson($sells));
+
+        // a position named as the built-in role is that role; not on a chart: by kind, a salesperson stays
+        $this->assertSame(['branch_manager'], $manager->fresh()->roles->pluck('name')->all());
+        $this->assertSame(['logistics_executive'], $noChart->fresh()->roles->pluck('name')->all());
+        $this->assertSame(['salesperson'], $salesNoChart->fresh()->roles->pluck('name')->all());
+
+        // the role is still edited on Users: another role, with or without the salesperson switch
+        $this->actingAs(User::query()->role('super_admin')->firstOrFail(), 'web');
+        $admin = Role::findByName('admin_executive', 'web')->id;
+        UserResource::syncStaffRole($sells, $admin, true);
+        $this->assertEqualsCanonicalizing(['admin_executive', 'salesperson'], $sells->fresh()->roles->pluck('name')->all());
+        UserResource::syncStaffRole($sells, $admin);
+        $this->assertSame(['admin_executive'], $sells->fresh()->roles->pluck('name')->all());
+        $this->assertFalse($sells->fresh()->isSalesperson());
+    }
 }

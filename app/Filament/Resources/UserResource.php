@@ -154,6 +154,13 @@ class UserResource extends Resource
                 ->dehydrated(false)
                 // an account that is only a driver or a portal customer has no staff role to pick
                 ->required(fn (?User $record): bool => ! $record?->hasAnyRole(['customer', 'driver'])),
+            // a user on a chart role that is not a sales one who also sells (user, 19 Dec 2026: sales staff sit on
+            // logistics positions of the chart): still offered as a salesperson, with their customers and commission
+            Forms\Components\Toggle::make('also_salesperson')
+                ->label('Also a salesperson')
+                ->dehydrated(false)
+                ->visible(fn (Forms\Get $get): bool => filled($get('role_id'))
+                    && ! in_array(\Spatie\Permission\Models\Role::query()->whereKey($get('role_id'))->value('name'), \App\Support\Permissions::actingAs(['salesperson', 'super_admin']), true)),
             // where the user shows on the Organisation Chart (user, 15 Dec 2026: no more typing names on the chart) -
             // picked here, the name is in that box by itself, and gone once the user is inactive
             Forms\Components\Select::make('org_chart_position')
@@ -216,19 +223,30 @@ class UserResource extends Resource
     /** The user's staff role (the first, for an older account that has several). */
     public static function staffRoleId(User $user): ?int
     {
-        $id = $user->roles()->whereNotIn('name', ['customer', 'driver'])->orderBy('roles.id')->value('roles.id');
+        // the salesperson role held next to another one is the "Also a salesperson" switch, not the user's role
+        $id = $user->roles()->whereNotIn('name', ['customer', 'driver'])->orderByRaw("case when roles.name = 'salesperson' then 1 else 0 end")->orderBy('roles.id')->value('roles.id');
 
         return $id ? (int) $id : null;
     }
 
+    /** The user holds the salesperson role next to their own role. */
+    public static function alsoSalesperson(User $user): bool
+    {
+        return $user->roles()->where('name', 'salesperson')->exists() && $user->roles()->whereNotIn('name', ['customer', 'driver', 'salesperson'])->exists();
+    }
+
     /** Gives the user the one staff role picked; their hidden roles (driver, customer) stay; no pick leaves the roles alone. */
-    public static function syncStaffRole(User $user, mixed $roleId): void
+    public static function syncStaffRole(User $user, mixed $roleId, bool $alsoSalesperson = false): void
     {
         if (blank($roleId) || ! array_key_exists((int) $roleId, static::staffRoleOptions())) {
             return;
         }
 
         $hidden = $user->roles()->whereIn('name', ['customer', 'driver'])->pluck('roles.id')->all();
+
+        if ($alsoSalesperson) {
+            $hidden[] = \Spatie\Permission\Models\Role::findOrCreate('salesperson', 'web')->id;
+        }
         $user->roles()->sync(array_values(array_unique([...$hidden, (int) $roleId])));
         $user->unsetRelation('roles');
         \App\Support\Permissions::flush();
