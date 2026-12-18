@@ -30,7 +30,7 @@
                 <td class="lh-small">@if(filled($letterhead['sst_no'] ?? null))SST No. : {{ $letterhead['sst_no'] }}@endif</td>
             </tr></table>
         </div>
-    </td><td class="lh-qr">@include('pdf.partials.cancellation-mark')@php $copyLabel = filled($copyLabel ?? null) ? $copyLabel : 'CUSTOMER COPY'; @endphp<div class="lh-copy">{{ $copyLabel }}</div>@if($qr)<img src="{{ $qr }}" alt="Barcode {{ $meta['number'] ?? '' }}"><div class="lh-qr-text">{{ $meta['number'] ?? '—' }}</div>@endif</td></tr></table>
+    </td><td class="lh-qr">@include('pdf.partials.cancellation-mark')@php $copyLabel = filled($copyLabel ?? null) ? $copyLabel : 'CUSTOMER COPY'; @endphp@if(empty($internalSign))<div class="lh-copy">{{ $copyLabel }}</div>@endif@if($qr)<img src="{{ $qr }}" alt="Barcode {{ $meta['number'] ?? '' }}"><div class="lh-qr-text">{{ $meta['number'] ?? '—' }}</div>@endif</td></tr></table>
     <div class="lh-rule"></div>
     <table class="lh-meta"><tr>
         {{-- one layout for the three payment types (user, 11 Nov 2026): the title at the left, the payment type at the right --}}
@@ -72,6 +72,17 @@
 
     @if (! empty($other))
         @include('documents.partials.other-lines', ['lines' => $lines, 'remarks' => $remarks ?? null])
+    @elseif (! empty($internalSign))
+        {{-- a Debit Note (user, 19 Dec 2026): no copy label above the barcode, and its one line of text across the
+             page - it has no CSN, D/O or route to put in the bill's columns --}}
+        <table class="items inv-items">
+            <thead><tr><th class="inv-col-no">No.</th><th>Description</th><th class="inv-col-amt">Amount (RM)</th></tr></thead>
+            <tbody>
+                @foreach ($lines as $line)
+                    <tr><td class="inv-col-no">{{ $loop->iteration }}</td><td>{{ implode(' ', (array) ($line['your_ref'] ?? [])) ?: '—' }}</td><td class="inv-col-amt">{{ $line['amount'] ?? '' }}</td></tr>
+                @endforeach
+            </tbody>
+        </table>
     @else
         @include('documents.partials.billing-lines', ['lines' => $lines, 'cancellationFee' => $cancellation['fee'] ?? null])
     @endif

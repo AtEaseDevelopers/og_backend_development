@@ -68,7 +68,9 @@ class InvoiceResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (\Illuminate\Database\Eloquent\Builder $query) => $query->with(['quotation.saLocation', 'sourceBranch']))
+            ->modifyQueryUsing(fn (\Illuminate\Database\Eloquent\Builder $query) => $query->with(['quotation.saLocation', 'sourceBranch'])
+                // a Debit Note is on its own page, Billing > Debit Notes (user, 19 Dec 2026)
+                ->whereNull('invoices.debit_of_invoice_id'))
             ->columns([
                 Tables\Columns\TextColumn::make('number')->searchable()->sortable(),
                 // the branch the invoice belongs to (user, 10 Dec 2026; the company's code before): its order's branch

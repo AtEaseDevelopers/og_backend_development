@@ -97,16 +97,16 @@ class FleetVehicleResource extends Resource
     {
         // a click on a row opens its view page (user, 9 Dec 2026); Edit stays in the row's menu
         return $table->recordUrl(fn ($record): string => static::getUrl('view', ['record' => $record]))->columns([
-            Tables\Columns\TextColumn::make('registration_no')->label('Lorry no.')->searchable()->sortable()->weight('semibold'),
-            Tables\Columns\TextColumn::make('type')->label('Type')->placeholder('—'),
-            Tables\Columns\TextColumn::make('transferCode.code')->label('Transfer code')->badge()->color('info')->placeholder('—')
-                ->tooltip(fn ($record) => $record->transferCode?->name),
-            Tables\Columns\TextColumn::make('capacity')->label('Tonne')->formatStateUsing(fn ($state) => static::tonnes($state))->placeholder('—'),
-            Tables\Columns\TextColumn::make('lorryCompany.name')->label('Lorry company')->searchable()->placeholder('—'),
-            Tables\Columns\TextColumn::make('defaultDriver.name')->label('Driver')->searchable()->placeholder('—'),
-            Tables\Columns\TextColumn::make('defaultDriver.phone')->label('Driver mobile')->searchable()->placeholder('—'),
-            Tables\Columns\TextColumn::make('defaultDriver.attendant_name')->label('Attendant')->searchable()->placeholder('—'),
-            Tables\Columns\TextColumn::make('defaultDriver.attendant_phone')->label('Attendant mobile')->searchable()->placeholder('—'),
+            // related values stacked in one cell, so the table fits a laptop screen with no sideways scroll
+            // (user, 19 Dec 2026): the lorry over its type and tonne, a person over their mobile number
+            Tables\Columns\TextColumn::make('registration_no')->label('Lorry no.')->searchable()->sortable()->weight('semibold')
+                ->description(fn ($record): ?string => implode(' · ', array_filter([$record->type, filled($record->capacity) ? static::tonnes($record->capacity).' ton' : null])) ?: null),
+            Tables\Columns\TextColumn::make('lorryCompany.name')->label('Lorry company')->searchable()->placeholder('—')->wrap()
+                ->description(fn ($record): ?string => $record->transferCode ? 'Transfer code '.$record->transferCode->code : null),
+            Tables\Columns\TextColumn::make('defaultDriver.name')->label('Driver')->searchable(['name', 'phone'])->placeholder('—')->wrap()
+                ->description(fn ($record): ?string => $record->defaultDriver?->phone),
+            Tables\Columns\TextColumn::make('defaultDriver.attendant_name')->label('Attendant')->searchable(['attendant_name', 'attendant_phone'])->placeholder('—')->wrap()
+                ->description(fn ($record): ?string => $record->defaultDriver?->attendant_phone),
             Tables\Columns\IconColumn::make('is_active')->label('Active')->boolean(),
         ])->defaultSort('registration_no')->actions([
             // View: the lorry with its company, driver and attendant in one window

@@ -30,7 +30,7 @@ class ListInvoices extends ListRecords
     public function getTabs(): array
     {
         $labels = ['cash_bill' => 'Cash Bill', 'cod' => 'COD', 'term' => 'Term', 'forfeit' => 'Forfeit', 'additional' => 'Additional'];
-        $counts = InvoiceResource::getEloquentQuery()->reorder()->selectRaw('type, count(*) as n')->groupBy('type')->pluck('n', 'type');
+        $counts = InvoiceResource::getEloquentQuery()->whereNull('debit_of_invoice_id')->reorder()->selectRaw('type, count(*) as n')->groupBy('type')->pluck('n', 'type');
         $tabs = ['all' => \Filament\Resources\Components\Tab::make('All')->badge((int) $counts->sum())->badgeColor('gray')];
 
         foreach ($labels as $type => $label) {

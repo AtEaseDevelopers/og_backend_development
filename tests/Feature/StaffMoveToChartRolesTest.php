@@ -150,4 +150,43 @@ class StaffMoveToChartRolesTest extends TestCase
         $this->assertSame(['admin_executive'], $sells->fresh()->roles->pluck('name')->all());
         $this->assertFalse($sells->fresh()->isSalesperson());
     }
+
+    public function test_staff_not_on_a_chart_are_removed_and_one_with_history_is_set_inactive(): void
+    {
+        $this->seed();
+        $company = Company::query()->where('code', 'KL')->firstOrFail();
+        $make = function (string $name, string $role, array $more = []): User {
+            $user = User::factory()->create(['name' => $name, 'email' => str_replace(' ', '.', strtolower($name)).'@clean.test', 'is_active' => true] + $more);
+            $user->assignRole($role);
+
+            return $user;
+        };
+
+        $onChart = $make('Person K', 'counter');
+        $picked = $make('Person L', 'counter', ['org_chart_position' => $company->id.':x']);
+        $unused = $make('Person M', 'finance');
+        $branchAdmin = $make('Person N', 'branch_admin');
+        $superAdmin = User::query()->role('super_admin')->firstOrFail();
+        $portal = User::query()->role('customer')->firstOrFail();
+        // a seeded staff account that an order points at
+        $used = User::query()->whereKey(DB::table('quotations')->whereNotNull('salesperson_id')->value('salesperson_id'))->first();
+
+        OrgChart::query()->updateOrCreate(['company_id' => $company->id], ['data' => ['nodes' => [
+            ['id' => 'k', 'type' => OrgChart::POSITION, 'x' => 10, 'y' => 10, 'boxes' => [['title' => 'Clerk', 'name' => 'person k']]],
+        ], 'links' => []]]);
+
+        (require database_path('migrations/2026_12_19_120000_remove_staff_not_on_the_chart.php'))->up();
+
+        $this->assertNotNull($onChart->fresh());
+        $this->assertNotNull($picked->fresh());
+        $this->assertNull($unused->fresh());
+        $this->assertDatabaseMissing('model_has_roles', ['model_id' => $unused->id, 'model_type' => $unused->getMorphClass()]);
+        $this->assertTrue((bool) $branchAdmin->fresh()?->is_active);
+        $this->assertTrue((bool) $superAdmin->fresh()?->is_active);
+        $this->assertNotNull($portal->fresh());
+
+        if ($used && ! $used->hasAnyRole(['super_admin', 'branch_admin'])) {
+            $this->assertFalse((bool) $used->fresh()->is_active);
+        }
+    }
 }

@@ -135,6 +135,15 @@ class AmendOrderTest extends TestCase
             ->assertSee($bills[0]->number)
             ->assertTableColumnStateSet('paid_amount', 500, $bills[1])
             ->assertTableActionExists('pdf');
+        // and not on Billing > Invoices, which keeps the Cash Bill (user, 19 Dec 2026)
+        Livewire::test(\App\Filament\Resources\InvoiceResource\Pages\ListInvoices::class)
+            ->assertCanSeeTableRecords([$bills[0]])
+            ->assertCanNotSeeTableRecords([$bills[1]]);
+        // its PDF: no copy label, the line across the page
+        $pdf = view('documents.invoice', app(\App\Support\InvoiceDocumentData::class)->fromInvoice($bills[1]->fresh()))->render();
+        $this->assertStringNotContainsString('CUSTOMER COPY', $pdf);
+        $this->assertStringContainsString('refer to Cash Bill '.$bills[0]->number, $pdf);
+        $this->assertStringNotContainsString('D/O', $pdf);
         $this->assertSame('paid', $bills[1]->fresh()->status);
 
         // both bills older than 3 days and the total down: a Credit Note for the difference, made by itself
