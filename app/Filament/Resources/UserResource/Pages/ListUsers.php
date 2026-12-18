@@ -41,7 +41,7 @@ class ListUsers extends ListRecords
     public function roleOptions(): array
     {
         return Role::query()
-            ->where('name', '!=', 'customer')
+            ->whereNotIn('name', ['customer', ...\App\Support\Permissions::retiredRoles()])
             ->when(! auth()->user()?->isSuperadmin(), fn ($q) => $q->where('name', '!=', 'super_admin'))
             ->orderBy('name')
             ->pluck('name')

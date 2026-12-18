@@ -126,6 +126,15 @@ class AmendOrderTest extends TestCase
             ->assertSee('Debit Note '.$bills[1]->number)
             ->callAction('collectBalance', ['amount' => 500, 'method' => 'cash'])
             ->assertHasNoActionErrors();
+
+        // the Debit Notes page under Billing (user, 19 Dec 2026): the Debit Note with its Cash Bill and what was paid,
+        // never the Cash Bill itself
+        Livewire::test(\App\Filament\Resources\DebitNoteResource\Pages\ListDebitNotes::class)
+            ->assertCanSeeTableRecords([$bills[1]])
+            ->assertCanNotSeeTableRecords([$bills[0]])
+            ->assertSee($bills[0]->number)
+            ->assertTableColumnStateSet('paid_amount', 500, $bills[1])
+            ->assertTableActionExists('pdf');
         $this->assertSame('paid', $bills[1]->fresh()->status);
 
         // both bills older than 3 days and the total down: a Credit Note for the difference, made by itself

@@ -23,7 +23,38 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable implements FilamentUser, HasTenants
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, HasRoles, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable;
+    use HasRoles {
+        hasRole as protected holdsRole;
+        scopeRole as protected scopeHoldsRole;
+    }
+
+    /**
+     * A role made from an Organisation Chart position acts as the built-in role it started from (`roles.base_role`;
+     * user, 19 Dec 2026): its holder is a salesperson, a storekeeper ... wherever the system asks for that role by name.
+     */
+    public function hasRole($roles, ?string $guard = null): bool
+    {
+        if ($this->holdsRole($roles, $guard)) {
+            return true;
+        }
+
+        $names = array_filter(is_string($roles) ? explode('|', $roles) : ($roles instanceof Collection ? $roles->all() : (array) $roles), 'is_string');
+
+        return $names !== [] && $this->roles->pluck('base_role')->filter()->intersect($names)->isNotEmpty();
+    }
+
+    public function scopeRole(\Illuminate\Database\Eloquent\Builder $query, $roles, $guard = null, $without = false): \Illuminate\Database\Eloquent\Builder
+    {
+        $roles = $roles instanceof Collection ? $roles->all() : \Illuminate\Support\Arr::wrap($roles);
+        $names = array_values(array_filter($roles, 'is_string'));
+
+        if ($names !== []) {
+            $roles = [...array_filter($roles, fn ($role) => ! is_string($role)), ...\App\Support\Permissions::actingAs($names)];
+        }
+
+        return $this->scopeHoldsRole($query, $roles, $guard, $without);
+    }
 
     /**
      * Roles and permissions are those of the "web" guard whichever login is in use (the customer portal has its own

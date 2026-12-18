@@ -129,7 +129,7 @@ class OrderPrintSet
      */
     public static function csnCopies(ConsignmentNote $csn, ?OrderType $type = null): array
     {
-        $type ??= $csn->quotation?->orderType() ?? match ((string) $csn->billing_type) {
+        $type ??= $csn->quotation?->orderType() ?? match ((string) ($csn->billing_type instanceof \BackedEnum ? $csn->billing_type->value : $csn->billing_type)) {
             'cash_bill', 'cash' => OrderType::Cash,
             'cod' => OrderType::Cod,
             default => null,

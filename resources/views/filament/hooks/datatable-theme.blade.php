@@ -11,6 +11,8 @@
     .fi-page .fi-header { margin-bottom: 0; }
     .fi-page .fi-page-header-main-ctn { gap: .25rem; }
     .fi-page .fi-header-heading { font-size: 1.35rem; }
+    /* dark mode: a page's own theme sets its title near-black, which could not be read on the dark page (full scan, 18 Dec 2026) */
+    .dark .fi-page .fi-header-heading { color: rgb(243 244 246) !important; }
     .fi-page > section, .fi-page .fi-page-content { gap: 1rem; }
     /*
      * Global datatable convention: "Showing x to y of z" on the left, per-page selector and

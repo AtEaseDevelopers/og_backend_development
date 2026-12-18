@@ -154,9 +154,9 @@ class CustomerForm
                 Forms\Components\Select::make('salesperson_id')
                     ->label('Salesperson')
                     ->options(fn () => User::query()
-                        ->whereHas('roles', fn ($q) => $q->whereIn('name', [
+                        ->whereHas('roles', fn ($q) => $q->whereIn('name', \App\Support\Permissions::actingAs([
                             'salesperson', 'branch_manager', 'counter', 'finance', 'super_admin',
-                        ]))
+                        ])))
                         ->orderBy('name')
                         ->pluck('name', 'id'))
                     ->searchable()

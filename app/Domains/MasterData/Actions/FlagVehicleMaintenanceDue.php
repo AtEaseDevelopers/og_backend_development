@@ -34,9 +34,9 @@ class FlagVehicleMaintenanceDue
                 ->where('is_active', true)
                 ->where(function ($q) {
                     $q->where('is_hq', true)
-                        ->orWhereHas('roles', fn ($r) => $r->whereIn('name', [
+                        ->orWhereHas('roles', fn ($r) => $r->whereIn('name', \App\Support\Permissions::actingAs([
                             'super_admin', 'branch_admin', 'branch_manager', 'dispatcher',
-                        ]));
+                        ])));
                 })
                 ->get();
 

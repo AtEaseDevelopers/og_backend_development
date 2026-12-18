@@ -133,6 +133,7 @@ class Permissions
         Resources\EmployeeLoanResource::class => 'billing.view',
         Resources\DriverAdvanceResource::class => 'billing.view',
         Resources\CreditNoteResource::class => 'billing.view',
+        Resources\DebitNoteResource::class => 'billing.view',
         Resources\StatementResource::class => 'billing.view',
         Pages\CodListing::class => 'billing.view',
         Pages\CodReconciliation::class => 'billing.view',
@@ -353,6 +354,80 @@ class Permissions
     }
 
     /** Forget the answers kept for this request (after the roles' permissions or a user's exceptions change). */
+    /**
+     * A role made from an Organisation Chart position acts as the built-in role it started from (user, 19 Dec 2026:
+     * the staff are moved to the chart's roles): `roles.base_role`. The rules written for a built-in role by name
+     * (who is a salesperson, who gets an alert) then apply to its holders too. A word in the role's name => that
+     * built-in role; the first that matches, else the counter.
+     */
+    public const NEAREST = [
+        '/manager|director|advisor|head/' => 'branch_manager',
+        '/account|financ|credit/' => 'finance',
+        '/store|warehouse/' => 'storekeeper',
+        '/sales/' => 'salesperson',
+        '/logistic|dispatch|transport/' => 'dispatcher',
+    ];
+
+    public static function nearestBuiltIn(string $roleName): string
+    {
+        foreach (self::NEAREST as $word => $role) {
+            if (preg_match($word, $roleName)) {
+                return $role;
+            }
+        }
+
+        return 'counter';
+    }
+
+    /** The name a position's title has as a role: "Finance, Admin & HR Manager" => finance_admin_hr_manager. */
+    public static function roleNameOfTitle(string $title): string
+    {
+        return mb_substr(\Illuminate\Support\Str::snake(\Illuminate\Support\Str::lower(trim((string) preg_replace('/[^A-Za-z0-9]+/', ' ', $title)))), 0, 60);
+    }
+
+    private static bool $hasBaseRole = false;
+
+    /** `roles.base_role` is there (an older migration may ask before it is). */
+    public static function hasBaseRole(): bool
+    {
+        return self::$hasBaseRole = self::$hasBaseRole || \Illuminate\Support\Facades\Schema::hasColumn('roles', 'base_role');
+    }
+
+    /**
+     * The role names with the roles that act as them, for a query on the roles' names.
+     *
+     * @param  list<string>  $names
+     * @return list<string>
+     */
+    public static function actingAs(array $names): array
+    {
+        if (! self::hasBaseRole()) {
+            return $names;
+        }
+
+        return array_values(array_unique([...$names, ...Role::query()->where('guard_name', 'web')->whereIn('base_role', $names)->pluck('name')->all()]));
+    }
+
+    /**
+     * The built-in staff roles that are no longer shown (user, 19 Dec 2026: "I won't see those old roles anymore"):
+     * once the chart's roles are in use, a built-in role nobody holds. It stays in the database - the rules are
+     * written for it by name. The super admin and the branch admin are the system's own and always stay.
+     *
+     * @return list<string>
+     */
+    public static function retiredRoles(): array
+    {
+        // in use: somebody holds a chart role (before that the built-in roles are the only ones to give)
+        if (! self::hasBaseRole() || ! Role::query()->where('guard_name', 'web')->whereNotNull('base_role')->has('users')->exists()) {
+            return [];
+        }
+
+        $held = \Illuminate\Support\Facades\DB::table('model_has_roles')->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+            ->whereIn('roles.name', self::STAFF)->distinct()->pluck('roles.name')->all();
+
+        return array_values(array_diff(self::STAFF, ['super_admin', 'branch_admin'], $held));
+    }
+
     public static function flush(): void
     {
         self::$cache = [];

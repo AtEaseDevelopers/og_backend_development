@@ -97,14 +97,21 @@ class ConsignmentNoteResource extends Resource
             return null;
         }
 
-        static $cache = [];
+        // kept for this request only: kept for the whole process, one user's codes reached the next user with the
+        // same id in a long-running process (found by the full scan tests, 18 Dec 2026)
+        $attributes = request()->attributes;
+        $key = 'og.staff_transfer_codes.'.$user->id;
 
-        $codes = $cache[$user->id] ??= TransferCode::query()
-            ->where('is_active', true)
-            ->whereHas('staff', fn (Builder $q) => $q->whereKey($user->id))
-            ->orderBy('code')
-            ->pluck('code')
-            ->all();
+        if (! $attributes->has($key)) {
+            $attributes->set($key, TransferCode::query()
+                ->where('is_active', true)
+                ->whereHas('staff', fn (Builder $q) => $q->whereKey($user->id))
+                ->orderBy('code')
+                ->pluck('code')
+                ->all());
+        }
+
+        $codes = $attributes->get($key);
 
         return $codes === [] ? null : $codes;
     }

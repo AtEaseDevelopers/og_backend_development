@@ -205,7 +205,7 @@ class UserResource extends Resource
     public static function staffRoleOptions(): array
     {
         return \Spatie\Permission\Models\Role::query()
-            ->whereNotIn('name', ['customer', 'driver'])
+            ->whereNotIn('name', ['customer', 'driver', ...\App\Support\Permissions::retiredRoles()])
             ->when(! auth()->user()?->isSuperadmin(), fn ($q) => $q->where('name', '!=', 'super_admin'))
             ->orderBy('name')
             ->pluck('name', 'id')

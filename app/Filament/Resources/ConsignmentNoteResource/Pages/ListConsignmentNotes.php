@@ -1146,7 +1146,7 @@ class ListConsignmentNotes extends ListRecords
         return ['' => 'All'] + User::query()
             ->where(fn (Builder $query): Builder => $query
                 ->whereIn('id', $used)
-                ->orWhereHas('roles', fn (Builder $query): Builder => $query->where('name', 'salesperson')))
+                ->orWhereHas('roles', fn (Builder $query): Builder => $query->whereIn('name', \App\Support\Permissions::actingAs(['salesperson']))))
             ->orderBy('name')
             ->pluck('name', 'id')
             ->all();

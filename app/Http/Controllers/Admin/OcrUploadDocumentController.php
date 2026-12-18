@@ -10,8 +10,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OcrUploadDocumentController extends Controller
 {
-    public function __invoke(OcrUpload $ocrUpload): StreamedResponse
+    public function __invoke(\Illuminate\Http\Request $request): StreamedResponse
     {
+        // by its id: the route also carries {tenant}, so {ocrUpload} is not the first argument (it crashed, 18 Dec 2026)
+        $ocrUpload = $request->route('ocrUpload');
+        $ocrUpload = $ocrUpload instanceof OcrUpload ? $ocrUpload : OcrUpload::query()->findOrFail((int) $ocrUpload);
+
         if ($companyId = CurrentCompany::id()) {
             abort_unless((int) $ocrUpload->company_id === (int) $companyId, 404);
         }

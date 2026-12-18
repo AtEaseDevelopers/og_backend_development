@@ -54,7 +54,8 @@ class RolesPermissionsPage extends Page
     /** The roles with a column: the staff roles, without the super admin (shown ticked and fixed). @return list<string> */
     public function roleNames(): array
     {
-        return [...array_values(array_diff(Permissions::STAFF, ['super_admin'])), ...static::customRoleNames()];
+        // a built-in role nobody holds is not shown once the chart's roles are in use (user, 19 Dec 2026)
+        return [...array_values(array_diff(Permissions::STAFF, ['super_admin'], Permissions::retiredRoles())), ...static::customRoleNames()];
     }
 
     /**

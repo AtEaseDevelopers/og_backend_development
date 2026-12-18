@@ -141,14 +141,24 @@
             keepSidebarOpenOnDesktop()
         }
 
+        // phone width: the menu is a drawer over the page, so a page opens with it shut (it stayed open and
+        // covered every page that loaded, full scan 18 Dec 2026)
+        function closeSidebarOnPhone() {
+            if (window.Alpine && !isDesktop()) {
+                window.Alpine.store('sidebar')?.close?.()
+            }
+        }
+
         document.addEventListener('alpine:initialized', () => {
             keepSidebarOpenOnDesktop()
+            closeSidebarOnPhone()
             bindSidebarHover()
         })
 
         document.addEventListener('livewire:navigated', () => {
             bindSidebarHover()
             keepSidebarOpenOnDesktop()
+            closeSidebarOnPhone()
         })
 
         if (document.readyState !== 'loading') {
