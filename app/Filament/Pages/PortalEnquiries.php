@@ -188,6 +188,7 @@ class PortalEnquiries extends Page
     {
         return User::query()
             ->role('salesperson')
+            ->inSalespersonList($this->assignSalespersonId ?? null)
             ->where('is_active', true)
             ->orderBy('name')
             ->get()

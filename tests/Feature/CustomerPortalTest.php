@@ -247,8 +247,9 @@ class CustomerPortalTest extends TestCase
             ->assertSee('Your overview', false)->assertSee('Needs your attention', false)->assertSee('Payment to complete', false)
             ->assertSee('DO no.', false)
             ->assertSee('Company profile', false)->assertSee('Billing &amp; Documents', false);
-        foreach (['', 'attention', 'progress', 'done'] as $tab) {
-            $this->get('/portal/orders'.($tab ? '?tab='.$tab : ''))->assertOk()->assertSee('Needs attention', false)->assertSee('More filters', false);
+        // "Needs attention" split into Review quotation and Payment needed (user, 19 Dec 2026)
+        foreach (['', 'quote', 'payment', 'progress', 'done'] as $tab) {
+            $this->get('/portal/orders'.($tab ? '?tab='.$tab : ''))->assertOk()->assertSee('Review quotation', false)->assertSee('Payment needed', false)->assertDontSee('Needs attention', false)->assertSee('More filters', false);
         }
         // the Company profile is the place to manage the account (user, 3 Dec 2026): a tab each for the company and its
         // billing address, the login and password, the consignors / consignees, the contacts and addresses
@@ -366,9 +367,10 @@ class CustomerPortalTest extends TestCase
             'payment_method' => 'bank_transfer',
             'pickup_address' => 'No. 1, Jalan Test',
             'pickup_date' => today()->addDays(5)->toDateString(),
+            // the customer's DO number of each drop-off (user, 19 Dec 2026)
             'destinations' => [
-                ['consignee_name' => 'Contoh', 'address' => 'No. 8, Jalan Contoh', 'drop_off_type' => 'other'],
-                ['consignee_name' => 'Extra', 'address' => 'No. 9, Jalan Extra', 'drop_off_type' => 'other'],
+                ['consignee_name' => 'Contoh', 'address' => 'No. 8, Jalan Contoh', 'drop_off_type' => 'other', 'customer_do_number' => 'DO-A1'],
+                ['consignee_name' => 'Extra', 'address' => 'No. 9, Jalan Extra', 'drop_off_type' => 'other', 'customer_do_number' => 'DO-B2'],
             ],
             'items' => [
                 ['kind' => 'measurement', 'sub_category' => 'Carton', 'item_name' => 'Carton', 'quantity' => 2, 'length' => 30, 'width' => 30, 'height' => 30, 'weight' => 5, 'destination_index' => 0],
@@ -387,13 +389,15 @@ class CustomerPortalTest extends TestCase
         $this->assertSame(today()->addDays(5)->toDateString(), $enquiry->pickupDate()?->toDateString());
         $this->assertNull($enquiry->preferred_delivery_date);
         $this->assertNotNull($enquiry->declarationLine());
-        $this->assertCount(2, app(\App\Domains\Quotation\Actions\CreateOrderFromEnquiry::class)->pairsFromPayload($enquiry));
+        $pairs = app(\App\Domains\Quotation\Actions\CreateOrderFromEnquiry::class)->pairsFromPayload($enquiry);
+        $this->assertCount(2, $pairs);
+        $this->assertSame(['DO-A1', 'DO-B2'], array_map(fn ($pair) => $pair['customer_do_number'] ?? null, array_values($pairs)));
         \Illuminate\Support\Facades\Event::assertDispatched(\App\Events\PortalOrderSubmitted::class, fn ($e) => $e->enquiry->is($enquiry));
         $this->assertSame($customer->id, $enquiry->customer_id);
         // no customer fields on the form (4 Nov 2026): the logged-in customer's details are filled by the server
         $this->assertSame($customer->company_name, $enquiry->payload['customer_name']);
         $this->assertSame($customer->address, $enquiry->payload['customer_address']);
-        $this->assertNull($enquiry->customer_do_number);
+        $this->assertSame('DO-A1, DO-B2', $enquiry->customer_do_number);
         $this->assertSame('Ali', $enquiry->payload['contacts'][0]['name']);
         $this->get('/portal')->assertOk()
             ->assertSee($enquiry->order_number ?: $enquiry->reference_no)

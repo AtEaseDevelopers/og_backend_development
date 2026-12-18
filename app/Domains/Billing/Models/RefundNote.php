@@ -66,6 +66,29 @@ class RefundNote extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** The CSNs of the note's order. @return \Illuminate\Support\Collection<int, \App\Domains\Consignment\Models\ConsignmentNote> */
+    public function consignmentNotes(): \Illuminate\Support\Collection
+    {
+        return $this->quotation_id
+            ? \App\Domains\Consignment\Models\ConsignmentNote::query()->where('quotation_id', $this->quotation_id)->orderBy('id')->get(['id', 'number', 'quotation_id'])
+            : collect();
+    }
+
+    /**
+     * The Goods Return Slips of the note's order (user, 19 Dec 2026: the slip made on Void order goes with the Refund
+     * Note - shown on its page and printed on its PDF).
+     *
+     * @return \Illuminate\Support\Collection<int, GoodsReturnSlip>
+     */
+    public function goodsReturnSlips(): \Illuminate\Support\Collection
+    {
+        $csnIds = $this->consignmentNotes()->pluck('id');
+
+        return $csnIds->isEmpty()
+            ? collect()
+            : GoodsReturnSlip::query()->with('consignmentNote:id,number')->whereIn('consignment_note_id', $csnIds)->orderBy('id')->get();
+    }
+
     public function isCompleted(): bool
     {
         return $this->status === self::STATUS_COMPLETED;

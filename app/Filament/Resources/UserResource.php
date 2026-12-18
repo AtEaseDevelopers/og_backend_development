@@ -256,7 +256,7 @@ class UserResource extends Resource
     {
         // a click on a row opens its view page (user, 9 Dec 2026); Edit stays in the row's menu
         return $table->recordUrl(fn ($record): string => static::getUrl('view', ['record' => $record]))->columns([
-            Tables\Columns\TextColumn::make('name')->searchable()->sortable(),
+            Tables\Columns\TextColumn::make('name')->searchable()->sortable()->wrap(),
             Tables\Columns\TextColumn::make('login_id')->label('Staff ID')->searchable()->sortable()->copyable()->weight('semibold')->placeholder('—'),
             // the password an admin set on this page, beside the Staff ID (user, 16 Nov 2026); "—" for one with no copy
             // (set before 16 Nov, or changed elsewhere). Only for those who may edit users, as on the edit form.
@@ -266,26 +266,33 @@ class UserResource extends Resource
                 ->copyable()
                 ->placeholder('—')
                 ->visible(fn () => \App\Support\Permissions::allows('users.edit')),
+            // the branch under the companies, the long switch labels on two lines: no sideways scroll at laptop width
+            // (user, 19 Dec 2026: as Lorry Database)
             Tables\Columns\TextColumn::make('branches.code')
                 ->label('Companies')
                 ->badge()
-                ->separator(','),
+                ->separator(',')
+                ->description(fn (User $record) => $record->saLocation?->code ? 'Branch '.$record->saLocation->code : null),
             Tables\Columns\TextColumn::make('roles.name')
                 ->label('Role')
                 ->formatStateUsing(fn (?string $state) => \Illuminate\Support\Str::headline((string) $state))
                 ->badge()
-                ->separator(','),
-            Tables\Columns\TextColumn::make('saLocation.code')
-                ->label('Branch')
-                ->placeholder('—'),
-            Tables\Columns\IconColumn::make('is_active')->boolean(),
+                ->separator(',')
+                ->listWithLineBreaks(),
+            Tables\Columns\IconColumn::make('is_active')->label(new \Illuminate\Support\HtmlString('Is<br>active'))->boolean(),
             // the Register Link user by user (user, 17 Nov 2026): a super admin allows or disables it — disabled, the user
             // has no "Register Link" button at the top of the page; and a button that copies a salesperson's own link
             Tables\Columns\ToggleColumn::make('register_link_enabled')
-                ->label('Allow register link')
+                ->label(new \Illuminate\Support\HtmlString('Allow<br>register link'))
+                ->visible(fn () => (bool) auth()->user()?->isSuperadmin()),
+            // offered in the Salesperson selection fields or not (user, 19 Dec 2026): for the users who can be an
+            // order's salesperson; the others have no switch
+            Tables\Columns\ToggleColumn::make('in_salesperson_list')
+                ->label(new \Illuminate\Support\HtmlString('Show in<br>salesperson list'))
+                ->disabled(fn (User $record) => ! $record->roles->pluck('name')->intersect(\App\Support\Permissions::actingAs(User::ORDER_HANDLER_ROLES))->isNotEmpty())
                 ->visible(fn () => (bool) auth()->user()?->isSuperadmin()),
             Tables\Columns\ViewColumn::make('register_link')
-                ->label('Register link')
+                ->label(new \Illuminate\Support\HtmlString('Register<br>link'))
                 ->view('filament.tables.columns.user-register-link'),
         ])
             // the Role filter is a dropdown beside the search box (ListUsers), not a filter card

@@ -18,7 +18,7 @@
 </div>
 
 @if ($timeline !== [])
-    @include('portal.partials.timeline', ['timeline' => $timeline])
+    @include('portal.partials.timeline', ['timeline' => $timeline, 'part' => 'progress'])
 @endif
 
 <div class="card">
@@ -54,4 +54,9 @@
         </div>
     @endif
 </div>
+
+{{-- Tracking details as the last section (user, 19 Dec 2026) --}}
+@if ($timeline !== [])
+    @include('portal.partials.timeline', ['timeline' => $timeline, 'part' => 'history'])
+@endif
 @endsection

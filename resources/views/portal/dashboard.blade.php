@@ -40,7 +40,7 @@
      deliveries and the order forms not priced yet are on their own pages (Deliveries, My Orders); a form not priced
      yet also shows here as "Awaiting quotation". --}}
 <div class="stats">
-    <a class="stat" href="{{ route('portal.orders', ['tab' => 'attention']) }}">
+    <a class="stat" href="{{ route('portal.orders', ['tab' => $overview['quote'] > 0 ? 'quote' : 'payment']) }}">
         <span class="stat-label">Needs your attention</span>
         <strong style="color:{{ $overview['attention'] > 0 ? 'var(--accent)' : 'inherit' }}">{{ $overview['attention'] }}</strong>
         <span class="stat-note">Orders to review or pay</span>
@@ -50,7 +50,7 @@
         <strong style="color:{{ $counts['in_transit'] > 0 ? '#1d4ed8' : 'inherit' }}">{{ $counts['in_transit'] }}</strong>
         <span class="stat-note">Shipments in progress</span>
     </a>
-    <a class="stat" href="{{ route('portal.orders', ['tab' => 'attention']) }}">
+    <a class="stat" href="{{ route('portal.orders', ['tab' => 'payment']) }}">
         <span class="stat-label">Payment to complete</span>
         <strong>RM {{ number_format($overview['to_pay'], 2) }}</strong>
         <span class="stat-note">Awaiting your payment</span>

@@ -30,7 +30,8 @@
     </style>
 </head>
 <body>
-    @php $customer = $note->customer; $order = $note->quotation; @endphp
+    {{-- the CSN no. at the top, and the order's Goods Return Slips under the money, above the signing box (user, 19 Dec 2026) --}}
+    @php $customer = $note->customer; $order = $note->quotation; $csns = $note->consignmentNotes(); $slips = $note->goodsReturnSlips(); @endphp
     <table class="head">
         <tr>
             <td>
@@ -61,6 +62,7 @@
                 <table>
                     <tr><td class="label">Date</td><td><strong>{{ $note->created_at?->format('d/m/Y') }}</strong></td></tr>
                     @if ($order)<tr><td class="label">Order no.</td><td>{{ $order->orderNumber() ?: $order->number }}</td></tr>@endif
+                    @if ($csns->isNotEmpty())<tr><td class="label">CSN no.</td><td>{{ $csns->pluck('number')->implode(', ') }}</td></tr>@endif
                     @if ($note->invoice)<tr><td class="label">Bill no.</td><td>{{ $note->invoice->number }}</td></tr>@endif
                     @if ($note->knock_off_invoice_number)<tr><td class="label">Knock-off invoice</td><td>{{ $note->knock_off_invoice_number }}</td></tr>@endif
                     <tr><td class="label">Status</td><td>{{ $note->isCompleted() ? 'Completed'.($note->completed_at ? ' '.$note->completed_at->format('d/m/Y') : '') : 'Draft' }}</td></tr>
@@ -85,6 +87,29 @@
 
     <p style="margin-top:10px">{{ \App\Support\AmountInWords::ringgit((float) $note->amount) }}</p>
     @if ($note->creator)<p>Prepared by: {{ $note->creator->name }}</p>@endif
+
+    @if ($slips->isNotEmpty())
+        <p style="margin:18px 0 6px"><strong>Goods returned</strong></p>
+        <table class="items">
+            <thead><tr><th style="width:110px">Return slip no.</th><th style="width:95px">CSN no.</th><th>Items returned</th><th style="width:70px">Date</th><th style="width:130px">Reason</th></tr></thead>
+            <tbody>
+                @foreach ($slips as $slip)
+                    <tr>
+                        <td>{{ $slip->number }}</td>
+                        <td>{{ $slip->consignmentNote?->number ?? '—' }}</td>
+                        <td>
+                            @foreach ($slip->items ?? [] as $item)
+                                <div>{{ \App\Domains\Billing\Actions\CreateGoodsReturnSlip::qty((float) ($item['quantity'] ?? 0)) }} {{ $item['uom'] ?? '' }} · {{ $item['item_name'] ?? '' }}</div>
+                            @endforeach
+                            @if ($slip->collected_by)<div>Collected by: {{ $slip->collected_by }}</div>@endif
+                        </td>
+                        <td>{{ $slip->return_date ? \Illuminate\Support\Carbon::parse($slip->return_date)->format('d/m/Y') : '—' }}</td>
+                        <td>{{ $slip->reasonLabel() }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
 
     <table class="sign">
         <tr>

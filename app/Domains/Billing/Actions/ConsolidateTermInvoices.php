@@ -64,16 +64,34 @@ class ConsolidateTermInvoices
 
         $groups = $query->get()->groupBy(fn (ConsignmentNote $csn) => $csn->source_branch_id.'-'.$csn->customer_id);
 
-        return DB::transaction(function () use ($groups, $billingMonth) {
+        // the cancellation charges of voided credit term orders that wait for this invoice (client's list "Goods
+        // Return, Cancellation and Refund" no. 17, via user 19 Dec 2026): voided up to the end of the billing month
+        $fees = \App\Domains\Quotation\Models\Quotation::query()
+            ->where('void_fee_pending', '>', 0)
+            ->whereNotNull('voided_at')
+            ->whereNotNull('customer_id')
+            ->where('voided_at', '<', \Illuminate\Support\Carbon::createFromDate((int) $year, (int) $month, 1)->startOfMonth()->addMonth())
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->when($customerIds !== [], fn ($q) => $q->whereIn('customer_id', $customerIds))
+            ->get()
+            ->groupBy(fn ($order) => $order->branch_id.'-'.$order->customer_id);
+
+        // a customer with a charge and no delivered CSN this month still gets an invoice, of the charge
+        foreach ($fees->keys() as $key) {
+            $groups[$key] ??= collect();
+        }
+
+        return DB::transaction(function () use ($groups, $billingMonth, $fees) {
             $invoices = collect();
 
-            foreach ($groups as $csns) {
-                /** @var ConsignmentNote $first */
+            foreach ($groups as $key => $csns) {
+                $voided = $fees->get($key, collect());
+                /** @var ConsignmentNote|null $first */
                 $first = $csns->first();
-                $customer = Customer::query()->findOrFail($first->customer_id);
-                $branch = Branch::query()->findOrFail($first->source_branch_id);
+                $customer = Customer::query()->findOrFail($first?->customer_id ?? $voided->first()->customer_id);
+                $branch = Branch::query()->findOrFail($first?->source_branch_id ?? $voided->first()->branch_id);
 
-                $subtotal = (float) $csns->sum('subtotal');
+                $subtotal = (float) $csns->sum('subtotal') + (float) $voided->sum('void_fee_pending');
                 $tax = (float) $csns->sum('tax_amount');
                 $rawTotal = $subtotal + $tax;
                 $rounded = round($rawTotal, 2);
@@ -105,6 +123,15 @@ class ConsolidateTermInvoices
                         'description' => 'CSN '.$csn->number.' — '.$csn->delivery_address,
                         'amount' => $csn->total_amount,
                     ]);
+                }
+
+                foreach ($voided as $order) {
+                    $invoice->lines()->create([
+                        'quotation_id' => $order->id,
+                        'description' => 'Cancellation charge — order '.$order->orderNumber().' voided',
+                        'amount' => $order->void_fee_pending,
+                    ]);
+                    $order->forceFill(['void_fee_pending' => null])->saveQuietly();
                 }
 
                 $invoices->push($invoice->load('lines'));

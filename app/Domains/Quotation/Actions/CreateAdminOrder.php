@@ -209,10 +209,37 @@ class CreateAdminOrder
                 ];
             })->all());
 
+            // an earlier order date (user, 19 Dec 2026; permission "orders.backdate"): the order and its records carry
+            // that day as the day they were created (the time of day stays), so lists, filters and reports by order
+            // date follow. Document numbers and a Cash Bill keep the day they are really made
+            $backdated = null;
+
+            if (filled($data['order_date'] ?? null)) {
+                $day = \Illuminate\Support\Carbon::parse((string) $data['order_date'])->startOfDay();
+
+                if ($day->isAfter(now()->startOfDay())) {
+                    throw new InvalidArgumentException('The order date cannot be after today.');
+                }
+
+                if ($day->isBefore(now()->startOfDay()) && \App\Support\Permissions::allows('orders.backdate', $actor)) {
+                    $backdated = $day->setTimeFrom(now());
+
+                    foreach ($orders->all() as $order) {
+                        $order->timestamps = false;
+                        $order->forceFill(['created_at' => $backdated, 'quoted_at' => $backdated->toDateString()])->saveQuietly();
+                        $order->timestamps = true;
+                    }
+
+                    $enquiry->timestamps = false;
+                    $enquiry->forceFill(['created_at' => $backdated])->saveQuietly();
+                    $enquiry->timestamps = true;
+                }
+            }
+
             activity()
                 ->performedOn($enquiry)
                 ->causedBy($actor)
-                ->withProperties(['orders' => $orders->pluck('number')->all(), 'received_through' => $receivedThrough])
+                ->withProperties(['orders' => $orders->pluck('number')->all(), 'received_through' => $receivedThrough, 'order_date' => $backdated?->toDateString()])
                 ->log('Order entered by admin on behalf of customer');
 
             return ['enquiry' => $enquiry->fresh(['quotations', 'salesperson']), 'orders' => $orders];

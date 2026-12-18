@@ -1655,7 +1655,7 @@ class OrderDetail extends Page
                 }
 
                 try {
-                    $done = app(\App\Domains\Quotation\Actions\VoidOrder::class)->execute($order, auth()->user(), (string) ($data['reason'] ?? ''), \App\Domains\Quotation\Actions\VoidOrder::chargeOf($data), \App\Domains\Quotation\Actions\VoidOrder::creditNoteOf($data), \App\Domains\Quotation\Actions\VoidOrder::refundNoteOf($data));
+                    $done = app(\App\Domains\Quotation\Actions\VoidOrder::class)->execute($order, auth()->user(), (string) ($data['reason'] ?? ''), \App\Domains\Quotation\Actions\VoidOrder::chargeOf($data), \App\Domains\Quotation\Actions\VoidOrder::creditNoteOf($data), \App\Domains\Quotation\Actions\VoidOrder::refundNoteOf($data), \App\Domains\Quotation\Actions\VoidOrder::goodsReturnOf($data));
                     \App\Domains\Quotation\Actions\VoidOrder::notify($order->orderNumber(), $done);
                 } catch (\Throwable $e) {
                     \Filament\Notifications\Notification::make()->title($e->getMessage())->danger()->send();
@@ -1909,7 +1909,7 @@ class OrderDetail extends Page
     public function salespersonOptions(): array
     {
         // salespersons and storekeepers (client, 8 Dec 2026), the role behind the name
-        return User::query()->orderHandlers()->with(['roles', 'saLocation'])->where('is_active', true)->orderBy('name')->get()
+        return User::query()->orderHandlers()->inSalespersonList($this->assignSalespersonId ?? null)->with(['roles', 'saLocation'])->where('is_active', true)->orderBy('name')->get()
             ->mapWithKeys(fn (User $u) => [$u->id => $u->name.($u->saLocation ? ' · '.$u->saLocation->code : '').$u->orderHandlerRoleLabel()])
             ->all();
     }

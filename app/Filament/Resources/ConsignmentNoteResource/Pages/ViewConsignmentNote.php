@@ -26,6 +26,27 @@ class ViewConsignmentNote extends ViewRecord
      * The CSN's subsheets under the page, once it has any (user, 19 Dec 2026): a subsheet is deleted here, with the
      * whole CSN in view, not on Dispatch > Subsheets.
      */
+    /**
+     * The questions of a Cash / COD return on the Goods Return Slip window: Create credit note?, Create refund note?,
+     * Charge a cancellation fee? - the Void order window's own fields. None for a credit term CSN (the slip only:
+     * Accounts void the order with the cancellation charge afterwards), or when the order cannot be voided.
+     *
+     * @return list<\Filament\Forms\Components\Component>
+     */
+    public static function voidQuestions(\App\Domains\Consignment\Models\ConsignmentNote $csn): array
+    {
+        $order = $csn->quotation;
+
+        if (! $order || $csn->order_type === \App\Enums\OrderType::Term || ! \App\Domains\Quotation\Actions\VoidOrder::allowed($order, auth()->user())) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            \App\Domains\Quotation\Actions\VoidOrder::formSchema($order),
+            fn ($field) => in_array($field->getName(), ['credit_note', 'refund_note', 'charge', 'charge_amount'], true),
+        ));
+    }
+
     public function getRelationManagers(): array
     {
         return $this->getRecord()->subsheets()->exists()
@@ -103,10 +124,37 @@ class ViewConsignmentNote extends ViewRecord
                         Forms\Components\Select::make('reason')->label('Reason')->options(GoodsReturnSlip::REASONS)->required(),
                         Forms\Components\TextInput::make('collected_by')->label('Collected by')->maxLength(255),
                         Forms\Components\Textarea::make('remarks')->label('Remark')->rows(2),
+                        // a Cash / COD return (client's list no. 14, via user 19 Dec 2026): is a Credit Note, a Refund
+                        // Note or a cancellation charge needed? Any of them voids the order with the slip
+                        ...(static::voidQuestions($record) === [] ? [] : [
+                            Forms\Components\Fieldset::make('Choosing any of these voids the order')
+                                ->schema(static::voidQuestions($record))
+                                ->columns(1),
+                        ]),
                     ])
                     ->action(function (array $data) use ($record): void {
                         try {
-                            $slip = app(CreateGoodsReturnSlip::class)->execute($record, $data, auth()->user());
+                            $order = $record->quotation;
+                            $void = static::voidQuestions($record) !== []
+                                && (($data['credit_note'] ?? false) || ($data['refund_note'] ?? false) || ($data['charge'] ?? false));
+
+                            [$slip, $done] = \Illuminate\Support\Facades\DB::transaction(function () use ($record, $data, $order, $void): array {
+                                $slip = app(CreateGoodsReturnSlip::class)->execute($record, $data, auth()->user());
+                                $done = $void ? app(\App\Domains\Quotation\Actions\VoidOrder::class)->execute(
+                                    $order, auth()->user(),
+                                    'Goods return '.$slip->number.': '.(GoodsReturnSlip::REASONS[$data['reason']] ?? $data['reason']),
+                                    \App\Domains\Quotation\Actions\VoidOrder::chargeOf($data),
+                                    \App\Domains\Quotation\Actions\VoidOrder::creditNoteOf($data),
+                                    \App\Domains\Quotation\Actions\VoidOrder::refundNoteOf($data),
+                                ) : null;
+
+                                return [$slip, $done];
+                            });
+
+                            if ($done !== null) {
+                                \App\Domains\Quotation\Actions\VoidOrder::notify($order->orderNumber(), $done);
+                            }
+
                             Notification::make()
                                 ->title('Goods Return Slip '.$slip->number.' created')
                                 ->success()

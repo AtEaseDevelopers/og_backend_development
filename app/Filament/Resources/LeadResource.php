@@ -80,10 +80,11 @@ class LeadResource extends Resource
             // a click on a row opens its view page (user, 9 Dec 2026); Edit stays in the row's menu
             ->recordUrl(fn ($record): string => static::getUrl('view', ['record' => $record]))
             ->columns([
-                Tables\Columns\TextColumn::make('name')->searchable()->sortable()->weight('medium'),
-                Tables\Columns\TextColumn::make('pic_name')->label('PIC name')->searchable()->placeholder('—'),
-                Tables\Columns\TextColumn::make('contact')->label('Contact number')->searchable()->placeholder('—'),
-                Tables\Columns\TextColumn::make('email')->searchable()->placeholder('—'),
+                // values stacked in a cell so the table needs no sideways scroll at laptop width (user, 19 Dec 2026: as Lorry Database)
+                Tables\Columns\TextColumn::make('name')->searchable(['name', 'pic_name'])->sortable()->weight('medium')->wrap()
+                    ->description(fn ($record) => $record->pic_name ? 'PIC: '.$record->pic_name : null),
+                Tables\Columns\TextColumn::make('contact')->label('Contact number')->searchable(['contact', 'email'])->placeholder('—')
+                    ->description(fn ($record) => $record->email),
                 Tables\Columns\TextColumn::make('billing_address')->label('Billing address')->limit(50)->wrap()->placeholder('—'),
                 Tables\Columns\TextColumn::make('customer.code')->label('Customer')->placeholder('Not a customer yet')->toggleable(),
                 Tables\Columns\TextColumn::make('created_at')->label('Added')->date('d/m/Y')->sortable(),

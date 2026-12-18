@@ -20,11 +20,15 @@ use App\Enums\QuotationStatus;
  *   On the way              a consignment is on a lorry / in transit        -> Track delivery
  *   Delivered               every consignment delivered                     -> View details
  *
- * group: attention (the customer has something to do), progress, done - the tabs of My Orders.
+ * group: quote (a quotation to review), payment (a payment to make) - the two tabs that were "Needs attention" (user,
+ * 19 Dec 2026) - progress, done: the tabs of My Orders.
  */
 class PortalOrderRow
 {
-    public const GROUPS = ['attention' => 'Needs attention', 'progress' => 'In progress', 'done' => 'Completed'];
+    public const GROUPS = ['quote' => 'Review quotation', 'payment' => 'Payment needed', 'progress' => 'In progress', 'done' => 'Completed'];
+
+    /** The tabs where the customer has something to do: their count is shown on the tab. */
+    public const TO_DO = ['quote', 'payment'];
 
     /** @return array<string, mixed> */
     public static function forQuotation(Quotation $q): array
@@ -37,7 +41,7 @@ class PortalOrderRow
         $track = $live->count() === 1 ? route('portal.csns.show', $live->first()) : $show;
 
         [$label, $tone, $group, $action, $url] = match (true) {
-            in_array($status, [QuotationStatus::Sent, QuotationStatus::PendingReview], true) => ['Review quotation', 'amber', 'attention', 'Review quote', $show],
+            in_array($status, [QuotationStatus::Sent, QuotationStatus::PendingReview], true) => ['Review quotation', 'amber', 'quote', 'Review quote', $show],
             in_array($status, [QuotationStatus::Draft, QuotationStatus::Negotiation], true) => ['Preparing quotation', 'stone', 'progress', 'View details', $show],
             $status === QuotationStatus::PendingApproval => ['Awaiting approval', 'stone', 'progress', 'View details', $show],
             $status === QuotationStatus::Rejected => ['Rejected', 'stone', 'done', 'View details', $show],
@@ -51,8 +55,11 @@ class PortalOrderRow
         $to = $q->toLocation?->name ?? ($q->consignee_name ?: null);
 
         return [
-            'number' => (string) $q->number,
+            // the order form no. (OF...), as on the admin CSN; it showed the quotation no. (user, 19 Dec 2026)
+            'number' => $q->orderNumber(),
             'version' => (int) $q->version,
+            // the consignment notes of the order, each opening its delivery page (user, 19 Dec 2026)
+            'csns' => $live->map(fn ($csn) => ['number' => (string) $csn->number, 'url' => route('portal.csns.show', $csn)])->values()->all(),
             'reference' => filled($q->customer_do_number) ? (string) $q->customer_do_number : null,
             'date' => $q->created_at,
             'from' => $from,
@@ -71,6 +78,7 @@ class PortalOrderRow
         return [
             'number' => (string) ($enquiry->order_number ?: $enquiry->reference_no),
             'version' => null,
+            'csns' => [],
             'reference' => null,
             'date' => $enquiry->created_at,
             'from' => null,
@@ -100,11 +108,11 @@ class PortalOrderRow
         $payment = PortalPaymentStatus::for($q);
 
         if ($q->orderType() === OrderType::Cash && ! in_array($payment['label'], ['Paid', 'Counter payment', 'Pending verification'], true)) {
-            return ['Payment needed', 'amber', 'attention', 'Payment details', $show];
+            return ['Payment needed', 'amber', 'payment', 'Payment details', $show];
         }
 
         if ($payment['tone'] === 'red') {
-            return [$payment['label'], 'red', 'attention', 'View details', $show];
+            return [$payment['label'], 'red', 'payment', 'View details', $show];
         }
 
         return ['Delivery being arranged', 'stone', 'progress', $statuses->isNotEmpty() ? 'Track delivery' : 'View details', $statuses->isNotEmpty() ? $track : $show];

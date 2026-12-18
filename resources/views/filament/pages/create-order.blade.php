@@ -324,6 +324,7 @@
                 <div class="ow-field ow-field-wide" wire:key="ow-billing-address">
                     <label for="ow-billing-address-{{ $oi }}">Billing address</label>
                     <textarea id="ow-billing-address-{{ $oi }}" wire:model="orders.{{ $oi }}.form.customer_address" rows="2" class="ow-textarea" placeholder="{{ filled($form['customer_id'] ?? null) ? 'Customer\'s billing address' : 'Select a customer to fill in the billing address' }}" @disabled(! $headerEditable)></textarea>
+                    @include('filament.pages.partials.order-postcode-state', ['model' => "orders.{$oi}.form.", 'prefix' => 'customer_', 'off' => ! $headerEditable])
                     @error($ep.'form.customer_address')<div class="ow-field-error">{{ $message }}</div>@enderror
                 </div>
                 @if ($this->showReceivedThrough())
@@ -415,6 +416,14 @@
                     </select>
                     @error($ep.'form.salesperson_id')<div class="ow-field-error">{{ $message }}</div>@enderror
                 </div>
+                {{-- an order for an earlier day (user, 19 Dec 2026): on a new order, for who holds "orders.backdate" --}}
+                @if (! $editing && \App\Support\Permissions::allows('orders.backdate', auth()->user()))
+                <div class="ow-field">
+                    <label for="ow-order-date-{{ $oi }}">Order date</label>
+                    <input id="ow-order-date-{{ $oi }}" type="date" wire:model="orders.{{ $oi }}.form.order_date" max="{{ now()->toDateString() }}" class="ow-input">
+                    @error($ep.'form.order_date')<div class="ow-field-error">{{ $message }}</div>@enderror
+                </div>
+                @endif
                 @if ($this->needsBranchChoice())
                 <div class="ow-field">
                     <label>Branch <span class="ow-req">*</span></label>
@@ -581,6 +590,7 @@
                             </div>
                                 {{-- a text box (user, 26 Oct 2026): filled from the consignor's address, still editable --}}
                                 <textarea id="{{ $fieldId }}-pickup" wire:model.blur="orders.{{ $oi }}.pairs.{{ $i }}.pickup_location" rows="4" class="ow-textarea" style="resize:vertical" placeholder="Filled from the consignor · or type the address" @disabled($locked)></textarea>
+                                @include('filament.pages.partials.order-postcode-state', ['model' => "orders.{$oi}.pairs.{$i}.", 'prefix' => 'pickup_', 'off' => $locked])
                                 @error($ep.'pairs.'.$i.'.pickup_location')<div class="ow-field-error">{{ $message }}</div>@enderror
                             @if (! empty($pair['multi_pickup']))
                                 {{-- the consignor's other pick-up addresses (no DO number, client 17 Nov 2026): a box each with its own
@@ -593,6 +603,7 @@
                                             @if (! $locked && count($pair['pickup_stops']) > 1)<button type="button" wire:click="inOrder({{ $oi }}, 'removeStop', {{ $i }}, 'pickup', {{ $si }})" class="ow-icon-btn" title="Remove address" aria-label="Remove address">✕</button>@endif
                                         </div>
                                         <textarea wire:model="{{ $sm }}.location" rows="2" class="ow-textarea" style="resize:vertical" placeholder="Address" aria-label="Pick-up address {{ $si + 2 }}" @disabled($locked)></textarea>
+                                        @include('filament.pages.partials.order-postcode-state', ['model' => $sm.'.', 'prefix' => '', 'off' => $locked])
                                         <div class="ow-pic-grid">
                                             <div class="ow-field">
                                                 <div class="ow-label-row">
@@ -737,6 +748,7 @@
                             </div>
                             {{-- a text box (user, 26 Oct 2026): filled from the consignee's address, still editable --}}
                             <textarea id="{{ $fieldId }}-dropoff" wire:model.blur="orders.{{ $oi }}.pairs.{{ $i }}.drop_off_location" rows="2" class="ow-textarea" style="resize:vertical" placeholder="Filled from the consignee · or type the address" @disabled($locked)></textarea>
+                            @include('filament.pages.partials.order-postcode-state', ['model' => "orders.{$oi}.pairs.{$i}.", 'prefix' => 'drop_off_', 'off' => $locked])
                             @error($ep.'pairs.'.$i.'.drop_off_location')<div class="ow-field-error">{{ $message }}</div>@enderror
                         </div>
                         @if ($multiC)
@@ -819,6 +831,7 @@
                                         <div class="ow-field">
                                             <label>Consignee Address</label>
                                             <textarea wire:model="orders.{{ $oi }}.pairs.{{ $i }}.dropoff_stops.{{ $si }}.location" rows="2" class="ow-textarea" style="resize:vertical" placeholder="Address" @disabled($locked)></textarea>
+                                            @include('filament.pages.partials.order-postcode-state', ['model' => "orders.{$oi}.pairs.{$i}.dropoff_stops.{$si}.", 'prefix' => '', 'off' => $locked])
                                         </div>
                                     </div>
                                 </div>

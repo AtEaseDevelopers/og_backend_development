@@ -219,9 +219,9 @@ class DriverResource extends Resource
         return $table->recordUrl(fn ($record): string => static::getUrl('view', ['record' => $record]))->columns([
             // one search box finds a driver by any of these (client, 16 Nov 2026): code, name, phone, IC, lorry no.,
             // lorry company (name or code), attendant name or phone
-            Tables\Columns\TextColumn::make('code')->searchable(),
-            Tables\Columns\TextColumn::make('name')->searchable()->sortable(),
-            Tables\Columns\TextColumn::make('phone')->searchable(),
+            // values stacked in a cell so the table needs no sideways scroll at laptop width (user, 19 Dec 2026: as Lorry Database)
+            Tables\Columns\TextColumn::make('name')->searchable(['name', 'code', 'phone'])->sortable()
+                ->description(fn ($record) => collect([$record->code, $record->phone])->filter()->implode(' · ') ?: null),
             Tables\Columns\TextColumn::make('ic_number')->label('IC')->searchable()->toggleable(isToggledHiddenByDefault: true),
             Tables\Columns\TextColumn::make('lorry_number')->label('Lorry')->searchable()->description(fn ($record) => collect([$record->lorry_type, $record->tonnage !== null ? rtrim(rtrim(number_format((float) $record->tonnage, 2), '0'), '.').' t' : null])->filter()->implode(' · ') ?: null)->placeholder('—')->searchable(),
             Tables\Columns\TextColumn::make('lorry_company')->label('Lorry company')->searchable(['lorry_company', 'lorry_company_code'])->description(fn ($record) => $record->lorry_company_code)->placeholder('—')->toggleable(),

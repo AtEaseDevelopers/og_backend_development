@@ -72,22 +72,20 @@ class InvoiceResource extends Resource
                 // a Debit Note is on its own page, Billing > Debit Notes (user, 19 Dec 2026)
                 ->whereNull('invoices.debit_of_invoice_id'))
             ->columns([
-                Tables\Columns\TextColumn::make('number')->searchable()->sortable(),
-                // the branch the invoice belongs to (user, 10 Dec 2026; the company's code before): its order's branch
-                Tables\Columns\TextColumn::make('branch')->label('Branch')
-                    ->state(fn (Invoice $record) => $record->quotation?->saLocation?->name ?? $record->sourceBranch?->name)
-                    ->placeholder('—'),
-                Tables\Columns\TextColumn::make('customer.company_name')->searchable(),
-                // a Debit Note reads so (client, 17 Dec 2026)
-                Tables\Columns\TextColumn::make('type')->badge()->formatStateUsing(fn ($state, $record) => $record->isDebitNote() ? 'debit_note' : $state),
-                // a Term invoice: its billing month; a Cash Bill / COD invoice: the date it was made (user, 10 Dec 2026)
-                Tables\Columns\TextColumn::make('billing_month')
-                    ->state(fn (Invoice $record) => in_array($record->type, ['cash_bill', 'cod'], true)
+                // values stacked in a cell so the table needs no sideways scroll at laptop width (user, 19 Dec 2026: as Lorry Database)
+                // under the number: a Term invoice's billing month; a Cash Bill / COD invoice's date (user, 10 Dec 2026)
+                Tables\Columns\TextColumn::make('number')->searchable()->sortable()
+                    ->description(fn (Invoice $record) => in_array($record->type, ['cash_bill', 'cod'], true)
                         ? ($record->invoice_date ?? $record->created_at)?->format('d/m/Y')
                         : $record->billing_month),
+                // under the customer: the branch the invoice belongs to (user, 10 Dec 2026): its order's branch
+                Tables\Columns\TextColumn::make('customer.company_name')->searchable()->wrap()
+                    ->description(fn (Invoice $record) => $record->quotation?->saLocation?->name ?? $record->sourceBranch?->name),
+                // a Debit Note reads so (client, 17 Dec 2026)
+                Tables\Columns\TextColumn::make('type')->badge()->formatStateUsing(fn ($state, $record) => $record->isDebitNote() ? 'debit_note' : $state),
                 Tables\Columns\TextColumn::make('status')->badge(),
-                Tables\Columns\TextColumn::make('total_amount')->money('MYR'),
-                Tables\Columns\TextColumn::make('due_date')->date(),
+                Tables\Columns\TextColumn::make('total_amount')->money('MYR')
+                    ->description(fn (Invoice $record) => $record->due_date ? 'Due '.\Illuminate\Support\Carbon::parse($record->due_date)->format('d/m/Y') : null),
             ])
             ->filters([
                 // one customer and a date range (user, 14 Dec 2026): "View all" of the customer page's Cash received

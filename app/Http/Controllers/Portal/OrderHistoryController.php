@@ -16,7 +16,7 @@ use Illuminate\View\View;
 /**
  * Section P: the customer's orders - "My Orders" of the client's portal design (user, 3 Dec 2026): one row an order
  * with one status and the next thing to do (PortalOrderRow), a search box, More filters (dates, payment type) and the
- * tabs All orders / Needs attention / In progress / Completed. An order form not priced yet is listed too.
+ * tabs All orders / Review quotation / Payment needed / In progress / Completed. An order form not priced yet is listed too.
  */
 class OrderHistoryController extends Controller
 {
@@ -37,10 +37,13 @@ class OrderHistoryController extends Controller
         $tab = array_key_exists((string) ($filters['tab'] ?? ''), PortalOrderRow::GROUPS) ? (string) $filters['tab'] : '';
 
         $quotations = Quotation::query()
-            ->with(['branch', 'fromLocation:id,name', 'toLocation:id,name', 'paymentSubmissions', 'onlinePayments', 'creditApprovalRequests', 'consignmentNotes:id,quotation_id,number,status'])
+            ->with(['branch', 'fromLocation:id,name', 'toLocation:id,name', 'paymentSubmissions', 'onlinePayments', 'creditApprovalRequests', 'consignmentNotes:id,quotation_id,number,status', 'portalEnquiry:id,order_number'])
             ->where('customer_id', $customer->id)
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w
                 ->where('number', 'like', "%{$search}%")
+                // the order form no. and the CSN no. shown on the list (user, 19 Dec 2026)
+                ->orWhereHas('portalEnquiry', fn ($e) => $e->where('order_number', 'like', "%{$search}%"))
+                ->orWhereHas('consignmentNotes', fn ($c) => $c->where('number', 'like', "%{$search}%"))
                 ->orWhere('customer_do_number', 'like', "%{$search}%")
                 // the destination: the receiver, the address, or the area
                 ->orWhere('consignee_name', 'like', "%{$search}%")

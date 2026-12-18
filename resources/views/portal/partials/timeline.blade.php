@@ -1,7 +1,9 @@
 {{-- The progress of a consignment as steps (user, 3 Dec 2026: like a shopping site's order - every step in a row with
      its picture, joined by a line, the one it is on now standing out, and under them what happened at each step, the
-     newest first). $timeline is PortalDeliveryView::timeline(). --}}
+     newest first). $timeline is PortalDeliveryView::timeline(). $part: 'progress' (the steps) or 'history' (Tracking
+     details, the last section of a page - user, 19 Dec 2026); both when not given. --}}
 @php
+    $part ??= null;
     $icons = [
         'order' => '<path stroke-linecap="round" stroke-linejoin="round" d="M7 3h10a1 1 0 0 1 1 1v16l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1ZM9 8h6M9 12h6"/>',
         'issued' => '<path stroke-linecap="round" stroke-linejoin="round" d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>',
@@ -38,19 +40,27 @@
         .og-step-dot { margin: 0; grid-row: span 3; }
         .og-step::before { top: auto; bottom: 100%; left: 1.3rem; right: auto; width: 3px; height: 1rem; }
     }
+    /* Tracking details as a parcel tracker shows them (user, 19 Dec 2026): the date and time on the left, a dot on a
+       line down the middle, what happened on the right; the newest on top */
     .og-history { list-style: none; margin: 0; padding: 0; }
-    .og-history li { position: relative; padding: 0 0 1.1rem 1.6rem; }
-    .og-history li::before { content: ''; position: absolute; left: .32rem; top: .35rem; width: .7rem; height: .7rem; border-radius: 999px; background: #cbd5e1; }
-    .og-history li::after { content: ''; position: absolute; left: .62rem; top: 1.1rem; bottom: 0; width: 2px; background: var(--line); }
-    .og-history li:last-child { padding-bottom: 0; }
-    .og-history li:last-child::after { display: none; }
-    .og-history li:first-child::before { background: #16a34a; box-shadow: 0 0 0 4px rgba(22,163,74,.18); }
-    .og-history li.is-failed::before { background: #dc2626; box-shadow: 0 0 0 4px rgba(220,38,38,.16); }
-    .og-history strong { display: block; }
-    .og-history li:first-child strong { color: #166534; }
-    .og-history li.is-failed strong { color: #b91c1c; }
-    .og-history .og-history-at { color: var(--muted); font-size: .8rem; }
+    .og-history li { display: grid; grid-template-columns: 6.25rem 1.5rem 1fr; gap: 0 .5rem; }
+    .og-history-at { text-align: right; color: var(--muted); font-size: .76rem; line-height: 1.35; padding-top: .1rem; }
+    .og-history-at b { display: block; color: var(--ink); font-size: .8rem; }
+    .og-history-rail { position: relative; }
+    .og-history-rail::before { content: ''; position: absolute; left: 50%; top: .3rem; width: .7rem; height: .7rem; margin-left: -.35rem; border-radius: 999px; background: #475467; z-index: 1; }
+    .og-history-rail::after { content: ''; position: absolute; left: 50%; top: .3rem; bottom: -.3rem; width: 2px; margin-left: -1px; background: var(--line); }
+    .og-history li:last-child .og-history-rail::after { display: none; }
+    .og-history li:first-child .og-history-rail::before { background: #16a34a; box-shadow: 0 0 0 4px rgba(22,163,74,.18); }
+    .og-history li.is-failed .og-history-rail::before { background: #dc2626; box-shadow: 0 0 0 4px rgba(220,38,38,.16); }
+    .og-history-what { padding-bottom: 1.25rem; min-width: 0; }
+    .og-history li:last-child .og-history-what { padding-bottom: 0; }
+    .og-history-what strong { display: block; font-size: .9rem; }
+    .og-history li:first-child .og-history-what strong { color: #166534; }
+    .og-history li.is-failed .og-history-what strong { color: #b91c1c; }
+    .og-history-what div { color: var(--muted); font-size: .8rem; margin-top: .1rem; }
+    @media (max-width: 640px) { .og-history li { grid-template-columns: 4.75rem 1.25rem 1fr; } }
 </style>
+@if ($part !== 'history')
 <div class="card">
     <h3>Progress</h3>
     <ol class="og-steps">
@@ -64,15 +74,21 @@
         @endforeach
     </ol>
 </div>
+@endif
 
+@if ($part !== 'progress')
 <div class="card">
-    <h3>What has happened</h3>
+    <h3>Tracking details</h3>
     <ul class="og-history">
         @foreach ($history as $step)
+            @php [$day, $time] = array_pad(explode(', ', (string) $step['at'], 2), 2, null); @endphp
             <li @class(['is-failed' => $step['failed']])>
-                <strong>{{ $step['label'] }}</strong>
-                @if ($step['detail'])<div>{{ $step['detail'] }}</div>@endif
-                @if ($step['at'])<div class="og-history-at">{{ $step['at'] }}</div>@endif
+                <div class="og-history-at">@if ($step['at'])<b>{{ $day }}</b>{{ $time }}@endif</div>
+                <div class="og-history-rail"></div>
+                <div class="og-history-what">
+                    <strong>{{ $step['label'] }}</strong>
+                    @if ($step['detail'])<div>{{ $step['detail'] }}</div>@endif
+                </div>
             </li>
         @endforeach
     </ul>
@@ -81,3 +97,4 @@
         <p class="muted" style="margin:1rem 0 0;font-size:.88rem"><strong>Next:</strong> {{ $next['detail'] }}</p>
     @endif
 </div>
+@endif

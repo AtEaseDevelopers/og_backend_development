@@ -75,7 +75,7 @@ class AuthController extends Controller
         return view('portal.register', [
             'branches' => \App\Domains\MasterData\Models\Branch::query()->where('is_active', true)->orderBy('name')->get(),
             // the customer's salesperson (user, 11 Nov 2026): optional; the one whose registration link was opened is selected
-            'salespersons' => User::query()->role('salesperson')->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'salespersons' => User::query()->role('salesperson')->inSalespersonList($linkedSalesperson?->id)->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'linkedSalesperson' => $linkedSalesperson,
             // the branch follows the salesperson only when they have one branch (user, 20 Nov 2026): with several it
             // is left blank - the customer may choose it, else staff fill it when approving

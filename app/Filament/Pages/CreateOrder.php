@@ -241,6 +241,8 @@ class CreateOrder extends Page
     {
         return [
             'customer_id' => '',
+            // the order's date (user, 19 Dec 2026): today, or an earlier day for who holds "orders.backdate"
+            'order_date' => now()->toDateString(),
             // the order's billing address (every record's customer_address), prefilled from the customer
             'customer_address' => '',
             // the customer's person in charge and contact number (every record's attention / customer_pic_phone)
@@ -1392,7 +1394,7 @@ class CreateOrder extends Page
     public function salespersonOptions(): array
     {
         // salespersons and storekeepers (client, 8 Dec 2026), the role behind the name
-        return User::query()->orderHandlers()->with(['roles', 'saLocation'])->where('is_active', true)
+        return User::query()->orderHandlers()->inSalespersonList()->with(['roles', 'saLocation'])->where('is_active', true)
             // not a super admin: the salespersons of the opened company only - by their branch, or by their company
             // access when they have no branch (user, 9 Dec 2026)
             ->when($this->ownCompanyOnly(), fn ($q, $companyId) => $q->where(fn ($w) => $w
@@ -3634,8 +3636,71 @@ class CreateOrder extends Page
         }
     }
 
+    /**
+     * Postcode and State keyed under an address box (user, 19 Dec 2026) go to the end of that address,
+     * "..., 43000 Selangor", as the customer portal's order form does; the boxes are then empty again.
+     */
+    public static function addressWithPostcodeState(mixed $address, mixed $postcode, mixed $state): string
+    {
+        $address = trim((string) $address);
+        $tail = trim(trim((string) $postcode).' '.(\App\Support\MalaysiaStates::name(is_string($state) ? $state : null) ?? ''));
+
+        if ($tail === '' || ($address !== '' && str_ends_with(mb_strtolower($address), mb_strtolower($tail)))) {
+            return $address;
+        }
+
+        return $address === '' ? $tail : rtrim($address, " ,\r\n\t").', '.$tail;
+    }
+
+    /** Every order on the page, and the working copy: the Postcode / State boxes joined into their address. */
+    protected function mergePostcodeState(): void
+    {
+        $merge = function (array &$form, array &$pairs): void {
+            if (filled($form['customer_postcode'] ?? null) || filled($form['customer_state'] ?? null)) {
+                $form['customer_address'] = static::addressWithPostcodeState($form['customer_address'] ?? '', $form['customer_postcode'] ?? '', $form['customer_state'] ?? '');
+            }
+            unset($form['customer_postcode'], $form['customer_state']);
+
+            foreach ($pairs as &$pair) {
+                if (! is_array($pair)) {
+                    continue;
+                }
+
+                // not on a Store side: that address is the store's own
+                foreach (['pickup' => ['pickup_location', ($pair['service_type'] ?? '') !== ServiceType::Store->value], 'drop_off' => ['drop_off_location', ($pair['consignee_mode'] ?? '') !== 'store']] as $side => [$key, $own]) {
+                    if ($own && (filled($pair[$side.'_postcode'] ?? null) || filled($pair[$side.'_state'] ?? null))) {
+                        $pair[$key] = static::addressWithPostcodeState($pair[$key] ?? '', $pair[$side.'_postcode'] ?? '', $pair[$side.'_state'] ?? '');
+                    }
+                    unset($pair[$side.'_postcode'], $pair[$side.'_state']);
+                }
+
+                foreach (['pickup_stops', 'dropoff_stops'] as $stops) {
+                    foreach ((array) ($pair[$stops] ?? []) as $si => $stop) {
+                        if (is_array($stop) && (filled($stop['postcode'] ?? null) || filled($stop['state'] ?? null))) {
+                            $pair[$stops][$si]['location'] = static::addressWithPostcodeState($stop['location'] ?? '', $stop['postcode'] ?? '', $stop['state'] ?? '');
+                        }
+                        unset($pair[$stops][$si]['postcode'], $pair[$stops][$si]['state']);
+                    }
+                }
+            }
+            unset($pair);
+        };
+
+        foreach ($this->orders as $index => $order) {
+            $form = (array) ($order['form'] ?? []);
+            $pairs = (array) ($order['pairs'] ?? []);
+            $merge($form, $pairs);
+            $this->orders[$index]['form'] = $form;
+            $this->orders[$index]['pairs'] = $pairs;
+        }
+
+        $merge($this->form, $this->pairs);
+    }
+
     protected function saveOrders(): void
     {
+        $this->mergePostcodeState();
+
         $branch = CurrentCompany::branch();
         $company = Filament::getTenant();
 
@@ -3903,6 +3968,7 @@ class CreateOrder extends Page
     {
             return app(CreateAdminOrder::class)->execute([
                 'customer_id' => $this->form['customer_id'],
+                'order_date' => ($this->form['order_date'] ?? '') ?: null,
                 // one billing address for the whole order (each record's customer_address)
                 'customer_address' => trim((string) ($this->form['customer_address'] ?? '')) ?: null,
                 // the customer's PICs joined, "A / B" (user, 10 Nov 2026)

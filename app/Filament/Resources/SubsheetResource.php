@@ -122,14 +122,14 @@ class SubsheetResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('number')->searchable()->sortable(),
-                Tables\Columns\TextColumn::make('deliveryOrder.number')->label('DO'),
-                Tables\Columns\TextColumn::make('jobSheet.number')->label('Job'),
-                Tables\Columns\TextColumn::make('transfer_code'),
-                Tables\Columns\TextColumn::make('task_type')->label('Type')->badge()->formatStateUsing(fn ($state) => Subsheet::TYPES[(string) $state] ?? $state),
-                Tables\Columns\TextColumn::make('subDriver.name')->label('Sub driver'),
-                Tables\Columns\TextColumn::make('psi_amount')->money('MYR'),
-                Tables\Columns\TextColumn::make('pso_amount')->money('MYR'),
+                // values stacked in a cell so the table needs no sideways scroll at laptop width (user, 19 Dec 2026: as Lorry Database)
+                Tables\Columns\TextColumn::make('number')->searchable()->sortable()
+                    ->description(fn ($record) => collect([$record->deliveryOrder?->number ? 'DO '.$record->deliveryOrder->number : null, $record->jobSheet?->number ? 'Job '.$record->jobSheet->number : null])->filter()->implode(' · ') ?: null),
+                Tables\Columns\TextColumn::make('task_type')->label('Type')->badge()->formatStateUsing(fn ($state) => Subsheet::TYPES[(string) $state] ?? $state)
+                    ->description(fn ($record) => $record->transfer_code ? 'Code '.$record->transfer_code : null),
+                Tables\Columns\TextColumn::make('subDriver.name')->label('Sub driver')->wrap(),
+                Tables\Columns\TextColumn::make('psi_amount')->label('PSI amount')->money('MYR')
+                    ->description(fn ($record) => 'PSO RM '.number_format((float) $record->pso_amount, 2)),
                 Tables\Columns\TextColumn::make('handover_status')->badge(),
             ])
             ->defaultSort('id', 'desc')
@@ -164,7 +164,8 @@ class SubsheetResource extends Resource
             ->label('Delete')
             ->icon('heroicon-o-trash')
             ->color('danger')
-            ->visible(fn () => \App\Support\Permissions::allows('dispatch.transfer_task'))
+            // not shown on a subsheet that cannot be deleted, e.g. already delivered (user, 19 Dec 2026)
+            ->visible(fn ($record) => \App\Support\Permissions::allows('dispatch.transfer_task') && \App\Domains\Dispatch\Actions\DeleteSubsheet::blocked($record) === null)
             ->requiresConfirmation()
             ->modalHeading(fn ($record) => 'Delete subsheet '.$record->number.'?')
             ->modalDescription(fn ($record) => \App\Domains\Dispatch\Actions\DeleteSubsheet::blocked($record)

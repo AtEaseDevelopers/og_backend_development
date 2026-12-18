@@ -38,6 +38,7 @@ class EnquiryController extends Controller
 
         $salespersons = User::query()
             ->role('salesperson')
+            ->inSalespersonList($linkedSalesperson?->id)
             ->where('is_active', true)
             ->when($selectedBranch, fn ($q) => $q->whereHas('branches', fn ($b) => $b->where('branches.id', $selectedBranch->id)))
             ->orderBy('name')
@@ -233,6 +234,8 @@ class EnquiryController extends Controller
             'orders.*.destinations.*.state' => ['nullable', 'string'],
             'orders.*.destinations.*.city' => ['nullable', 'string'],
             'orders.*.destinations.*.drop_off_type' => ['required', 'string', 'max:30'],
+            // the customer's DO number of each drop-off (user, 19 Dec 2026)
+            'orders.*.destinations.*.customer_do_number' => ['nullable', 'string', 'max:255'],
             'orders.*.destinations.*.maps_url' => ['nullable', 'url', 'max:500'],
             'orders.*.destinations.*.special_requirements' => ['nullable', 'string'],
             'orders.*.items' => ['required', 'array', 'min:1'],
@@ -359,7 +362,17 @@ class EnquiryController extends Controller
         // the company at the pickup address (user, 1 Dec 2026) is the order's consignor; blank = the customer, as before
         $pickupCompany = $isStore ? '' : trim((string) ($block['pickup_company'] ?? ''));
 
+        // the order's DO number: the drop-offs' numbers, for the lists and the order form detail (user, 19 Dec 2026)
+        if (blank($block['customer_do_number'] ?? null)) {
+            $block['customer_do_number'] = collect($block['destinations'] ?? [])->pluck('customer_do_number')->map(fn ($n) => trim((string) $n))->filter()->unique()->implode(', ') ?: null;
+        }
+
         $block['destinations'] = array_map(function (array $destination) use ($serviceStore, $pickupCompany): array {
+            // the State drop-down's spelling, whatever an older page sent
+            if (array_key_exists('state', $destination)) {
+                $destination['state'] = \App\Support\MalaysiaStates::name($destination['state'] ?? null);
+            }
+
             // Own collection: the consignee collects the goods at an O&G store
             $collectStore = ($destination['mode'] ?? '') === 'collect' ? Store::query()->find($destination['collect_store_id'] ?? null) : null;
 

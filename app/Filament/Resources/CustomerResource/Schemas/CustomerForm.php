@@ -153,7 +153,9 @@ class CustomerForm
                     ->columnSpan(2),
                 Forms\Components\Select::make('salesperson_id')
                     ->label('Salesperson')
-                    ->options(fn () => User::query()
+                    ->options(fn ($record) => User::query()
+                        // the switch "Show in salesperson list" of Users; the customer's own salesperson stays offered
+                        ->inSalespersonList($record?->salesperson_id)
                         ->whereHas('roles', fn ($q) => $q->whereIn('name', \App\Support\Permissions::actingAs([
                             'salesperson', 'branch_manager', 'counter', 'finance', 'super_admin',
                         ])))

@@ -202,8 +202,9 @@ class VehicleMaintenanceResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('registration_no')->label('Lorry')->searchable()->sortable()->weight('semibold')->description(fn (Lorry $record) => $record->type),
-                Tables\Columns\TextColumn::make('lorryCompany.name')->label('Lorry company')->placeholder('—'),
+                Tables\Columns\TextColumn::make('registration_no')->label('Lorry')->searchable()->sortable()->weight('semibold')
+                    // the lorry company under the lorry, so the table needs no sideways scroll at laptop width (user, 19 Dec 2026)
+                    ->description(fn (Lorry $record) => collect([$record->type, $record->lorryCompany?->name])->filter()->implode(' · ') ?: null),
                 static::expiryColumn('insurance'),
                 static::expiryColumn('road_tax'),
                 static::expiryColumn('permit'),

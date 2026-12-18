@@ -259,11 +259,14 @@ class PaymentSubmissionResource extends Resource
                             ->orWhereIn('payment_submissions.payment_id', PaymentSubmission::query()->whereNotNull('source_payment_id')->where($any)->select('source_payment_id'))
                             ->orWhereIn('payment_submissions.payment_group', PaymentSubmission::query()->whereNotNull('payment_group')->where($any)->select('payment_group')));
                     }),
-                Tables\Columns\TextColumn::make('customer.company_name')->label('Customer')->searchable(),
+                Tables\Columns\TextColumn::make('customer.company_name')->label('Customer')->searchable()->wrap(),
                 Tables\Columns\TextColumn::make('amount')->money('MYR')->sortable()
-                    ->state(fn (PaymentSubmission $r) => (float) $r->groupMembers()->sum('amount')),
-                Tables\Columns\TextColumn::make('method')->badge(),
-                Tables\Columns\TextColumn::make('reference')->searchable()->placeholder('—'),
+                    ->state(fn (PaymentSubmission $r) => (float) $r->groupMembers()->sum('amount'))
+                    // the method and the reference under the amount, so the table needs no sideways scroll at laptop
+                    // width (user, 19 Dec 2026: as Lorry Database); the search still finds a reference
+                    ->description(fn (PaymentSubmission $r) => collect([$r->method instanceof \BackedEnum ? $r->method->value : $r->method, $r->reference])->filter()
+                        ->map(fn ($v) => (string) $v)->implode(' · ') ?: null)
+                    ->searchable(query: fn (Builder $query, string $search) => $query->where('payment_submissions.reference', 'like', "%{$search}%")),
                 Tables\Columns\TextColumn::make('status')->badge()
                     ->description(fn (PaymentSubmission $r) => $r->requiresTwoApprovals() ? '2 approvals required' : null),
                 Tables\Columns\TextColumn::make('level2Approver.name')->label('Approved by')->placeholder('—')->toggleable(),

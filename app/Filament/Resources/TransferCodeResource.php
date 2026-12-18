@@ -95,15 +95,16 @@ class TransferCodeResource extends Resource
             // a click on a row opens its view page (user, 9 Dec 2026); Edit stays in the row's menu
             ->recordUrl(fn ($record): string => static::getUrl('view', ['record' => $record]))
             ->columns([
-                Tables\Columns\TextColumn::make('code')->searchable()->sortable(),
-                Tables\Columns\TextColumn::make('name')->searchable(),
+                // values stacked in a cell so the table needs no sideways scroll at laptop width (user, 19 Dec 2026: as Lorry Database)
+                Tables\Columns\TextColumn::make('code')->searchable(['code', 'name'])->sortable()->wrap()
+                    ->description(fn ($record) => $record->name),
                 // no Company column (user, 26 Nov 2026); the destination company stays on the form
                 Tables\Columns\TextColumn::make('type')->badge()->formatStateUsing(fn ($state) => \App\Domains\MasterData\Models\TransferCode::TYPES[$state] ?? ucfirst((string) $state)),
-                Tables\Columns\TextColumn::make('main_lorry_percent')->label('Main lorry %')->suffix('%')->placeholder('—'),
-                Tables\Columns\TextColumn::make('sub_lorry_percent')->label('Sub lorry %')->suffix('%')->placeholder('—'),
-                Tables\Columns\TextColumn::make('company_percent')->label('Company %')->suffix('%')->placeholder('—'),
+                Tables\Columns\TextColumn::make('main_lorry_percent')->label('Main lorry %')->suffix('%')->placeholder('—')
+                    ->description(fn ($record) => collect(['Sub lorry' => $record->sub_lorry_percent, 'Company' => $record->company_percent])
+                        ->filter(fn ($v) => $v !== null && $v !== '')->map(fn ($v, $k) => $k.' '.rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.').'%')->implode(' · ') ?: null),
                 Tables\Columns\IconColumn::make('auto_subsheet')->label('Auto subsheet')->boolean()->toggleable(),
-                Tables\Columns\TextColumn::make('staff.name')->label('Staff')->listWithLineBreaks()->limitList(3)->expandableLimitedList()->placeholder('—'),
+                Tables\Columns\TextColumn::make('staff.name')->label('Staff')->listWithLineBreaks()->limitList(3)->expandableLimitedList()->wrap()->placeholder('—'),
                 Tables\Columns\IconColumn::make('is_active')->boolean(),
             ])
             ->actions([

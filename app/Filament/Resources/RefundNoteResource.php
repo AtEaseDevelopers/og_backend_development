@@ -50,6 +50,9 @@ class RefundNoteResource extends Resource
                 Tables\Columns\TextColumn::make('customer.company_name')->label('Customer')->searchable()->wrap()
                     ->description(fn (RefundNote $r) => $r->quotation?->number),
                 Tables\Columns\TextColumn::make('amount')->money('MYR'),
+                // the Goods Return Slips of the note's order (client's list no. 12, via user 19 Dec 2026)
+                Tables\Columns\TextColumn::make('goods_return')->label('Goods return')->placeholder('—')
+                    ->state(fn (RefundNote $r) => $r->goodsReturnSlips()->pluck('number')->implode(', ') ?: null),
                 Tables\Columns\TextColumn::make('knock_off_invoice_number')->label('Knock-off invoice')->placeholder('—')
                     ->description(fn (RefundNote $r) => $r->bank_account ? 'Bank: '.$r->bank_account : null),
                 Tables\Columns\TextColumn::make('remarks')->label('Remarks')->limit(40)->tooltip(fn (RefundNote $r) => $r->remarks)->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
@@ -80,10 +83,21 @@ class RefundNoteResource extends Resource
                         \Filament\Infolists\Components\TextEntry::make('amount')->money('MYR'),
                         \Filament\Infolists\Components\TextEntry::make('quotation.number')->label('Order')->placeholder('—')
                             ->url(fn (RefundNote $r) => $r->quotation_id ? \App\Filament\Pages\OrderDetail::urlFor('order', $r->quotation_id) : null),
+                        \Filament\Infolists\Components\TextEntry::make('csn_numbers')->label('CSN')->placeholder('—')
+                            ->state(fn (RefundNote $r) => $r->consignmentNotes()->pluck('number')->implode(', ') ?: null),
                         \Filament\Infolists\Components\TextEntry::make('invoice.number')->label('Bill')->placeholder('—'),
                         \Filament\Infolists\Components\TextEntry::make('knock_off_invoice_number')->label('Knock-off invoice')->placeholder('—'),
                         \Filament\Infolists\Components\TextEntry::make('bank_account')->label('Refund bank account')->placeholder('—'),
                         \Filament\Infolists\Components\TextEntry::make('remarks')->label('Remarks')->placeholder('—')->columnSpanFull(),
+                        // the order's Goods Return Slips (user, 19 Dec 2026): made on Void order, they go with the note
+                        \Filament\Infolists\Components\TextEntry::make('goods_returned')->label('Goods returned')->columnSpanFull()
+                            ->visible(fn (RefundNote $r) => $r->goodsReturnSlips()->isNotEmpty())
+                            ->listWithLineBreaks()
+                            ->state(fn (RefundNote $r) => $r->goodsReturnSlips()->map(fn ($slip) => $slip->number
+                                .' · CSN '.($slip->consignmentNote?->number ?? '—')
+                                .' · '.$slip->itemsSummary()
+                                .' · '.$slip->reasonLabel()
+                                .($slip->collected_by ? ' · collected by '.$slip->collected_by : ''))->all()),
                         \Filament\Infolists\Components\TextEntry::make('creator.name')->label('Created by')->placeholder('—'),
                         \Filament\Infolists\Components\TextEntry::make('autocount_sync_status')->label('AutoCount')->placeholder('—'),
                     ]))

@@ -79,6 +79,8 @@ class User extends Authenticatable implements FilamentUser, HasTenants
         'ordering_token',
         // the Register Link allowed for this user (a super admin sets it on Master Data -> Users, 17 Nov 2026)
         'register_link_enabled',
+        // offered in the Salesperson selection fields (Master Data -> Users, 19 Dec 2026)
+        'in_salesperson_list',
         // the user's box or row on the Organisation Chart, "companyId:placeId" (user, 15 Dec 2026) - see OrgChart
         // ponytail: one place a user; a user on two companies' charts needs a table of its own
         'org_chart_position',
@@ -114,6 +116,16 @@ class User extends Authenticatable implements FilamentUser, HasTenants
     public const ORDER_HANDLER_ROLES = ['salesperson', 'storekeeper'];
 
     /** The users offered as an order's salesperson: salespersons and storekeepers. */
+    /**
+     * The users offered in a Salesperson selection field: the switch "Show in salesperson list" of Master Data ->
+     * Users is on (user, 19 Dec 2026). $keep: the one chosen already stays offered, so a saved value is not lost.
+     */
+    public function scopeInSalespersonList($query, mixed $keep = null)
+    {
+        return $query->where(fn ($w) => $w->where('users.in_salesperson_list', true)
+            ->when(filled($keep), fn ($k) => $k->orWhere('users.id', (int) $keep)));
+    }
+
     public function scopeOrderHandlers($query)
     {
         return $query->role(self::ORDER_HANDLER_ROLES);
@@ -220,6 +232,7 @@ class User extends Authenticatable implements FilamentUser, HasTenants
             'is_hq' => 'boolean',
             'is_active' => 'boolean',
             'register_link_enabled' => 'boolean',
+            'in_salesperson_list' => 'boolean',
             // the user's own page settings, e.g. master_data_hidden (the Master Data cards they hide)
             'preferences' => 'array',
         ];

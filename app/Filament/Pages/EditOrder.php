@@ -958,6 +958,8 @@ class EditOrder extends CreateOrder
 
     public function save(): void
     {
+        $this->mergePostcodeState();
+
         // read-only header fields always keep their original value
         if ($this->headerLocked) {
             foreach (['customer_id', 'customer_address', 'customer_pic_name', 'customer_pic_phone', 'received_through', 'order_type'] as $key) {

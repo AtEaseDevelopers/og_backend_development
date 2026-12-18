@@ -16,7 +16,7 @@ use App\Enums\DeliveryOrderStatus;
 class PortalDeliveryView
 {
     public const RELATIONS = [
-        'quotation:id,number,confirmed_at,created_at',
+        'quotation:id,number,portal_enquiry_id,confirmed_at,created_at', 'quotation.portalEnquiry:id,order_number',
         'deliveryOrders.lorry', 'deliveryOrders.driver', 'deliveryOrders.subsheet',
         'deliveryOrders.proofOfDelivery', 'deliveryOrders.failedDelivery',
     ];
@@ -49,7 +49,7 @@ class PortalDeliveryView
 
         $steps = [
             ['key' => 'order', 'label' => 'Order confirmed', 'done' => true, 'at' => $this->fmt($csn->quotation?->confirmed_at ?? $csn->quotation?->created_at),
-                'detail' => $csn->quotation?->number ? 'Order '.$csn->quotation->number.' was confirmed.' : 'Your order was confirmed.'],
+                'detail' => $csn->quotation ? 'Order '.$csn->quotation->orderNumber().' was confirmed.' : 'Your order was confirmed.'],
             ['key' => 'issued', 'label' => 'Consignment ready', 'done' => true, 'at' => $this->fmt($csn->issued_at ?? $csn->created_at),
                 'detail' => 'Consignment note '.$csn->number.' was issued.'],
             ['key' => 'assigned', 'label' => 'Lorry assigned', 'done' => (bool) $assigned, 'at' => $assigned ? $this->fmt($main?->created_at) : null,

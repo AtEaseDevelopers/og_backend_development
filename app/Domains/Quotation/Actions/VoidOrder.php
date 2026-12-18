@@ -57,15 +57,39 @@ class VoidOrder
 
         return [
             \Filament\Forms\Components\Textarea::make('reason')->label('Reason')->rows(2)->required()->maxLength(500),
+            // compulsory on a Cash / COD order whose Cash Bill is older than 3 days, counted from the day the bill
+            // was made (client's list no. 15, via user 19 Dec 2026): Yes and cannot be switched off
             \Filament\Forms\Components\Toggle::make('credit_note')
                 ->label('Create credit note?')
                 ->default($locked)
+                ->disabled($order ? static::creditNoteCompulsory($order) : false)
+                ->dehydrated()
                 ->visible($billed),
             // its own choice (client, via user 14 Dec 2026): Yes = a draft Refund Note for what was paid; No = what was
             // paid is the customer's extra money for another order
+            // not on a credit term order (user, 19 Dec 2026): nothing was paid up front, so the window offers the
+            // Goods Return Slip and the cancellation fee only
             \Filament\Forms\Components\Toggle::make('refund_note')
                 ->label('Create refund note?')
-                ->default(false),
+                ->default(false)
+                ->visible(! $order || $order->orderType() !== \App\Enums\OrderType::Term),
+            // the goods go back to the customer (user, 19 Dec 2026: the Goods Return Slip is made here): one slip per
+            // CSN of the order, for all its goods not returned yet; the CSN shows it ("Returned to customer"). On a
+            // Cash / COD order it is also shown on the order's Refund Note and printed on it
+            \Filament\Forms\Components\Toggle::make('goods_return')
+                ->label('Create goods return slip?')
+                ->default(false)
+                ->visible($order ? static::returnableCsns($order)->isNotEmpty() : false)
+                ->live(),
+            \Filament\Forms\Components\Select::make('return_reason')
+                ->label('Reason of the return')
+                ->options(\App\Domains\Billing\Models\GoodsReturnSlip::REASONS)
+                ->required()
+                ->visible(fn (\Filament\Forms\Get $get): bool => (bool) $get('goods_return')),
+            \Filament\Forms\Components\TextInput::make('return_collected_by')
+                ->label('Collected by')
+                ->maxLength(255)
+                ->visible(fn (\Filament\Forms\Get $get): bool => (bool) $get('goods_return')),
             \Filament\Forms\Components\Toggle::make('charge')
                 ->label('Charge a cancellation fee?')
                 ->live(),
@@ -91,6 +115,33 @@ class VoidOrder
         return (bool) ($data['credit_note'] ?? false);
     }
 
+    /**
+     * Create goods return slip? The reason and who collected, or null when not asked for.
+     *
+     * @return array{reason: string, collected_by: ?string}|null
+     */
+    public static function goodsReturnOf(array $data): ?array
+    {
+        return ($data['goods_return'] ?? false)
+            ? ['reason' => (string) ($data['return_reason'] ?? ''), 'collected_by' => filled($data['return_collected_by'] ?? null) ? (string) $data['return_collected_by'] : null]
+            : null;
+    }
+
+    /** A Cash / COD order with a Cash Bill older than 3 days: its void always makes a Credit Note. */
+    public static function creditNoteCompulsory(Quotation $order): bool
+    {
+        return $order->orderType() !== \App\Enums\OrderType::Term && \App\Support\BillWindow::orderLocked($order);
+    }
+
+    /** The order's CSNs (not cancelled, not moved in) with goods that can still go on a Goods Return Slip. */
+    public static function returnableCsns(Quotation $order): \Illuminate\Support\Collection
+    {
+        return $order->consignmentNotes()->where('status', '!=', CsnStatus::Cancelled->value)->get()
+            ->filter(fn ($csn) => ! $csn->isMovedIn()
+                && collect(\App\Domains\Billing\Actions\CreateGoodsReturnSlip::remaining($csn))->contains(fn (array $line) => $line['left'] > 0))
+            ->values();
+    }
+
     /** Create refund note? Its own choice. */
     public static function refundNoteOf(array $data): bool
     {
@@ -106,6 +157,8 @@ class VoidOrder
             $done['invoices'] ? 'Bill '.implode(', ', $done['invoices']).' cancelled' : null,
             ($done['credit_notes'] ?? []) ? 'Credit Note '.implode(', ', $done['credit_notes']) : null,
             ($done['refund_notes'] ?? []) ? 'Refund Note '.implode(', ', $done['refund_notes']).' (draft)' : null,
+            ($done['return_slips'] ?? []) ? 'Goods Return Slip '.implode(', ', $done['return_slips']) : null,
+            ($done['fee_at_month_end'] ?? 0) > 0 ? 'Cancellation fee RM '.number_format($done['fee_at_month_end'], 2).' goes on the month-end invoice' : null,
             ($done['extra_money'] ?? null) ? 'RM '.number_format($done['extra_money']['amount'], 2).' kept as the customer\'s extra money for a new order' : null,
             ($done['bills_kept'] ?? []) ? 'Bill '.implode(', ', $done['bills_kept']).' stays as it is (no Credit Note)' : null,
             ($done['bills_amended'] ?? []) ? 'Bill '.implode(', ', $done['bills_amended']) : null,
@@ -139,8 +192,14 @@ class VoidOrder
     /**
      * @return array{csns: int, jobs: int, commission_lines: int, invoices: list<string>, credit_notes: list<string>, payments_kept: float}
      */
-    public function execute(Quotation $order, User $actor, string $reason, ?float $charge = null, bool $creditNote = true, bool $refundNote = false): array
+    public function execute(Quotation $order, User $actor, string $reason, ?float $charge = null, bool $creditNote = true, bool $refundNote = false, ?array $goodsReturn = null): array
     {
+        $creditNote = $creditNote || static::creditNoteCompulsory($order);
+
+        if ($goodsReturn !== null && blank($goodsReturn['reason'] ?? null)) {
+            throw new InvalidArgumentException('Choose the reason of the return.');
+        }
+
         $reason = trim($reason);
         $charge = $charge !== null ? round($charge, 2) : null;
 
@@ -160,9 +219,27 @@ class VoidOrder
             throw new InvalidArgumentException('This order cannot be voided.');
         }
 
-        return DB::transaction(function () use ($order, $actor, $reason, $charge, $creditNote, $refundNote): array {
+        return DB::transaction(function () use ($order, $actor, $reason, $charge, $creditNote, $refundNote, $goodsReturn): array {
             $now = now();
             $from = $order->status->value;
+
+            // "Create goods return slip?" Yes: a slip per CSN for all its goods not returned yet, before the CSN is
+            // cancelled
+            $returnSlips = [];
+
+            if ($goodsReturn !== null) {
+                foreach (static::returnableCsns($order) as $csn) {
+                    $left = collect(\App\Domains\Billing\Actions\CreateGoodsReturnSlip::remaining($csn))->filter(fn (array $line) => $line['left'] > 0);
+                    $slip = app(\App\Domains\Billing\Actions\CreateGoodsReturnSlip::class)->execute($csn, [
+                        'items' => $left->map(fn (array $line) => $line['left'])->all(),
+                        'return_date' => $now->toDateString(),
+                        'reason' => $goodsReturn['reason'],
+                        'collected_by' => $goodsReturn['collected_by'] ?? null,
+                        'remarks' => 'Order '.$order->orderNumber().' voided: '.$reason,
+                    ], $actor);
+                    $returnSlips[] = (string) $slip->number;
+                }
+            }
 
             $order->update([
                 'status' => QuotationStatus::Cancelled,
@@ -286,6 +363,8 @@ class VoidOrder
                     }
 
                     $refund = app(\App\Domains\Billing\Actions\CreateRefundNote::class)->manual(['customer_id' => $note->customer_id, 'source' => 'c:'.$note->id, 'amount' => $amount, 'remarks' => $remarks], $actor, (int) $order->branch_id);
+                    // the note of this order, so it shows the order's Goods Return Slips
+                    $refund->quotation_id || $refund->update(['quotation_id' => $order->id]);
                     $refundNotes[] = $refund->number.' (RM '.number_format($amount, 2).')';
                     $refundable = round($refundable - $amount, 2);
                 }
@@ -298,6 +377,8 @@ class VoidOrder
                     }
 
                     $refund = app(\App\Domains\Billing\Actions\CreateRefundNote::class)->manual(['customer_id' => $payment->customer_id, 'source' => 'p:'.$payment->id, 'amount' => $amount, 'remarks' => $remarks], $actor, (int) $order->branch_id);
+                    // the note of this order, so it shows the order's Goods Return Slips
+                    $refund->quotation_id || $refund->update(['quotation_id' => $order->id]);
                     $refundNotes[] = $refund->number.' (RM '.number_format($amount, 2).')';
                     $refundable = round($refundable - $amount, 2);
                 }
@@ -362,6 +443,16 @@ class VoidOrder
                 $order->forceFill(['void_fee' => $charge])->saveQuietly();
             }
 
+            // a credit term order (client's list no. 17, via user 19 Dec 2026): no invoice now - the charge waits on
+            // the order and Month-end Term Billing puts it on the customer's month-end invoice
+            $feeAtMonthEnd = 0.0;
+
+            if ($unbilledFee > 0 && $order->orderType() === \App\Enums\OrderType::Term) {
+                $order->forceFill(['void_fee_pending' => $unbilledFee])->saveQuietly();
+                $feeAtMonthEnd = $unbilledFee;
+                $unbilledFee = 0.0;
+            }
+
             if ($unbilledFee > 0) {
                 $chargeInvoice = \App\Domains\Billing\Models\OtherInvoice::query()->create([
                     'company_id' => $order->company_id,
@@ -388,6 +479,8 @@ class VoidOrder
                 'invoices' => $cancelled,
                 'credit_notes' => $creditNotes,
                 'refund_notes' => $refundNotes,
+                'return_slips' => $returnSlips,
+                'fee_at_month_end' => $feeAtMonthEnd,
                 'extra_money' => $extraMoney,
                 'bills_kept' => $billsKept,
                 'bills_amended' => $amended,

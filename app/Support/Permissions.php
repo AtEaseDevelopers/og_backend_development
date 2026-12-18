@@ -73,6 +73,8 @@ class Permissions
         'orders.amend' => ['group' => 'Orders', 'label' => 'Amend a confirmed order (its CSN follows; a Cash order pays the balance)', 'kinds' => ['Edit'], 'roles' => self::ADMINS],
         // an order whose Cash Bill is paid: who holds this edits it and approves the edit requests of the others (user, 12 Dec 2026)
         'orders.approve_cashbill_edit' => ['group' => 'Orders', 'label' => 'Approve the edit of an order whose Cash Bill is paid', 'kinds' => ['Approve'], 'roles' => self::ADMINS],
+        // an order keyed in for an earlier day (user, 19 Dec 2026): who holds this sees Order date on Create order
+        'orders.backdate' => ['group' => 'Orders', 'label' => 'Create an order with an earlier order date', 'kinds' => ['Create'], 'roles' => self::ADMINS],
         // void an order at any stage: its CSN, lorry jobs, commission and bill follow (user, 10 Dec 2026)
         'orders.void' => ['group' => 'Orders', 'label' => 'Void an order (its CSN, lorry jobs, commission and bill are cancelled)', 'kinds' => ['Delete'], 'roles' => self::ADMINS],
         'orders.revise_confirmed' => ['group' => 'Orders', 'label' => 'Revise an order after it is confirmed', 'kinds' => ['Edit'], 'roles' => ['super_admin']],

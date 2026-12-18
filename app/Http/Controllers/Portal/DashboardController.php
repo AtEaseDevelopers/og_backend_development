@@ -28,7 +28,7 @@ class DashboardController extends Controller
         }
 
         $quotations = Quotation::query()
-            ->with(['branch', 'fromLocation:id,name', 'toLocation:id,name', 'paymentSubmissions', 'onlinePayments', 'creditApprovalRequests', 'consignmentNotes:id,quotation_id,number,status'])
+            ->with(['branch', 'fromLocation:id,name', 'toLocation:id,name', 'paymentSubmissions', 'onlinePayments', 'creditApprovalRequests', 'consignmentNotes:id,quotation_id,number,status', 'portalEnquiry:id,order_number'])
             ->where('customer_id', $customer->id)
             ->latest()
             ->limit(10)
@@ -37,7 +37,7 @@ class DashboardController extends Controller
         // "Needs your attention" and "Payment to complete" of the Overview (the client's portal design, user 3 Dec
         // 2026): the orders with a quotation to review or a cash payment to make - worked out as the lists do
         $open = Quotation::query()
-            ->with(['branch', 'paymentSubmissions', 'onlinePayments', 'creditApprovalRequests', 'consignmentNotes:id,quotation_id,number,status'])
+            ->with(['branch', 'paymentSubmissions', 'onlinePayments', 'creditApprovalRequests', 'consignmentNotes:id,quotation_id,number,status', 'portalEnquiry:id,order_number'])
             ->where('customer_id', $customer->id)
             ->whereIn('status', [QuotationStatus::Sent->value, QuotationStatus::PendingReview->value, QuotationStatus::Accepted->value, QuotationStatus::Confirmed->value, QuotationStatus::Converted->value])
             ->latest()
@@ -63,7 +63,8 @@ class DashboardController extends Controller
             'csns' => $csns,
             'enquiries' => PortalEnquiry::query()->where('customer_id', $customer->id)->latest()->limit(10)->get(),
             'overview' => [
-                'attention' => $open->where('row.group', 'attention')->count(),
+                'attention' => $open->whereIn('row.group', \App\Support\PortalOrderRow::TO_DO)->count(),
+                'quote' => $open->where('row.group', 'quote')->count(),
                 'to_pay' => round((float) $open->where('row.status.label', 'Payment needed')->sum('due'), 2),
             ],
             'counts' => [

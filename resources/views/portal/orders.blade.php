@@ -20,7 +20,7 @@
 <form class="filters og-order-filters" method="GET" style="display:block">
     @if ($tab !== '')<input type="hidden" name="tab" value="{{ $tab }}">@endif
     <div style="display:flex;gap:.75rem;align-items:center;margin-bottom:.9rem">
-        <input type="search" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Search order number, DO reference or destination" style="margin:0;flex:1;min-width:0" aria-label="Search orders">
+        <input type="search" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Search order, CSN, DO reference or destination" style="margin:0;flex:1;min-width:0" aria-label="Search orders">
         <button type="button" class="secondary" onclick="const box = document.getElementById('og-more-filters'); box.hidden = ! box.hidden;" style="flex:none">More filters</button>
     </div>
     <div class="card" id="og-more-filters" @if (! $more) hidden @endif>
@@ -44,7 +44,7 @@
 <div class="tabs">
     <a href="{{ $tabUrl('') }}" @class(['active' => $tab === ''])>All orders</a>
     @foreach (\App\Support\PortalOrderRow::GROUPS as $key => $label)
-        <a href="{{ $tabUrl($key) }}" @class(['active' => $tab === $key])>{{ $label }}@if ($key === 'attention' && ($counts[$key] ?? 0) > 0) ({{ $counts[$key] }})@endif</a>
+        <a href="{{ $tabUrl($key) }}" @class(['active' => $tab === $key])>{{ $label }}@if (in_array($key, \App\Support\PortalOrderRow::TO_DO, true) && ($counts[$key] ?? 0) > 0) ({{ $counts[$key] }})@endif</a>
     @endforeach
 </div>
 

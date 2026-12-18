@@ -20,6 +20,12 @@ class ListRefundNotes extends ListRecords
 
     protected static string $resource = RefundNoteResource::class;
 
+    /** The Goods Return Slips under the Refund Notes, on the same page (client's list no. 12, via user 19 Dec 2026). */
+    protected function getFooterWidgets(): array
+    {
+        return [\App\Filament\Widgets\GoodsReturnSlipsTable::class];
+    }
+
     /** "New refund note" (user, 10 Dec 2026): a refund note is created here only, by hand. */
     protected function getHeaderActions(): array
     {

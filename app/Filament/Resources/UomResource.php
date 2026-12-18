@@ -464,7 +464,20 @@ class UomResource extends Resource
                     ->orderByRaw('coalesce(max_lwh, 999999999)')->orderByRaw('coalesce(min_lwh, 0)')
                     ->orderByRaw('coalesce(max_length, 999999999)')->orderByRaw('coalesce(max_width, 999999999)')->orderByRaw('coalesce(max_height, 999999999)')
                     ->orderByRaw('coalesce(max_weight, 999999999)')->orderByRaw('coalesce(min_weight, 0)')->orderBy('name')))
-            ->when(static::category() !== Uom::MEASUREMENT, fn (Table $table) => $table->defaultSort('name'))
+            // Items (user, 19 Dec 2026: tidy like Measurements): a heading per sub-category (Tyre, Pipe, Air Compressor...),
+            // inside it the sized items from the smallest to the biggest, then by the number a name starts with
+            // (2 HP, 3 HP, 10 HP - not 10, 2, 3), then by name
+            ->when(static::category() === Uom::ITEM, fn (Table $table) => $table
+                ->groups([
+                    Tables\Grouping\Group::make('sub_category')->label('Sub-category')->titlePrefixedWithLabel(false)
+                        ->getTitleFromRecordUsing(fn (Uom $record) => trim((string) $record->sub_category) ?: 'Other'),
+                ])
+                ->defaultGroup('sub_category')
+                ->defaultSort(fn (Builder $query) => $query
+                    ->orderByRaw('cast(base_item as decimal(12,3))')->orderBy('base_item')
+                    ->orderByRaw('coalesce(max_lwh, 999999999)')->orderByRaw('coalesce(max_length, 999999999)')
+                    ->orderByRaw('coalesce(max_weight, 999999999)')->orderBy('name')))
+            ->when(! in_array(static::category(), [Uom::MEASUREMENT, Uom::ITEM], true), fn (Table $table) => $table->defaultSort('name'))
             ->filters([
                 Tables\Filters\TernaryFilter::make('is_active'),
             ])

@@ -261,6 +261,8 @@
                     @endforeach
                 </select>
             </div>
+            {{-- the customer's DO number of this drop-off, as on the admin's Create order (user, 19 Dec 2026) --}}
+            <div><label>DO number</label><input data-name="customer_do_number" maxlength="255" placeholder="Several: separate with a comma"></div>
         </div>
         <div class="dest-collect" style="display:none">
             <label>O&amp;G store the goods are collected from *</label>
@@ -284,9 +286,18 @@
             @endif
             <label>Delivery address *</label><textarea data-name="address" rows="2" required></textarea>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 1rem">
-                <div><label>City</label><input data-name="city"></div>
+                {{-- no City box and the State as a drop-down (user, 19 Dec 2026); the city of a saved address or
+                     consignee is still carried, unseen, for the price of the area --}}
+                <input type="hidden" data-name="city">
                 <div><label>Postcode</label><input data-name="postcode"></div>
-                <div><label>State</label><input data-name="state"></div>
+                <div><label>State</label>
+                    <select data-name="state" class="og-state" onchange="schedulePrices(this.closest('.og-order'))">
+                        <option value="">— Select state —</option>
+                        @foreach (\App\Support\MalaysiaStates::ALL as $state)
+                            <option value="{{ $state }}">{{ $state }}</option>
+                        @endforeach
+                    </select>
+                </div>
                 <div><label>Google Maps link</label><input type="url" data-name="maps_url" placeholder="https://maps.app.goo.gl/…"></div>
             </div>
         </div>
@@ -423,7 +434,29 @@
     const defaultPic = @json($customer?->pics->firstWhere('is_default', true) ?? $customer?->pics->first());
     const PRICE_URL = @json(route('portal.enquiry.price'));
     const ORDER_COLORS = ['#2563eb', '#059669', '#d97706', '#7c3aed', '#db2777', '#0891b2'];
-    function field(row, name) { return row.querySelector(`[data-name="${name}"]`); }
+    function field(row, name) { const el = row.querySelector(`[data-name="${name}"]`); if (el && el.matches('select.og-state')) ogTolerantState(el); return el; }
+    // The State drop-down takes a state as it was typed before (a saved address, an order being corrected): "PENANG"
+    // becomes Pulau Pinang, and a value not on the list is added to it, so nothing saved is lost (user, 19 Dec 2026).
+    const ogStates = @json(\App\Support\MalaysiaStates::ALL), ogStateAliases = @json(\App\Support\MalaysiaStates::ALIASES);
+    const ogSelectValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+    function ogStateName(typed) {
+        const key = String(typed ?? '').trim().toLowerCase();
+        if (key === '') return '';
+        return ogStates.find(state => state.toLowerCase() === key) || ogStateAliases[key] || String(typed).trim();
+    }
+    function ogTolerantState(sel) {
+        if (sel.dataset.tolerant) return;
+        sel.dataset.tolerant = '1';
+        Object.defineProperty(sel, 'value', {
+            get() { return ogSelectValue.get.call(this); },
+            set(typed) {
+                const state = ogStateName(typed);
+                if (state !== '' && ![...this.options].some(o => o.value === state)) this.add(new Option(state, state));
+                ogSelectValue.set.call(this, state);
+            },
+        });
+    }
+
     function orderList() { return [...document.querySelectorAll('#orders > .og-order')]; }
     function esc(text) { const d = document.createElement('div'); d.textContent = text ?? ''; return d.innerHTML; }
     function money(n) { return 'RM ' + Number(n).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }

@@ -44,6 +44,9 @@ class DriverAdvanceResource extends Resource
 
     protected static ?string $navigationLabel = 'Advance';
 
+    /** Hidden from the menu for now (user, 19 Dec 2026: not in use yet); the page and its records are kept. */
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static ?string $modelLabel = 'advance';
 
     protected static ?string $pluralModelLabel = 'Advance';

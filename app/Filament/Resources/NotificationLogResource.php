@@ -39,14 +39,14 @@ class NotificationLogResource extends Resource
         return $table
             ->columns([
                 Tables\Columns\TextColumn::make('created_at')->label('Time')->dateTime('d/m/Y H:i')->sortable(),
-                Tables\Columns\TextColumn::make('event')->badge()->color('gray')->formatStateUsing(fn ($state) => ucfirst(str_replace('_', ' ', (string) $state))),
-                Tables\Columns\TextColumn::make('channel')->badge(),
+                // values stacked in a cell so the table needs no sideways scroll at laptop width (user, 19 Dec 2026: as Lorry Database)
+                Tables\Columns\TextColumn::make('event')->badge()->color('gray')->formatStateUsing(fn ($state) => ucfirst(str_replace('_', ' ', (string) $state)))
+                    ->description(fn (NotificationLog $r) => $r->channel ? ucfirst((string) $r->channel) : null),
                 Tables\Columns\TextColumn::make('recipient_name')->label('Recipient')->description(fn (NotificationLog $r) => $r->recipient_contact)->searchable(),
-                Tables\Columns\TextColumn::make('subject')->limit(50)->searchable(),
+                Tables\Columns\TextColumn::make('subject')->limit(50)->wrap()->searchable(),
                 Tables\Columns\TextColumn::make('status')->badge()->color(fn ($state) => match ($state) {
                     'sent' => 'success', 'ready' => 'info', 'failed' => 'danger', default => 'gray',
-                }),
-                Tables\Columns\TextColumn::make('notifiable_type')->label('Related')->formatStateUsing(fn ($state, NotificationLog $r) => class_basename((string) $state).' #'.$r->notifiable_id)->toggleable(),
+                })->description(fn (NotificationLog $r) => $r->notifiable_type ? class_basename((string) $r->notifiable_type).' #'.$r->notifiable_id : null),
                 Tables\Columns\TextColumn::make('error')->limit(40)->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->defaultSort('created_at', 'desc')

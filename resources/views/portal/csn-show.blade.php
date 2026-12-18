@@ -7,14 +7,14 @@
     <div>
         <h1 style="margin-bottom:.25rem">{{ $csn->number }}</h1>
         <p class="muted" style="margin:0">{!! \App\Support\PortalBadge::csn($csn->status) !!}
-            @if ($csn->quotation) · Order <a href="{{ route('portal.quotations.show', $csn->quotation_id) }}">{{ $csn->quotation->number }}</a>@endif
+            @if ($csn->quotation) · Order <a href="{{ route('portal.quotations.show', $csn->quotation_id) }}">{{ $csn->quotation->orderNumber() }}</a>@endif {{-- the order form no., as on the admin CSN (user, 19 Dec 2026: it showed the quotation no.) --}}
             @if ($csn->customer_do_number) · Your DO {{ $csn->customer_do_number }}@endif
         </p>
     </div>
     <a class="btn secondary" href="{{ route('portal.csns.index') }}">← Back</a>
 </div>
 
-@include('portal.partials.timeline', ['timeline' => $timeline])
+@include('portal.partials.timeline', ['timeline' => $timeline, 'part' => 'progress'])
 
 <div class="card">
     <h3>Consignment</h3>
@@ -47,4 +47,7 @@
 @empty
     <div class="card muted">This consignment has not been assigned to a lorry yet.</div>
 @endforelse
+
+{{-- Tracking details as the last section (user, 19 Dec 2026) --}}
+@include('portal.partials.timeline', ['timeline' => $timeline, 'part' => 'history'])
 @endsection
