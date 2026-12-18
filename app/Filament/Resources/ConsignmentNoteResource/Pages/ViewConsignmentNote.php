@@ -22,9 +22,15 @@ class ViewConsignmentNote extends ViewRecord
 {
     protected static string $resource = ConsignmentNoteResource::class;
 
+    /**
+     * The CSN's subsheets under the page, once it has any (user, 19 Dec 2026): a subsheet is deleted here, with the
+     * whole CSN in view, not on Dispatch > Subsheets.
+     */
     public function getRelationManagers(): array
     {
-        return [];
+        return $this->getRecord()->subsheets()->exists()
+            ? [ConsignmentNoteResource\RelationManagers\SubsheetsRelationManager::class]
+            : [];
     }
 
     protected function getHeaderActions(): array

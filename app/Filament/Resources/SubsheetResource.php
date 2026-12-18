@@ -152,11 +152,12 @@ class SubsheetResource extends Resource
                         $record->update(['handover_status' => $data['handover_status']]);
                         Notification::make()->title('Handover updated')->success()->send();
                     }),
-                static::deleteAction(),
+                // no Delete here (user, 19 Dec 2026): a subsheet is deleted on its CSN's Subsheets tab only, where the
+                // whole CSN is in view
             ]);
     }
 
-    /** Delete a subsheet made by mistake (client, 17 Dec 2026): on the Subsheets list and on the CSN's Subsheets tab. */
+    /** Delete a subsheet made by mistake (client, 17 Dec 2026): on the CSN's Subsheets tab only (user, 19 Dec 2026). */
     public static function deleteAction(): Tables\Actions\Action
     {
         return Tables\Actions\Action::make('deleteSubsheet')
