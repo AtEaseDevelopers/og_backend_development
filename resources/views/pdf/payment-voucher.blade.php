@@ -47,8 +47,13 @@
     </table>
 
     <table class="meta">
-        <tr><td class="label">Date</td><td>{{ $voucher->created_at?->format('d/m/Y') }}</td></tr>
-        <tr><td class="label">Driver / employee</td><td>{{ $voucher->driver?->name ?? '—' }}</td></tr>
+        <tr><td class="label">Date</td><td>{{ $voucher->dateShown()?->format('d/m/Y') }}</td></tr>
+        <tr><td class="label">{{ $voucher->driver ? 'Driver / employee' : 'Pay to' }}</td><td>{{ $voucher->payeeName() ?? '—' }}</td></tr>
+        {{-- a lorry's COD hand-in (19 Dec 2026): the lorry and the CSNs it brought back --}}
+        @if ($voucher->codHandIn)
+            <tr><td class="label">Lorry</td><td>{{ $voucher->codHandIn->lorry_no }}@if ($voucher->codHandIn->lorry_company) · {{ $voucher->codHandIn->lorry_company }}@endif</td></tr>
+            <tr><td class="label">CSN no.</td><td>{{ $voucher->codHandIn->payments->map(fn ($p) => $p->consignmentNote?->number)->filter()->implode(', ') }}</td></tr>
+        @endif
         @if ($payment?->quotation)<tr><td class="label">Order no.</td><td>{{ $payment->quotation->orderNumber() }}</td></tr>@endif
         @if ($payment?->consignmentNote)<tr><td class="label">CSN no.</td><td>{{ $payment->consignmentNote->number }}</td></tr>@endif
         @if ($payment?->customer)<tr><td class="label">Customer</td><td>{{ $payment->customer->company_name }}</td></tr>@endif
@@ -65,6 +70,7 @@
             <tr><td><strong>{{ $voucher->reason ?: 'COD shortage' }}</strong></td><td class="right"><strong>{{ $rm($voucher->amount) }}</strong></td></tr>
         </tbody>
     </table>
+    @if (filled($voucher->remarks))<div style="margin-top:8px">Remarks: {{ $voucher->remarks }}</div>@endif
 
     <table class="signs">
         <tr>

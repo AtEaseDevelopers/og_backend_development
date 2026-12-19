@@ -75,6 +75,9 @@ class Permissions
         'orders.approve_cashbill_edit' => ['group' => 'Orders', 'label' => 'Approve the edit of an order whose Cash Bill is paid', 'kinds' => ['Approve'], 'roles' => self::ADMINS],
         // an order keyed in for an earlier day (user, 19 Dec 2026): who holds this sees Order date on Create order
         'orders.backdate' => ['group' => 'Orders', 'label' => 'Create an order with an earlier order date', 'kinds' => ['Create'], 'roles' => self::ADMINS],
+        // a director approved a charge below the minimum (user, 19 Dec 2026): who holds this can take the
+        // "Minimum charge" line off a block on Create / Edit order
+        'orders.below_minimum' => ['group' => 'Orders', 'label' => 'Charge an order below the minimum charge', 'kinds' => ['Edit'], 'roles' => ['super_admin']],
         // void an order at any stage: its CSN, lorry jobs, commission and bill follow (user, 10 Dec 2026)
         'orders.void' => ['group' => 'Orders', 'label' => 'Void an order (its CSN, lorry jobs, commission and bill are cancelled)', 'kinds' => ['Delete'], 'roles' => self::ADMINS],
         'orders.revise_confirmed' => ['group' => 'Orders', 'label' => 'Revise an order after it is confirmed', 'kinds' => ['Edit'], 'roles' => ['super_admin']],

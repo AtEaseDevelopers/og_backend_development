@@ -963,7 +963,15 @@ class UpdateOrderRecords
         // the store (and its branch) belongs to a Store record only
         $fields['store_id'] = $serviceType === ServiceType::Store->value && filled($pair['store_id'] ?? null) ? (int) $pair['store_id'] : null;
         $fields['store_branch_id'] = $serviceType === ServiceType::Store->value && filled($pair['store_branch_id'] ?? null) ? (int) $pair['store_branch_id'] : null;
-        $fields['destination_types'] = [['column' => $column, 'drop_off_type' => $dropOffType, 'service_type' => $serviceType]];
+        // below the minimum charge (user, 19 Dec 2026): set by who holds "orders.below_minimum", else kept as saved
+        $noMinimum = array_key_exists('no_minimum', $pair) && \App\Support\Permissions::allows('orders.below_minimum', $actor)
+            ? ! empty($pair['no_minimum'])
+            : ! empty(collect($order->destination_types ?? [])->first()['no_minimum'] ?? null);
+        $fields['destination_types'] = [['column' => $column, 'drop_off_type' => $dropOffType, 'service_type' => $serviceType] + ($noMinimum ? ['no_minimum' => true] : [])];
+        $minimumChanged = $noMinimum !== ! empty(collect($order->destination_types ?? [])->first()['no_minimum'] ?? null);
+        if ($minimumChanged) {
+            $extraChanges[] = $noMinimum ? 'minimum charge removed' : 'minimum charge back on';
+        }
         $fields['notes'] = static::notesWithInstructions($order->notes, $pair['instructions'] ?? null);
         $fields['admin_notes'] = $this->clean($pair['admin_notes'] ?? null);
         $fields['stops'] = isset($pair['multi_pickup']) || isset($pair['multi_dropoff'])
@@ -1146,7 +1154,7 @@ class UpdateOrderRecords
         // The change is recorded below in one readable entry instead of the automatic "updated" activity
         activity()->withoutLogs(fn () => $order->update($fields));
 
-        if ($linesChanged || $columnChanged) {
+        if ($linesChanged || $columnChanged || $minimumChanged) {
             // Pickup / drop-off / other charges stay as they are (the minimum charge is worked out again)
             $chargeRows = $order->lines
                 ->filter(fn ($line) => in_array($line->item_name, CreateOrderFromEnquiry::CHARGE_LINES, true) && ! in_array($line->item_name, [OrderMinimumCharge::LINE, OrderMinimumCharge::EXTRA_LINE], true))
@@ -1377,6 +1385,7 @@ class UpdateOrderRecords
             ...$this->customerPic($data),
             'pickup_location' => $this->clean($pair['pickup_location'] ?? null),
             'drop_off_type' => $this->clean($pair['drop_off_type'] ?? null),
+            'no_minimum' => ! empty($pair['no_minimum']),
             // Pickup or Store (with the branch) per block; an older caller: the header value
             'service_type' => $this->clean($pair['service_type'] ?? null) ?? $this->clean($data['service_type'] ?? null),
             'store_branch_id' => $this->clean($pair['store_branch_id'] ?? null),
@@ -1554,6 +1563,7 @@ class UpdateOrderRecords
             'consignee_name' => $this->clean($pair['consignee_name'] ?? null),
             'address' => $consigneeAddress ?? $this->clean($pair['drop_off_location'] ?? null),
             'drop_off_type' => $this->clean($pair['drop_off_type'] ?? null),
+            'no_minimum' => ! empty($pair['no_minimum']),
             'service_type' => $serviceType,
             'customer_do_number' => $this->clean($pair['customer_do_number'] ?? null),
             'expected_delivery_date' => $this->clean($pair['expected_delivery_date'] ?? null),

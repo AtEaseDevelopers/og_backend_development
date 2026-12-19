@@ -150,6 +150,8 @@ class CreateOrderFromEnquiry
                         'column' => $column,
                         'drop_off_type' => $pair['drop_off_type'] ?? null,
                         'service_type' => $serviceType,
+                        // below the minimum charge, approved (user, 19 Dec 2026)
+                        ...(! empty($pair['no_minimum']) ? ['no_minimum' => true] : []),
                     ]],
                     // files of the whole order (enquiry) plus the photos of this consignor & consignee block
                     'attachments' => collect($enquiry->attachments ?? [])->pluck('path')
@@ -272,6 +274,7 @@ class CreateOrderFromEnquiry
                 'to_location_id' => $toLocationId ?? $location?->id,
                 'location_name' => $toLocationId === null ? $location?->name : null,
                 'drop_off_type' => $destination['drop_off_type'] ?? null,
+                'no_minimum' => ! empty($destination['no_minimum']),
                 'service_type' => $destination['service_type'] ?? null,
                 'expected_delivery_date' => $destination['expected_delivery_date'] ?? null,
                 'customer_do_number' => $destination['customer_do_number'] ?? null,

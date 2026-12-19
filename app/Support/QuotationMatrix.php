@@ -274,7 +274,8 @@ class QuotationMatrix
                 $subtotal += $minimum['extra_total'];
             }
 
-            if ($minimum['top_up'] > 0) {
+            // "No minimum charge" on this drop-off (who holds "orders.below_minimum"): no top-up line
+            if ($minimum['top_up'] > 0 && empty($typeSetting['no_minimum'])) {
                 $quotation->lines()->create([
                     'quotation_destination_id' => $destinations[$column]->id,
                     'item_name' => OrderMinimumCharge::LINE,

@@ -18,11 +18,30 @@ class PaymentVoucher extends Model
         'reason', 'status', 'autocount_sync_status',
         // the COD collection it came from: what should have been handed over and what was (user, 10 Dec 2026)
         'payment_id', 'expected_amount', 'received_amount',
+        // of a lorry's COD hand-in, or made by hand (client, via user 19 Dec 2026)
+        'cod_hand_in_id', 'pay_to', 'voucher_date', 'remarks', 'created_by',
     ];
 
     protected function casts(): array
     {
-        return ['amount' => 'decimal:2', 'expected_amount' => 'decimal:2', 'received_amount' => 'decimal:2'];
+        return ['amount' => 'decimal:2', 'expected_amount' => 'decimal:2', 'received_amount' => 'decimal:2', 'voucher_date' => 'date'];
+    }
+
+    public function codHandIn(): BelongsTo
+    {
+        return $this->belongsTo(CodHandIn::class);
+    }
+
+    /** Who the voucher is for: the driver, else the name keyed in on a voucher made by hand. */
+    public function payeeName(): ?string
+    {
+        return $this->driver?->name ?: ($this->pay_to ?: null);
+    }
+
+    /** The voucher's date: the one keyed in, else the day it was made. */
+    public function dateShown(): ?\Illuminate\Support\Carbon
+    {
+        return $this->voucher_date ?? $this->created_at;
     }
 
     public function sourceBranch(): BelongsTo

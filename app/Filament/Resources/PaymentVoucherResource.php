@@ -47,15 +47,17 @@ class PaymentVoucherResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with(['driver', 'payment.quotation.portalEnquiry', 'payment.consignmentNote', 'employeeLoan']))
+            ->modifyQueryUsing(fn ($query) => $query->with(['driver', 'payment.quotation.portalEnquiry', 'payment.consignmentNote', 'employeeLoan', 'codHandIn']))
             ->columns([
                 Tables\Columns\TextColumn::make('number')->label('Voucher no.')->searchable()->sortable(),
-                Tables\Columns\TextColumn::make('created_at')->label('Date')->date('d/m/Y')->sortable(),
-                Tables\Columns\TextColumn::make('driver.name')->label('Driver')->searchable()->placeholder('—'),
+                Tables\Columns\TextColumn::make('created_at')->label('Date')->state(fn (PaymentVoucher $record) => $record->dateShown()?->format('d/m/Y'))->sortable(),
+                // the driver, else the name keyed in on a voucher made by hand (19 Dec 2026)
+                Tables\Columns\TextColumn::make('driver.name')->label('Driver')->state(fn (PaymentVoucher $record) => $record->payeeName())->searchable(['pay_to'])->placeholder('—'),
+                // a lorry's COD hand-in: the lorry and its CSNs (19 Dec 2026)
                 Tables\Columns\TextColumn::make('order')
                     ->label('Order / CSN')
-                    ->state(fn (PaymentVoucher $record) => $record->payment?->quotation?->orderNumber())
-                    ->description(fn (PaymentVoucher $record) => $record->payment?->consignmentNote?->number)
+                    ->state(fn (PaymentVoucher $record) => $record->codHandIn ? 'Lorry '.$record->codHandIn->lorry_no : $record->payment?->quotation?->orderNumber())
+                    ->description(fn (PaymentVoucher $record) => $record->codHandIn ? $record->codHandIn->csn_count.' CSN'.($record->codHandIn->csn_count > 1 ? 's' : '') : $record->payment?->consignmentNote?->number)
                     ->placeholder('—'),
                 Tables\Columns\TextColumn::make('expected_amount')->label('Should receive')->money('MYR')->placeholder('—'),
                 Tables\Columns\TextColumn::make('received_amount')->label('Received')->money('MYR')->placeholder('—'),
@@ -80,7 +82,7 @@ class PaymentVoucherResource extends Resource
                     ->icon('heroicon-o-user-minus')
                     ->visible(fn (PaymentVoucher $record) => ! $record->employeeLoan && \App\Support\Permissions::can(static::class, 'create'))
                     ->form(fn (PaymentVoucher $record) => [
-                        Forms\Components\TextInput::make('employee_name')->label('Driver')->default($record->driver?->name)->required()->maxLength(150)->readOnly(filled($record->driver?->name)),
+                        Forms\Components\TextInput::make('employee_name')->label('Driver')->default($record->payeeName())->required()->maxLength(150)->readOnly(filled($record->driver?->name)),
                         Forms\Components\DatePicker::make('loan_date')->label('Date')->default(now())->required(),
                         Forms\Components\TextInput::make('amount')->label('Loan amount')->numeric()->minValue(0.01)->prefix('RM')->default(number_format((float) $record->amount, 2, '.', ''))->required(),
                         Forms\Components\Textarea::make('remarks')->rows(2),
@@ -93,7 +95,7 @@ class PaymentVoucherResource extends Resource
                             'driver_id' => $record->driver_id,
                             'employee_name' => $data['employee_name'],
                             'amount' => round((float) $data['amount'], 2),
-                            'reason' => 'COD shortage · Payment Voucher '.$record->number,
+                            'reason' => ($record->cod_hand_in_id || $record->payment_id ? 'COD shortage' : (string) $record->reason).' · Payment Voucher '.$record->number,
                             'remarks' => $data['remarks'] ?? null,
                             'payment_voucher_id' => $record->id,
                             'created_by' => auth()->id(),

@@ -216,6 +216,9 @@ class EditOrder extends CreateOrder
 
         // a saved "A / B" PIC into the first PIC and the extra rows (user, 10 Nov 2026)
         $this->form = $this->expandFormPics($this->formFrom($enquiry, $records));
+        // the order's date, changeable to an earlier day until the order is completed (user, 19 Dec 2026)
+        $this->form['order_date'] = (string) (($records->first()?->created_at ?? $enquiry?->created_at)?->toDateString() ?? '');
+        $this->orderCompleted = static::isCompleted($records);
         $this->originalForm = $this->form;
         // switching the customer away and back brings the order's own billing address back
         $this->billingAddresses = filled($this->form['customer_id']) ? [$this->form['customer_id'] => $this->form['customer_address']] : [];
@@ -415,6 +418,8 @@ class EditOrder extends CreateOrder
                 'customer_do_number' => (string) ($q->customer_do_number ?? ''),
                 'expected_delivery_date' => (string) ($q->expected_delivery_date ?? ''),
                 'drop_off_type' => \App\Support\DropOffTypes::value((string) $type),
+                'no_minimum' => ! empty(collect($q->destination_types ?? [])->first()['no_minimum'] ?? null),
+                'no_minimum_saved' => ! empty(collect($q->destination_types ?? [])->first()['no_minimum'] ?? null),
                 'existing_photos' => $this->recordPhotos($q, $enquiry),
                 'instructions' => UpdateOrderRecords::instructionsFromNotes($q->notes),
                 'admin_notes' => (string) ($q->admin_notes ?? ''),
@@ -530,6 +535,8 @@ class EditOrder extends CreateOrder
                 'customer_do_number' => (string) ($d['customer_do_number'] ?? $enquiry->customer_do_number ?? ''),
                 'expected_delivery_date' => (string) (array_key_exists('expected_delivery_date', $d) ? ($d['expected_delivery_date'] ?? '') : ($enquiry->preferred_delivery_date?->format('d/m/Y') ?? '')),
                 'drop_off_type' => \App\Support\DropOffTypes::value((string) ($d['drop_off_type'] ?? '')),
+                'no_minimum' => ! empty($d['no_minimum']),
+                'no_minimum_saved' => ! empty($d['no_minimum']),
                 // photos saved for this block on the order form before photos were kept per product (shown read-only)
                 'existing_photos' => $this->photoList(array_values(array_filter($d['attachments'] ?? [], 'is_array'))),
                 'instructions' => (string) (array_key_exists('instructions', $d) ? ($d['instructions'] ?? '') : ($i === 0 ? ($enquiry->special_requirements ?? '') : '')),
@@ -956,9 +963,81 @@ class EditOrder extends CreateOrder
         return $rules;
     }
 
+    /** The order is completed: its date can no longer be changed. */
+    public bool $orderCompleted = false;
+
+    /**
+     * Completed (user, 19 Dec 2026: such an order's date cannot be changed): voided, cancelled or closed, or every
+     * CSN of it that is not cancelled is delivered.
+     *
+     * @param  Collection<int, Quotation>  $records
+     */
+    public static function isCompleted(Collection $records): bool
+    {
+        if ($records->isEmpty()) {
+            return false;
+        }
+
+        return $records->every(function (Quotation $q): bool {
+            if ($q->voided_at !== null || in_array($q->status, [\App\Enums\QuotationStatus::Cancelled, \App\Enums\QuotationStatus::Closed, \App\Enums\QuotationStatus::Superseded], true)) {
+                return true;
+            }
+
+            $csns = $q->consignmentNotes()->where('status', '!=', \App\Enums\CsnStatus::Cancelled->value)->pluck('status');
+
+            return $csns->isNotEmpty() && $csns->every(fn ($status) => ($status instanceof \App\Enums\CsnStatus ? $status->value : (string) $status) === \App\Enums\CsnStatus::Delivered->value);
+        });
+    }
+
+    /** Order date on Edit order: who holds "orders.backdate", on an order that is not completed, not on a request for approval. */
+    public function canSetOrderDate(): bool
+    {
+        return parent::canSetOrderDate() && ! $this->orderCompleted && ! $this->forApproval;
+    }
+
+    /**
+     * The changed Order date is kept: each record of the order and its order form carry that day as the day they
+     * were created (the time of day stays), as on Create order.
+     */
+    protected function saveOrderDate(?PortalEnquiry $enquiry, ?Quotation $single): void
+    {
+        $date = trim((string) ($this->form['order_date'] ?? ''));
+
+        if ($date === '' || $date === (string) ($this->originalForm['order_date'] ?? '') || ! $this->canSetOrderDate()) {
+            return;
+        }
+
+        $day = \Illuminate\Support\Carbon::parse($date)->startOfDay();
+        $records = $enquiry ? UpdateOrderRecords::recordsFor($enquiry) : collect([$single]);
+
+        foreach ([...$records->filter()->all(), $enquiry] as $model) {
+            if (! $model) {
+                continue;
+            }
+
+            $at = $day->copy()->setTimeFrom($model->created_at ?? now());
+            $model->timestamps = false;
+            $model->forceFill(['created_at' => $at] + ($model instanceof Quotation ? ['quoted_at' => $at->toDateString()] : []))->saveQuietly();
+            $model->timestamps = true;
+        }
+
+        activity()->performedOn($enquiry ?? $single)->causedBy(auth()->user())
+            ->withProperties(['from' => $this->originalForm['order_date'] ?? null, 'to' => $day->toDateString()])
+            ->log('Order date changed to '.$day->format('d/m/Y'));
+        $this->originalForm['order_date'] = $day->toDateString();
+    }
+
     public function save(): void
     {
         $this->mergePostcodeState();
+
+        // the order date cannot be after today
+        if ($this->canSetOrderDate() && filled($this->form['order_date'] ?? null)
+            && \Illuminate\Support\Carbon::parse((string) $this->form['order_date'])->startOfDay()->isAfter(now()->startOfDay())) {
+            Notification::make()->title('The order date cannot be after today.')->danger()->send();
+
+            return;
+        }
 
         // read-only header fields always keep their original value
         if ($this->headerLocked) {
@@ -1030,6 +1109,7 @@ class EditOrder extends CreateOrder
             }
 
             $result = app(UpdateOrderRecords::class)->execute($enquiry, $single, $payload, $user);
+            $this->saveOrderDate($result['enquiry'] ?? $enquiry, $single);
 
             $result['enquiry']?->releaseLock($user);
 

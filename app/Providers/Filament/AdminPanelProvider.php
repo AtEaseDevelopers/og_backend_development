@@ -114,6 +114,9 @@ class AdminPanelProvider extends PanelProvider
                 // Payment Voucher of a COD shortage, and the Employee Loans list as Excel (user, 10 Dec 2026)
                 Route::get('/payment-vouchers/{paymentVoucher}/pdf', [\App\Http\Controllers\Admin\PaymentVoucherController::class, 'pdf'])
                     ->name('payment-vouchers.pdf');
+                // COD Reconciliation PDF of one hand-in session (client, via user 19 Dec 2026)
+                Route::get('/cod-hand-ins/{session}/pdf', \App\Http\Controllers\Admin\CodHandInPdfController::class)
+                    ->name('cod-hand-ins.pdf');
                 Route::get('/employee-loans/export', [\App\Http\Controllers\Admin\PaymentVoucherController::class, 'loansExcel'])
                     ->name('employee-loans.export');
                 Route::get('/advances/export', [\App\Http\Controllers\Admin\PaymentVoucherController::class, 'advancesExcel'])

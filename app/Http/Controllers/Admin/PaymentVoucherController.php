@@ -24,7 +24,7 @@ class PaymentVoucherController extends Controller
     public function pdf(string $tenant, int|string $paymentVoucher): Response
     {
         $voucher = PaymentVoucher::query()
-            ->with(['driver', 'sourceBranch', 'company.branch', 'payment.quotation.portalEnquiry', 'payment.consignmentNote', 'payment.customer', 'employeeLoan'])
+            ->with(['driver', 'sourceBranch', 'company.branch', 'payment.quotation.portalEnquiry', 'payment.consignmentNote', 'payment.customer', 'employeeLoan', 'codHandIn.payments.consignmentNote' => fn ($q) => $q->withoutGlobalScopes()])
             ->findOrFail($paymentVoucher);
         $this->authorise($voucher->company_id);
 

@@ -54,69 +54,160 @@ class CodReconciliation extends Page implements HasTable
         return 'COD Reconciliation';
     }
 
+    /** The box a scanned (or typed) CSN number lands in. */
+    public string $scanInput = '';
+
+    /** @var array<int, array<string, mixed>> the CSNs scanned in the open window, by CSN id (RecordCodHandIn::lookup) */
+    public array $scanned = [];
+
+    /** @var array<string, array{received: string, driver_id: string}> what is keyed in for each lorry of the window */
+    public array $lorryInput = [];
+
+    public string $handInRemarks = '';
+
+    public ?string $scanError = null;
+
+    /** The COD Reconciliation PDF of the hand-in just saved: shown in the window. */
+    public ?string $handInPdf = null;
+
+    /** The days of the Lorry hand-ins tab (today first). */
+    public string $handInFrom = '';
+
+    public string $handInUntil = '';
+
+    public function mount(): void
+    {
+        $this->handInFrom = $this->handInUntil = now()->toDateString();
+    }
+
     /**
-     * Until the driver app is ready (user, 15 Dec 2026: the testers have no server access for og:demo-cod-collections):
-     * a COD CSN that is on a lorry is marked delivered with its COD collected by the driver, as the app will do, so the
-     * line can be verified here. Real records. Turned off with OG_COD_TEST_BUTTON=false (config og.cod_test_button).
+     * COD hand-in (client, via user 19 Dec 2026; the window was a test button until then): the drivers come back with
+     * the COD money and their CSNs, staff scan each CSN, the window groups them by lorry and takes the money a lorry.
      */
     protected function getHeaderActions(): array
     {
-        $jobs = fn () => \App\Domains\Dispatch\Models\DeliveryOrder::query()->withoutGlobalScopes()
-            ->whereNotIn('status', [\App\Enums\DeliveryOrderStatus::Delivered->value, \App\Enums\DeliveryOrderStatus::Failed->value, \App\Enums\DeliveryOrderStatus::Cancelled->value])
-            ->whereHas('consignmentNote', fn ($q) => $q->withoutGlobalScopes()->where('billing_type', 'cod')->when(CurrentCompany::id(), fn ($w, $id) => $w->where('company_id', $id)))
-            ->with(['consignmentNote' => fn ($q) => $q->withoutGlobalScopes(), 'jobSheet', 'lorry'])
-            ->orderByDesc('id');
-        $due = fn ($job) => (float) app(\App\Domains\Delivery\Actions\CompleteDelivery::class)->codDue($job->consignmentNote);
-
         return [
-            \Filament\Actions\Action::make('testCollect')
-                ->label('Driver collected COD (test)')
-                ->color('gray')
-                ->visible(fn () => (bool) config('og.cod_test_button', true))
-                ->modalHeading('Mark a COD CSN as delivered, COD collected')
-                ->modalDescription('For testing until the driver app is ready: does what the driver will do on the phone.')
-                ->modalSubmitActionLabel('Mark collected')
-                ->form([
-                    Forms\Components\Select::make('job')
-                        ->label('COD CSN on a lorry')
-                        ->options(fn () => $jobs()->limit(100)->get()->mapWithKeys(fn ($job) => [$job->id => $job->consignmentNote?->number.' · '.($job->lorry?->registration_no ?? 'lorry').' · RM '.number_format($due($job), 2)])->all())
-                        ->placeholder('Pick a CSN')
-                        ->helperText('A COD order, confirmed, with its CSN assigned to a lorry and not delivered yet.')
-                        ->required()
-                        ->live()
-                        ->afterStateUpdated(function ($state, Forms\Set $set) use ($jobs, $due): void {
-                            $job = $state ? $jobs()->find($state) : null;
-                            $set('amount', $job ? number_format($due($job), 2, '.', '') : null);
-                        }),
-                    Forms\Components\TextInput::make('amount')->label('COD collected by the driver')->prefix('RM')->numeric()->minValue(0.01)->required(),
-                ])
-                ->action(function (array $data) use ($jobs): void {
-                    try {
-                        $job = $jobs()->findOrFail((int) $data['job']);
-                        $csn = $job->consignmentNote;
-                        $driverId = $job->driver_id ?: $job->jobSheet?->driver_id ?: $job->lorry?->default_driver_id;
-                        $drivers = fn () => \App\Domains\MasterData\Models\Driver::query()->withoutGlobalScopes();
-                        // a lorry without a driver takes a driver of the company
-                        $driver = ($driverId ? $drivers()->find($driverId) : null) ?? $drivers()->where('company_id', $csn->company_id)->orderBy('id')->first() ?? $drivers()->orderBy('id')->first();
-
-                        if (! $driver) {
-                            throw new \InvalidArgumentException('There is no driver to record the collection for.');
-                        }
-
-                        app(\App\Domains\Delivery\Actions\CompleteDelivery::class)->execute($job, $driver, [
-                            'recipient_name' => 'TEST RECIPIENT',
-                            'cod_amount_collected' => (float) $data['amount'],
-                            'cod_payment_method' => 'Cash',
-                            'remarks' => 'Test data (COD Reconciliation test button)',
-                            'client_uuid' => 'demo-cod-'.$job->id,
-                        ], \App\Models\User::query()->where('driver_id', $driver->id)->first() ?? auth()->user());
-
-                        Notification::make()->title($csn->number.' delivered · COD RM '.number_format((float) $data['amount'], 2).' collected by '.$driver->name)->success()->send();
-                    } catch (Throwable $e) {
-                        Notification::make()->title($e->getMessage())->danger()->send();
-                    }
-                }),
+            \Filament\Actions\Action::make('handIn')
+                ->label('Scan COD hand-in')
+                ->icon('heroicon-o-qr-code')
+                ->action(fn () => $this->openHandIn()),
         ];
+    }
+
+    public function openHandIn(): void
+    {
+        $this->reset(['scanInput', 'scanned', 'lorryInput', 'handInRemarks', 'scanError', 'handInPdf']);
+        $this->dispatch('open-modal', id: 'cod-hand-in');
+    }
+
+    /** A scanner types the CSN number and Enter: the CSN joins its lorry in the window. */
+    public function scanCsn(): void
+    {
+        $this->scanError = null;
+        $text = trim($this->scanInput);
+        $this->scanInput = '';
+
+        if ($text === '') {
+            return;
+        }
+
+        try {
+            $row = \App\Domains\Billing\Actions\RecordCodHandIn::lookup($text, CurrentCompany::id());
+        } catch (Throwable $e) {
+            $this->scanError = $e->getMessage();
+
+            return;
+        }
+
+        if (isset($this->scanned[$row['csn_id']])) {
+            $this->scanError = $row['number'].' is already scanned.';
+
+            return;
+        }
+
+        $this->scanned[$row['csn_id']] = $row;
+        $this->lorryInput[$row['lorry_key']] ??= ['received' => '', 'driver_id' => (string) ($row['driver_id'] ?? '')];
+    }
+
+    public function removeScan(int $csnId): void
+    {
+        unset($this->scanned[$csnId]);
+    }
+
+    /**
+     * The scanned CSNs by lorry, with what the lorry should bring and how what is keyed in compares.
+     *
+     * @return array<string, array{lorry_no: string, lorry_company: ?string, rows: list<array<string, mixed>>, due: float, received: ?float, short: float, over: float}>
+     */
+    public function handInGroups(): array
+    {
+        return collect($this->scanned)->groupBy('lorry_key')->map(function ($rows, $key): array {
+            $due = round((float) $rows->sum('due'), 2);
+            $typed = $this->lorryInput[$key]['received'] ?? '';
+            $received = is_numeric($typed) ? round((float) $typed, 2) : null;
+
+            return [
+                'lorry_no' => (string) $rows->first()['lorry_no'],
+                'lorry_company' => $rows->first()['lorry_company'] ?? null,
+                'rows' => $rows->values()->all(),
+                'due' => $due,
+                'received' => $received,
+                'short' => $received !== null ? max(0, round($due - $received, 2)) : 0.0,
+                'over' => $received !== null ? max(0, round($received - $due, 2)) : 0.0,
+            ];
+        })->all();
+    }
+
+    /** @return array<int, string> the drivers a lorry's money can be taken from */
+    public function handInDrivers(): array
+    {
+        return \App\Domains\MasterData\Models\Driver::query()->withoutGlobalScopes()
+            ->when(CurrentCompany::id(), fn ($q, $id) => $q->where(fn ($w) => $w->where('company_id', $id)->orWhereIn('id', collect($this->scanned)->pluck('driver_id')->filter()->all())))
+            ->orderBy('name')->pluck('name', 'id')->all();
+    }
+
+    public function saveHandIn(): void
+    {
+        $this->scanError = null;
+
+        try {
+            $lorries = collect($this->handInGroups())->map(fn (array $group, string $key): array => [
+                'csn_ids' => collect($group['rows'])->pluck('csn_id')->all(),
+                'received' => $this->lorryInput[$key]['received'] ?? '',
+                'driver_id' => $this->lorryInput[$key]['driver_id'] ?? null,
+            ])->values()->all();
+
+            $records = app(\App\Domains\Billing\Actions\RecordCodHandIn::class)->execute($lorries, auth()->user(), CurrentCompany::id(), $this->handInRemarks);
+        } catch (Throwable $e) {
+            $this->scanError = $e->getMessage();
+
+            return;
+        }
+
+        $vouchers = $records->filter(fn ($record) => $record->payment_voucher_id)->count();
+        // the PDF opens in the window (a new browser tab opened by itself is blocked by browsers)
+        $this->handInPdf = route('filament.admin.cod-hand-ins.pdf', ['tenant' => \Filament\Facades\Filament::getTenant(), 'session' => $records->first()->session_code]);
+        $this->reset(['scanned', 'lorryInput', 'handInRemarks', 'scanInput']);
+        $this->handInFrom = min($this->handInFrom, now()->toDateString());
+        $this->handInUntil = max($this->handInUntil, now()->toDateString());
+
+        Notification::make()
+            ->title($records->count().' lorry hand-in'.($records->count() > 1 ? 's' : '').' saved · RM '.number_format((float) $records->sum('received_amount'), 2).' received')
+            ->body($vouchers ? $vouchers.' Payment Voucher'.($vouchers > 1 ? 's' : '').' made for the shortage.' : null)
+            ->success()->send();
+    }
+
+    /** @return \Illuminate\Support\Collection<int, \App\Domains\Billing\Models\CodHandIn> the lorry hand-ins of the days picked */
+    public function handIns(): \Illuminate\Support\Collection
+    {
+        return \App\Domains\Billing\Models\CodHandIn::query()->withoutGlobalScopes()
+            ->when(CurrentCompany::id(), fn ($q, $id) => $q->where('company_id', $id))
+            ->when($this->handInFrom, fn ($q, $day) => $q->whereDate('created_at', '>=', $day))
+            ->when($this->handInUntil, fn ($q, $day) => $q->whereDate('created_at', '<=', $day))
+            ->with(['driver', 'paymentVoucher', 'receiver', 'payments.consignmentNote' => fn ($q) => $q->withoutGlobalScopes(), 'payments.customer'])
+            ->orderByDesc('id')
+            ->limit(300)
+            ->get();
     }
 
     public function table(Table $table): Table

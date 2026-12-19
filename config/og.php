@@ -49,8 +49,6 @@ return [
         'expiry_alert_days' => (int) env('OG_VEHICLE_ALERT_DAYS', 30),
     ],
 
-    // COD Reconciliation: the 'Driver collected COD (test)' button, until the driver app is ready (user, 15 Dec 2026)
-    'cod_test_button' => (bool) env('OG_COD_TEST_BUTTON', true),
 
     'invoice' => [
         'disclaimer' => 'Should you find any discrepancy in this invoice, please notify us in writing within 7 days, otherwise this invoice is deemed correct. All cheques should be crossed and made payable to the company stated above.',

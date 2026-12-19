@@ -120,6 +120,7 @@ class CreateAdminOrder
                         'address' => $pair['consignee_address'] ?? $pair['drop_off_location'] ?? null,
                         'city' => filled($pair['to_location_id'] ?? null) ? Location::query()->whereKey($pair['to_location_id'])->value('name') : null,
                         'drop_off_type' => $pair['drop_off_type'] ?? null,
+                        'no_minimum' => ! empty($pair['no_minimum']),
                         'service_type' => $pair['service_type'] ?? ($data['service_type'] ?? null),
                         'customer_do_number' => $pair['customer_do_number'] ?? null,
                         'expected_delivery_date' => $pair['expected_delivery_date'] ?? null,
@@ -170,6 +171,7 @@ class CreateAdminOrder
                     'customer_address' => $billingAddress ?? ($pair['customer_address'] ?? null),
                     'pickup_location' => $pair['pickup_location'] ?? null,
                     'drop_off_type' => $pair['drop_off_type'] ?? null,
+                    'no_minimum' => ! empty($pair['no_minimum']),
                     // the block's own payment term
                     'order_type' => $pair['order_type'] ?? ($data['order_type'] ?? null),
                     // Pickup or Store (with the branch) per block

@@ -24,6 +24,8 @@ class Payment extends Model
         'shortage_amount', 'reference', 'status', 'reconciliation_status',
         'slip_path', 'slip_paths', 'remarks', 'received_by',
         'quotation_id', 'payment_submission_id', 'approved_by', 'approved_at',
+        // the lorry's COD hand-in it was verified with (19 Dec 2026)
+        'cod_hand_in_id',
     ];
 
     /**

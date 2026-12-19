@@ -236,6 +236,12 @@ class CreateOrder extends Page
         $this->duplicatedFrom = (string) ($enquiry?->order_number ?: $order->number);
     }
 
+    /** Order date is shown (user, 19 Dec 2026): to who holds "orders.backdate"; Edit order adds its own rule. */
+    public function canSetOrderDate(): bool
+    {
+        return \App\Support\Permissions::allows('orders.backdate', auth()->user());
+    }
+
     /** @return array<string, mixed> section 1 of a new order */
     protected function formTemplate(): array
     {
@@ -1643,6 +1649,8 @@ class CreateOrder extends Page
             'drop_off_preset' => '',
             'drop_off_location' => '',
             'drop_off_type' => DropOffType::Default->value,
+            // below the minimum charge, approved by a director (user, 19 Dec 2026): no "Minimum charge" line
+            'no_minimum' => false,
             // Deliver (to the consignee's address) or Store (to one of the company's stores, the customer collects), user 27 Oct 2026
             'consignee_mode' => 'deliver',
             'consignee_store_id' => '',
@@ -2706,7 +2714,32 @@ class CreateOrder extends Page
 
         PriceListRates::pricingFrom($pair['service_type'] ?? null, $pair['from_location_id'] ?? null);
 
-        return app(OrderMinimumCharge::class)->forDestination($this->pricingCustomerId(), $location, ($pair['drop_off_type'] ?? '') ?: null, $pair['service_type'] ?? null, $lines, $this->extraConsignees($pair));
+        $minimum = app(OrderMinimumCharge::class)->forDestination($this->pricingCustomerId(), $location, ($pair['drop_off_type'] ?? '') ?: null, $pair['service_type'] ?? null, $lines, $this->extraConsignees($pair));
+
+        // "No minimum charge" on this block: the top-up is not charged (shown as taken off)
+        if ($this->noMinimumOf($pair)) {
+            $minimum['waived'] = $minimum['top_up'];
+            $minimum['top_up'] = 0.0;
+        }
+
+        return $minimum;
+    }
+
+    /** Who may take the minimum charge off a block (a director approved a charge below the minimum; user, 19 Dec 2026). */
+    public function canWaiveMinimum(): bool
+    {
+        return \App\Support\Permissions::allows('orders.below_minimum', auth()->user());
+    }
+
+    /**
+     * "No minimum charge" of a block: the tick of who holds "orders.below_minimum"; for everyone else what the
+     * saved order had.
+     *
+     * @param  array<string, mixed>  $pair
+     */
+    protected function noMinimumOf(array $pair): bool
+    {
+        return $this->canWaiveMinimum() ? ! empty($pair['no_minimum']) : ! empty($pair['no_minimum_saved']);
     }
 
     /** The consignees after the first of a block with Multiple consignees (each pays the route's extra drop-off charge). */
@@ -3581,6 +3614,7 @@ class CreateOrder extends Page
             'consignee_pic_phone' => $text(static::pairPics($pair, 'consignee')['phone']),
             'drop_off_location' => $text($pair['drop_off_location'] ?? null),
             'drop_off_type' => ($pair['drop_off_type'] ?? '') ?: DropOffType::Default->value,
+            'no_minimum' => $this->noMinimumOf($pair),
             // the block's own payment term (Cash / COD / Credit / Term)
             'order_type' => ($pair['order_type'] ?? '') ?: ($this->form['order_type'] ?? null),
             'customer_do_number' => $text($pair['customer_do_number'] ?? null),

@@ -416,8 +416,9 @@
                     </select>
                     @error($ep.'form.salesperson_id')<div class="ow-field-error">{{ $message }}</div>@enderror
                 </div>
-                {{-- an order for an earlier day (user, 19 Dec 2026): on a new order, for who holds "orders.backdate" --}}
-                @if (! $editing && \App\Support\Permissions::allows('orders.backdate', auth()->user()))
+                {{-- an order for an earlier day (user, 19 Dec 2026): for who holds "orders.backdate"; on Edit order too,
+                     until the order is completed --}}
+                @if ($this->canSetOrderDate())
                 <div class="ow-field">
                     <label for="ow-order-date-{{ $oi }}">Order date</label>
                     <input id="ow-order-date-{{ $oi }}" type="date" wire:model="orders.{{ $oi }}.form.order_date" max="{{ now()->toDateString() }}" class="ow-input">
@@ -1167,6 +1168,14 @@
                         <span><strong>Minimum charge</strong> · {{ $minimum['label'] }} RM {{ number_format($minimum['minimum'], 2) }} (products RM {{ number_format($minimum['subtotal'], 2) }})</span>
                         <strong>+ RM {{ number_format($minimum['top_up'], 2) }}</strong>
                     </div>
+                @endif
+                {{-- below the minimum charge, approved by a director (user, 19 Dec 2026): who holds
+                     "orders.below_minimum" takes the minimum charge off this block --}}
+                @if ($minimum && ((float) $minimum['top_up'] > 0 || (float) ($minimum['waived'] ?? 0) > 0) && ($this->canWaiveMinimum() || (float) ($minimum['waived'] ?? 0) > 0))
+                    <label class="ow-minimum-charge" style="gap:.5rem;justify-content:flex-start;cursor:pointer;">
+                        <input type="checkbox" wire:model.live="orders.{{ $oi }}.pairs.{{ $i }}.no_minimum" @disabled(! $this->canWaiveMinimum() || $locked)>
+                        <span>No minimum charge{{ (float) ($minimum['waived'] ?? 0) > 0 ? ' · RM '.number_format((float) $minimum['waived'], 2).' not charged' : '' }}</span>
+                    </label>
                 @endif
 
                 {{-- photos / DO attachments saved for this consignor & consignee before photos were kept per product (read-only) --}}
