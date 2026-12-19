@@ -116,5 +116,25 @@ class UploadDeliveryOrderPaddleTest extends TestCase
             ->assertSet('orders.0.pairs.0.customer_do_number', 'DO-5521')
             ->assertSet('orders.0.pairs.0.items.0.item_name', '3 PLT')
             ->assertSet('orders.0.pairs.0.items.0.quantity', 3);
+
+        // the rows of the item table, one item a row (user, 19 Dec 2026): they are the order's items, not the note
+        Livewire::test(ListOcrUploads::class)
+            ->set('reviewId', $upload->id)
+            ->set('review.consignee_name', 'ZED RECEIVER SDN BHD')
+            ->set('review.note', '3 PLT')
+            ->set('reviewItems', [['item_name' => 'Test Carton (CTN)', 'quantity' => '10'], ['item_name' => '', 'quantity' => '5'], ['item_name' => 'Test Drum', 'quantity' => '2']])
+            ->assertSee('Items (3)')
+            ->call('addReviewItem')
+            ->call('removeReviewItem', 3)
+            ->call('openOrderFromReview')
+            ->assertRedirect(CreateOrder::getUrl(['from_do' => $upload->id]));
+
+        $this->assertSame(['Test Carton (CTN)', 'Test Drum'], array_column($upload->fresh()->extracted_data['lines'], 'item_name'));
+
+        Livewire::withQueryParams(['from_do' => $upload->id])->test(CreateOrder::class)
+            ->assertSet('orders.0.pairs.0.items.0.item_name', 'Test Carton (CTN)')
+            ->assertSet('orders.0.pairs.0.items.0.quantity', 10)
+            ->assertSet('orders.0.pairs.0.items.1.item_name', 'Test Drum')
+            ->assertSet('orders.0.pairs.0.items.1.quantity', 2);
     }
 }

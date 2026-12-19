@@ -42,6 +42,14 @@ class ListOcrUploads extends ListRecords
     /** @var array<string, string> */
     public array $review = ['customer_name' => '', 'consignee_name' => '', 'consignee_phone' => '', 'address' => '', 'do_number' => '', 'quantity' => '', 'note' => ''];
 
+    /**
+     * The rows of the DO's item table (user, 19 Dec 2026), one item a row, to be checked: empty when no table was
+     * found - then the Quantity and Description of the handwritten note are used, as before.
+     *
+     * @var list<array{item_name: string, quantity: string}>
+     */
+    public array $reviewItems = [];
+
     /** @var list<float> left, top, width, height of the box as fractions of the page */
     public array $reviewArea = [0.15, 0.45, 0.7, 0.22];
 
@@ -200,6 +208,7 @@ class ListOcrUploads extends ListRecords
                 'do_number' => (string) $data['do_number'], 'quantity' => (string) $data['quantity'], 'note' => (string) $data['note'],
             ];
             $this->reviewArea = array_map('floatval', (array) ($data['areas']['note'] ?? $this->reviewArea));
+            $this->reviewItems = ($data['items_from'] ?? '') === 'table' ? static::itemRows((array) $data['lines']) : [];
         } catch (Throwable $exception) {
             $upload->update(['status' => 'failed', 'review_notes' => $exception->getMessage()]);
             $this->readingId = null;
@@ -237,10 +246,19 @@ class ListOcrUploads extends ListRecords
             $result = app(\App\Domains\Integration\Services\PaddleOcrReader::class)->run($disk->path('ocr-uploads/box-'.$upload->id.'.jpg'), $disk->path('ocr-uploads/boxread-'.$upload->id));
             $layout = app(\App\Domains\Integration\Services\DeliveryOrderLayout::class);
             $text = $layout->text((array) ($result['lines'] ?? []));
+            // the box put around the item table: its rows are the items
+            $rows = static::itemRows($layout->tableItems((array) ($result['lines'] ?? [])));
             $this->reviewArea = array_map(fn ($v) => round(max(0, min(1, (float) $v)), 4), array_slice(array_values($area), 0, 4));
 
             if ($text === '') {
                 Notification::make()->title('Nothing could be read inside the box. Type the quantity and description.')->warning()->send();
+
+                return;
+            }
+
+            if ($rows !== []) {
+                $this->reviewItems = $rows;
+                Notification::make()->title(count($rows).' item'.(count($rows) === 1 ? '' : 's').' read from the table')->success()->send();
 
                 return;
             }
@@ -264,6 +282,11 @@ class ListOcrUploads extends ListRecords
 
         $review = array_map(fn ($value) => trim((string) $value), $this->review);
         $quantity = is_numeric($review['quantity']) && (float) $review['quantity'] > 0 ? (float) $review['quantity'] : null;
+        // the item rows as they are now on the page (a row with no description is left out)
+        $items = collect($this->reviewItems)
+            ->filter(fn ($row) => is_array($row) && trim((string) ($row['item_name'] ?? '')) !== '')
+            ->map(fn (array $row) => ['item_name' => trim((string) $row['item_name']), 'quantity' => is_numeric($row['quantity'] ?? null) && (float) $row['quantity'] > 0 ? (float) $row['quantity'] : 1, 'unit_price' => 0, 'line_total' => 0])
+            ->values()->all();
 
         $upload->update(['extracted_data' => array_merge((array) $upload->extracted_data, [
             'customer_name' => $review['customer_name'],
@@ -275,17 +298,39 @@ class ListOcrUploads extends ListRecords
             'quantity' => $review['quantity'],
             'note' => $review['note'],
             'areas' => ['note' => $this->reviewArea],
-            'lines' => $review['note'] !== '' || $quantity !== null
+            'items_from' => $items !== [] ? 'table' : 'note',
+            'lines' => $items !== [] ? $items : ($review['note'] !== '' || $quantity !== null
                 ? [['item_name' => $review['note'] !== '' ? $review['note'] : 'Goods', 'quantity' => $quantity ?? 1, 'unit_price' => 0, 'line_total' => 0]]
-                : [],
+                : []),
         ])]);
 
         $this->redirect(\App\Filament\Pages\CreateOrder::getUrl(['from_do' => $upload->id]), navigate: false);
     }
 
+    /** The table's rows as the page's item rows: the description (its unit after it) and the quantity. */
+    public static function itemRows(array $lines): array
+    {
+        return array_values(array_map(fn (array $line) => [
+            'item_name' => trim((string) ($line['item_name'] ?? '').(filled($line['uom'] ?? null) ? ' ('.$line['uom'].')' : '')),
+            'quantity' => rtrim(rtrim(number_format((float) ($line['quantity'] ?? 1), 2, '.', ''), '0'), '.'),
+        ], array_filter($lines, 'is_array')));
+    }
+
+    public function addReviewItem(): void
+    {
+        $this->reviewItems[] = ['item_name' => '', 'quantity' => '1'];
+    }
+
+    public function removeReviewItem(int $index): void
+    {
+        unset($this->reviewItems[$index]);
+        $this->reviewItems = array_values($this->reviewItems);
+    }
+
     /** "Upload another": back to the upload box. */
     public function cancelReview(): void
     {
+        $this->reviewItems = [];
         $this->reviewId = $this->readingId = null;
     }
 

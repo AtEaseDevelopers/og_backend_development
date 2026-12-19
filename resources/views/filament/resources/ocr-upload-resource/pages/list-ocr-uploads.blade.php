@@ -117,7 +117,23 @@
                     <div><label>Consignee phone</label><input type="text" wire:model="review.consignee_phone"></div>
                     <div><label>Delivery address</label><textarea rows="3" wire:model="review.address"></textarea></div>
                     <div><label>DO number</label><input type="text" wire:model="review.do_number"></div>
-                    <div class="ocr-hand">
+                    {{-- the rows of the DO's item table, one item a row (user, 19 Dec 2026); no table found: the note's
+                         Quantity and Description, as before --}}
+                    @if ($reviewItems !== [])
+                    <div>
+                        <label>Items ({{ count($reviewItems) }})</label>
+                        @foreach ($reviewItems as $ri => $row)
+                            <div wire:key="ocr-item-{{ $ri }}" style="display:flex;gap:.4rem;align-items:center;margin-top:.35rem">
+                                <span style="flex:0 0 1.4rem;text-align:right;opacity:.7">{{ $ri + 1 }}</span>
+                                <input type="text" wire:model="reviewItems.{{ $ri }}.item_name" aria-label="Item {{ $ri + 1 }} description" placeholder="Description" style="flex:1 1 auto;min-width:0">
+                                <input type="text" inputmode="decimal" wire:model="reviewItems.{{ $ri }}.quantity" aria-label="Item {{ $ri + 1 }} quantity" placeholder="Qty" style="flex:0 0 4.5rem;width:4.5rem">
+                                <button type="button" wire:click="removeReviewItem({{ $ri }})" class="ocr-btn ocr-btn-outline" title="Remove this item" aria-label="Remove item {{ $ri + 1 }}" style="flex:0 0 auto;padding:.3rem .55rem">✕</button>
+                            </div>
+                        @endforeach
+                        <button type="button" wire:click="addReviewItem" class="ocr-btn ocr-btn-outline" style="margin-top:.45rem">+ Add item</button>
+                    </div>
+                    @endif
+                    <div class="ocr-hand" @if ($reviewItems !== []) style="display:none" @endif>
                         <div class="ocr-row2">
                             <div><label>Quantity</label><input type="text" inputmode="decimal" wire:model="review.quantity"></div>
                             <div><label>Description (from the box)</label><input type="text" wire:model="review.note"></div>
