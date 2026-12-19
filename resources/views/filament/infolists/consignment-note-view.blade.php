@@ -136,7 +136,7 @@
                 <thead><tr><th>#</th><th>Stop</th><th>Location</th><th>DO no.</th></tr></thead>
                 <tbody>
                     @foreach ($charges['stops'] as $n => $stop)
-                        <tr><td>{{ $n + 1 }}</td><td>{{ \App\Support\OrderStops::label($stop) }}</td><td style="white-space:pre-line">{{ $display($stop['location'] ?? null) }}</td><td>{{ $display($stop['do_number'] ?? null) }}</td></tr>
+                        <tr><td>{{ $n + 1 }}</td><td>{{ \App\Support\OrderStops::label($stop) }}@if (filled($stop['name'] ?? null))<div class="font-semibold">{{ $stop['name'] }}</div>@endif</td><td style="white-space:pre-line">{{ $display($stop['location'] ?? null) }}@if (filled($stop['to_area'] ?? null))<div>To area: {{ $stop['to_area'] }}</div>@endif @if (filled($stop['pic_name'] ?? null) || filled($stop['pic_phone'] ?? null))<div>{{ trim(($stop['pic_name'] ?? '').(filled($stop['pic_phone'] ?? null) ? ' · '.$stop['pic_phone'] : ''), ' ·') }}</div>@endif</td><td>{{ $display($stop['do_number'] ?? null) }}</td></tr>
                     @endforeach
                 </tbody>
             </table>

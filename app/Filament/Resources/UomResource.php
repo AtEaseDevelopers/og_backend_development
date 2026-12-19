@@ -225,8 +225,9 @@ class UomResource extends Resource
                         $fail('Must not be less than Quantity From.');
                     }
                 }]) : null;
-            $price = $money("range_{$letter}_price", "Price for This Range (RM) {$upper}")
-                ->requiredWith("range_{$letter}_from");
+            $price = $money("range_{$letter}_price", "Price for This Range (RM) {$upper}");
+            // the first range's Qty from is always 1 by default: its price is a must with a drop-off location instead
+            $previous === null ?: $price->requiredWith("range_{$letter}_from");
             // a fixed amount on top of price × quantity (user, 29 Oct 2026): the client's "(250+4.0X)"
             $fixed = $money("range_{$letter}_fixed", "Fixed Charge (RM) {$upper}");
 
@@ -249,8 +250,10 @@ class UomResource extends Resource
             }
 
             if ($previous === null) {
-                $from->required()->default(1);
-                $price->required();
+                // a price row is optional (user, 19 Dec 2026): its drop-off location and price are a must only
+                // together - a row with neither is left out on save
+                $from->required(fn (Forms\Get $get): bool => filled($get('location_id')))->default(1);
+                $price->required(fn (Forms\Get $get): bool => filled($get('location_id')));
             } else {
                 $prevUpper = strtoupper($previous);
                 $from->rules([fn (Forms\Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get, $previous, $prevUpper) {
@@ -302,7 +305,9 @@ class UomResource extends Resource
                     ->label('Drop-off location')
                     ->options(fn () => static::locationNames())
                     ->searchable()
-                    ->required(),
+                    ->live()
+                    // optional (user, 19 Dec 2026): a must only once the row has a price
+                    ->required(fn (Forms\Get $get): bool => filled($get('range_a_price'))),
                 // beside its location, as on Create quotation's drop-off card
                 ...($hasDropOffMinimum ? [$money('drop_off_min_charge', $minimumLabels['drop_off_min_charge'])->placeholder('None')] : []),
                 Forms\Components\Select::make('drop_off_type')

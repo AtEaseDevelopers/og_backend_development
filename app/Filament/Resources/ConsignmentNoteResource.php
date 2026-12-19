@@ -328,12 +328,11 @@ class ConsignmentNoteResource extends Resource
                     ->placeholder('—')
                     ->toggleable(),
                 // what is carried (client, 27 Nov 2026: "1 pallet" was missing from the list): quantity, unit and item
-                // of the first line, "+2 more" for the rest (all of them on hover)
+                // of every line, one under the other (client, 19 Dec 2026: "5 Drum, +1 more" hid the 2 pallets)
                 Tables\Columns\TextColumn::make('items_summary')
                     ->label('Items')
-                    ->state(fn (ConsignmentNote $record) => static::itemsSummary($record)[0])
-                    ->description(fn (ConsignmentNote $record) => static::itemsSummary($record)[1])
-                    ->tooltip(fn (ConsignmentNote $record) => static::itemsSummary($record)[2])
+                    ->state(fn (ConsignmentNote $record) => static::itemLines($record))
+                    ->listWithLineBreaks()
                     ->wrap()
                     ->placeholder('—')
                     ->toggleable(),
@@ -888,8 +887,14 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
         return $palette[crc32(strtoupper($prefix)) % count($palette)];
     }
 
+    /** The Items column: every line, "1 Pallet · Air compressor". @return list<string> */
+    public static function itemLines(ConsignmentNote $record): array
+    {
+        return array_values(array_filter(explode("\n", (string) (static::itemsSummary($record)[2] ?? static::itemsSummary($record)[0]))));
+    }
+
     /**
-     * The Items column: ["1 Pallet · Air compressor", "+2 more" or null, every line for the tooltip].
+     * The items in short: ["1 Pallet · Air compressor", "+2 more" or null, every line].
      *
      * @return array{0: ?string, 1: ?string, 2: ?string}
      */

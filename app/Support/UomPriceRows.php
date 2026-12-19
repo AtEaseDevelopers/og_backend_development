@@ -152,6 +152,11 @@ class UomPriceRows
             $uom->rateTiers()->whereNull('customer_code')->delete();
 
             foreach ($rows as $row) {
+                // a price row left empty (no drop-off location) is not saved: the price is optional (user, 19 Dec 2026)
+                if (blank($row['location_id'] ?? null)) {
+                    continue;
+                }
+
                 static::create($uom->id, $row, null);
             }
         });

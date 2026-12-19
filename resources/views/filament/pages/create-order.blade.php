@@ -778,9 +778,11 @@
                                                 @unless ($locked)<button type="button" wire:click="mountAction('createParty', { order: {{ (int) $oi }}, pair: {{ (int) $i }}, role: 'consignee', stop: {{ (int) $si }} })" class="ow-btn-link">+ New consignee</button>@endunless
                                             </div>
                                             {{-- the saved consignees, as on the first consignee (user, 9 Dec 2026): picking one fills the name,
-                                                 PIC, contact number and address; a consignee not in the list is typed in the box under it --}}
+                                                 PIC, contact number and address. One field, no name box under it, as on Consignee 1 (client,
+                                                 19 Dec 2026, Question 4); a consignee not in the list is added with "+ New consignee" --}}
                                             <select wire:model.live="orders.{{ $oi }}.pairs.{{ $i }}.dropoff_stops.{{ $si }}.party_id" class="ow-select" aria-label="Consignee {{ $si + 2 }}" @disabled($locked)>
-                                                <option value="">— Select consignee —</option>
+                                                {{-- a name kept on the order without a saved record (an order being edited): shown as the current choice --}}
+                                                <option value="">{{ blank($stop['party_id'] ?? null) && trim((string) ($stop['name'] ?? '')) !== '' ? $stop['name'] : '— Select consignee —' }}</option>
                                                 @if (($savedConsignees['tagged'] ?? []) !== [])
                                                     <optgroup label="{{ $customerName ?: 'This customer' }}">
                                                         @foreach ($savedConsignees['tagged'] as $id => $party)
@@ -796,7 +798,6 @@
                                                     </optgroup>
                                                 @endif
                                             </select>
-                                            <input type="text" wire:model="orders.{{ $oi }}.pairs.{{ $i }}.dropoff_stops.{{ $si }}.name" class="ow-input" style="margin-top:.35rem" placeholder="Consignee name" @disabled($locked)>
                                         </div>
                                         <div class="ow-field">
                                             <label>To (price list location)</label>
@@ -1010,7 +1011,9 @@
                                                     // (client, 18 Dec 2026; the customer portal requires them); not a chartered lorry, not a quotation
                                                     ($item['sub_category'] ?? '') === \App\Filament\Pages\CreateOrder::OTHER_PRODUCT => $isQuote || $kind === 'lorry' ? [] : ['length', 'width', 'height', 'weight'],
                                                     $kind === 'measurement' => ['length', 'width', 'height', 'weight'],
-                                                    $kind === 'item' && filled($item['base_item'] ?? null) => $this->itemLimits((string) $item['sub_category'], (string) $item['base_item']),
+                                                    // every Item asks L, W, H and weight on an order, optional (client, 19 Dec 2026, Question 3): the
+                                                    // sizes its bands use set the price, the others are kept as information; a quotation asks its bands' only
+                                                    $kind === 'item' && filled($item['base_item'] ?? null) => $isQuote ? $this->itemLimits((string) $item['sub_category'], (string) $item['base_item']) : ['length', 'width', 'height', 'weight'],
                                                     default => [],
                                                 };
                                             @endphp
@@ -1042,8 +1045,9 @@
                                                     </label>
                                                     @endif
                                                 </div>
-                                                @if (($item['sub_category'] ?? '') !== \App\Filament\Pages\CreateOrder::OTHER_PRODUCT)
-                                                <div class="ow-price-hint">{{ $kind === 'measurement' ? $this->measurementNote($item) : $this->itemNote($item) }}</div>
+                                                @php $sizeNote = ($item['sub_category'] ?? '') === \App\Filament\Pages\CreateOrder::OTHER_PRODUCT ? '' : ($kind === 'measurement' ? $this->measurementNote($item) : $this->itemNote($item)); @endphp
+                                                @if ($sizeNote !== '')
+                                                <div class="ow-price-hint">{{ $sizeNote }}</div>
                                                 @endif
                                             @endif
                                         @endif

@@ -122,6 +122,8 @@
         $dropOffType = collect($quotation->destination_types ?? [])->first()['drop_off_type'] ?? $quotation->destinations->first()?->drop_off_type;
         $dropOffLabel = $dropOffType && $dropOffType !== 'default' ? (\App\Support\DropOffTypes::label((string) $dropOffType)) : null;
         $stops = \App\Support\OrderStops::split($quotation->stops);
+        // the To area of Consignee 2, 3 ... is its own (client, 19 Dec 2026, Question 5); one without keeps the order's
+        $stopAreas = \App\Domains\MasterData\Models\Location::query()->withTrashed()->whereIn('id', collect($quotation->stops ?? [])->pluck('location_id')->filter()->all())->pluck('name', 'id');
         // a pick-up / drop-off point's lines: party (PIC · tel), address, DO
         $stopLines = function (array $stop, ?string $fallbackName) use ($address3): string {
             $pic = trim(implode(' / ', array_filter([$stop['pic_phone'] ?? null, $stop['pic_name'] ?? null])));
@@ -229,7 +231,7 @@
                 <tr><th colspan="2">Consignee [{{ $consigneeMode }}]@if ($stops['multi_dropoff'] && $stops['dropoff_stops'] !== []) <span class="tag">{{ count($stops['dropoff_stops']) }} consignees</span>@endif</th></tr>
                 @if ($stops['multi_dropoff'] && $stops['dropoff_stops'] !== [])
                     @foreach ($stops['dropoff_stops'] as $stop)
-                        <tr><td class="k">Consignee {{ $loop->iteration }}</td><td class="v">{!! $stopLines($stop, $quotation->consignee_name ?: ($quotation->destinations->sortBy('sequence')->first()?->consignee_name ?? null)) !!}</td></tr>
+                        <tr><td class="k">Consignee {{ $loop->iteration }}</td><td class="v">{!! $stopLines($stop, $quotation->consignee_name ?: ($quotation->destinations->sortBy('sequence')->first()?->consignee_name ?? null)) !!}@if ($stopAreas->isNotEmpty() && filled($stopArea = $stopAreas[$stop['location_id'] ?? null] ?? $destination))<br><span class="muted">To Area: {{ $stopArea }}</span>@endif</td></tr>
                     @endforeach
                 @else
                 <tr><td class="k">Name</td><td class="v">{{ $quotation->consignee_name ?: ($quotation->destinations->sortBy('sequence')->first()?->consignee_name ?? '—') }}</td></tr>

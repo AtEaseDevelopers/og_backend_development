@@ -81,6 +81,7 @@ class ConvertQuotationToCsns
                 $subtotal = round(array_sum(array_column($unit['lines'], 'line_total')), 2);
                 $unitStops = array_key_exists('stops', $unit) ? $unit['stops'] : ($quotation->stops ?: null);
                 $unitConsignee = $unit['consignee'] ?? null;
+                $unitTo = filled($unitConsignee['location_id'] ?? null) ? (int) $unitConsignee['location_id'] : null;
 
                 $csnData = $this->documentNumbers->assign([
                     'company_id' => $quotation->company_id,
@@ -129,9 +130,11 @@ class ConvertQuotationToCsns
                         : $this->realAddress($destination)) ?? (string) ($destination->address ?? $destination->consignee_name ?? ''),
                     'delivery_postcode' => $destination->postcode,
                     'delivery_state' => $destination->state,
-                    'delivery_city' => $single ? ($quotation->toLocation?->name ?? $destination->city) : $destination->city,
+                    // a CSN of one consignee (Consignee 2, 3 ...) goes to that consignee's own To (client, 19 Dec 2026,
+                    // Question 5), not the order's, which is Consignee 1's
+                    'delivery_city' => $single ? (($unitTo ? \App\Domains\MasterData\Models\Location::query()->whereKey($unitTo)->value('name') : null) ?? $quotation->toLocation?->name ?? $destination->city) : $destination->city,
                     'from_location_id' => $quotation->from_location_id,
-                    'to_location_id' => $single ? $quotation->to_location_id : null,
+                    'to_location_id' => $single ? ($unitTo ?: $quotation->to_location_id) : null,
                     'subtotal' => $subtotal,
                     // SST for a customer ticked "Charge SST" (user, 3 Nov 2026), at the system rate
                     'is_taxable' => (bool) $quotation->customer?->charges_sst,

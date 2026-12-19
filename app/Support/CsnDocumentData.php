@@ -131,9 +131,13 @@ class CsnDocumentData
             'contact' => $this->dropOffContact($csn->consignee_pic, $csn->consignee_phone),
             'do_number' => $csn->customer_do_number ?: null,
         ];
-        $stops = collect($csn->stops ?? [])
-            ->filter(fn ($stop) => is_array($stop) && ($stop['type'] ?? '') !== OrderStops::PICKUP)
-            ->map(fn (array $stop) => ['name' => ($stop['name'] ?? null) ?: $csn->consignee_name, 'address' => $stop['location'] ?? null, 'contact' => $this->dropOffContact($stop['pic_name'] ?? null, $stop['pic_phone'] ?? null), 'do_number' => $stop['do_number'] ?? null])
+        $drops = collect($csn->stops ?? [])->filter(fn ($stop) => is_array($stop) && ($stop['type'] ?? '') !== OrderStops::PICKUP);
+        // the To area of Consignee 2, 3 ... is its own (client, 19 Dec 2026, Question 5: every consignee printed the
+        // first one's); a consignee without one (Consignee 1, an older order) keeps the CSN's
+        $areas = \App\Domains\MasterData\Models\Location::query()->withTrashed()->whereIn('id', $drops->pluck('location_id')->filter()->all())->pluck('name', 'id');
+        $stops = $drops
+            ->map(fn (array $stop) => ['name' => ($stop['name'] ?? null) ?: $csn->consignee_name, 'address' => $stop['location'] ?? null, 'contact' => $this->dropOffContact($stop['pic_name'] ?? null, $stop['pic_phone'] ?? null), 'do_number' => $stop['do_number'] ?? null,
+                ...(isset($areas[$stop['location_id'] ?? null]) ? ['to_area' => $areas[$stop['location_id']]] : [])])
             ->values()
             ->all();
 

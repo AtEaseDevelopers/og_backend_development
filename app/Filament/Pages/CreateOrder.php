@@ -648,7 +648,10 @@ class CreateOrder extends Page
             return null;
         }
 
-        return \App\Support\MeasurementBand::pickFromValues($item, $this->itemBands($sub, $base));
+        // only the sizes its bands use pick the band: the other sizes of the row are information (client, 19 Dec 2026)
+        $bands = $this->itemBands($sub, $base);
+
+        return \App\Support\MeasurementBand::pickFromValues(array_intersect_key($item, array_flip(\App\Support\MeasurementBand::limitsUsed($bands))), $bands);
     }
 
     /** The note under an Item row's size fields. */
@@ -2032,6 +2035,9 @@ class CreateOrder extends Page
                     'location_id' => (string) (OrderFormOptions::areaIdFromAddress($party->address, CurrentCompany::branch()?->code, destination: true)
                         ?? ($party->location_id ?: '')),
                 ]);
+            } elseif (blank($value) && isset($this->pairs[(int) $m[1]]['dropoff_stops'][(int) $m[2]])) {
+                // none picked: that consignee has no name any more, as on Consignee 1
+                $this->pairs[(int) $m[1]]['dropoff_stops'][(int) $m[2]]['name'] = '';
             }
 
             return;

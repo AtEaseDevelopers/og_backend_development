@@ -317,7 +317,13 @@ class CsnViewData
             'advance_taken' => (bool) $csn->advance_taken,
             'issue_invoice' => (bool) $csn->issue_invoice,
             'other_do_numbers' => $csn->other_do_numbers ?? [],
-            'stops' => $csn->stops ?? [],
+            // each stop with the name of its own To area (client, 19 Dec 2026, Question 5)
+            'stops' => (function () use ($csn): array {
+                $stops = array_values(array_filter($csn->stops ?? [], 'is_array'));
+                $areas = \App\Domains\MasterData\Models\Location::query()->withTrashed()->whereIn('id', collect($stops)->pluck('location_id')->filter()->all())->pluck('name', 'id');
+
+                return array_map(fn (array $stop) => $stop + ['to_area' => $areas[$stop['location_id'] ?? null] ?? null], $stops);
+            })(),
             'marking' => $csn->marking,
             'destinations' => $matrixState['matrix_columns'] ?? [],
             'charge_column' => $chargeColumn,
