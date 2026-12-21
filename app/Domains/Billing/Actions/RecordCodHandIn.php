@@ -124,7 +124,7 @@ class RecordCodHandIn
     }
 
     /**
-     * @param  list<array{csn_ids: list<int>, received: float|int|string, driver_id?: int|string|null}>  $lorries  one entry a lorry
+     * @param  list<array{csn_ids: list<int>, received: float|int|string, driver_id?: int|string|null, method?: ?string}>  $lorries  one entry a lorry
      * @return Collection<int, CodHandIn> one record a lorry (they share a session code)
      */
     public function execute(array $lorries, User $actor, ?int $companyId, ?string $remarks = null): Collection
@@ -192,6 +192,7 @@ class RecordCodHandIn
                     'csn_count' => $rows->count(),
                     'expected_amount' => $expected,
                     'received_amount' => $received,
+                    'method' => array_key_exists((string) ($group['method'] ?? ''), CodHandIn::METHODS) ? (string) $group['method'] : 'cash',
                     'shortage_amount' => $shortage,
                     'received_by' => $actor->id,
                     'remarks' => filled($remarks) ? trim((string) $remarks) : null,

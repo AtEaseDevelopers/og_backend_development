@@ -75,6 +75,7 @@
                                 <td class="cod-num">{{ $rm($handIn->expected_amount) }}</td>
                                 <td class="cod-num">
                                     {{ $rm($handIn->received_amount) }}
+                                    <span class="cod-sub">{{ $handIn->methodLabel() }}</span>
                                     <span class="cod-sub" style="opacity:1">
                                         @if ((float) $handIn->shortage_amount > 0)
                                             <span class="cod-pill cod-short">Short {{ $rm($handIn->shortage_amount) }}</span>
@@ -157,6 +158,15 @@
                         <div>
                             <span class="cod-sub">Should hand in</span>
                             <strong>{{ $rm($group['due']) }}</strong>
+                        </div>
+                        {{-- cash or bank in, for the Daily COD Closing report (client, 22 Dec 2026) --}}
+                        <div>
+                            <span class="cod-sub">Paid by</span>
+                            <select class="cod-input" wire:model.live="lorryInput.{{ $key }}.method">
+                                @foreach (\App\Domains\Billing\Models\CodHandIn::METHODS as $value => $label)
+                                    <option value="{{ $value }}">{{ $label }}</option>
+                                @endforeach
+                            </select>
                         </div>
                         <div>
                             <span class="cod-sub">Money received (RM)</span>

@@ -107,7 +107,9 @@ class CodHandInTest extends TestCase
         $this->assertSame(0, CodHandIn::query()->withoutGlobalScopes()->count());
 
         // lorry 1 is RM 100 short, lorry 2 in full: two records, one Payment Voucher of RM 100, the PDF shown
-        $page->set('lorryInput.L'.$lorries[0]->id.'.received', (string) ($dueOne - 100))->call('saveHandIn');
+        $page->set('lorryInput.L'.$lorries[0]->id.'.received', (string) ($dueOne - 100))
+            ->set('lorryInput.L'.$lorries[1]->id.'.method', 'bank_in')
+            ->call('saveHandIn');
         $page->assertSet('scanError', null);
         $this->assertNotNull($page->get('handInPdf'));
         // the PDF opens; each CSN line has its own date, route and consignor / consignee (client, 22 Dec 2026)
@@ -122,6 +124,22 @@ class CodHandInTest extends TestCase
         $voucher = PaymentVoucher::query()->withoutGlobalScopes()->findOrFail($records[0]->payment_voucher_id);
         $this->assertSame([100.0, $driver->id, $records[0]->id], [(float) $voucher->amount, (int) $voucher->driver_id, (int) $voucher->cod_hand_in_id]);
         $this->assertSame(1, PaymentVoucher::query()->withoutGlobalScopes()->count());
+
+        // Daily COD Closing report (client, 22 Dec 2026): lorry 1 paid cash, lorry 2 banked in
+        $this->assertSame(['cash', 'bank_in'], [$records[0]->method, $records[1]->method]);
+        $report = Livewire::withQueryParams(['report' => 'cod_closing'])->test(\App\Filament\Pages\ReportDetail::class)
+            ->assertOk()->assertSee($records[0]->lorry_no)->assertSee('Bank in');
+        $summary = $report->instance()->closingSummary();
+        $this->assertSame(
+            [['Cash', 1, round($dueOne - 100, 2)], ['Bank in', 1, (float) $records[1]->received_amount], ['Short (Payment Voucher)', 1, 100.0]],
+            array_map(fn ($g) => [$g['label'], $g['count'], $g['amount']], $summary['groups']),
+        );
+        $this->assertSame([2, round($dueOne - 100 + (float) $records[1]->received_amount, 2)], [$summary['count'], $summary['total']]);
+        $this->get($report->instance()->closingPdfUrl())->assertOk()->assertHeader('content-type', 'application/pdf');
+        $html = view('pdf.cod-closing', \App\Http\Controllers\Admin\CashBillClosingPdfController::codData(null, now()->toDateString(), now()->toDateString()))->render();
+        $this->assertStringContainsString('TOTAL BANK IN', $html);
+        $this->assertStringContainsString('TOTAL CASH', $html);
+        $this->assertStringContainsString($voucher->number, $html);
 
         // every CSN is delivered, its COD verified in full under its lorry's record
         foreach ([[$a, $records[0]], [$b, $records[0]], [$c, $records[1]]] as [$csn, $record]) {

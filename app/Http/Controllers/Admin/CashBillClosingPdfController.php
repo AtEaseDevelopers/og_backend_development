@@ -37,6 +37,38 @@ class CashBillClosingPdfController extends Controller
             ->stream('cash-bill-closing-'.$from.($until !== $from ? '-to-'.$until : '').'.pdf');
     }
 
+    /** Daily COD Closing report (client's sample "Advance Taken Receipt Listing by Date", 22 Dec 2026). */
+    public function cod(Request $request): Response
+    {
+        abort_unless(Filament::auth()->user(), 403);
+        abort_unless(ReportDetail::canAccess(), 403);
+
+        $day = fn (?string $value): ?string => rescue(fn () => filled($value) ? Carbon::parse($value)->toDateString() : null, null, false);
+        $from = $day($request->query('from')) ?? now()->toDateString();
+        $until = $day($request->query('until')) ?? $from;
+
+        return Pdf::loadView('pdf.cod-closing', static::codData(Filament::getTenant() ?? CurrentCompany::get(), $from, $until))
+            ->setPaper('a4')
+            ->stream('cod-closing-'.$from.($until !== $from ? '-to-'.$until : '').'.pdf');
+    }
+
+    /** @return array<string, mixed> */
+    public static function codData(?Company $company, string $from, string $until): array
+    {
+        $query = ReportDetail::codClosingQuery($from, $until);
+
+        return [
+            'company_name' => $company?->name ?: 'O&G Transport',
+            'from' => Carbon::parse($from),
+            'until' => Carbon::parse($until),
+            // bank in first, then cash, as the sample
+            'groups' => collect(['bank_in', 'cash'])
+                ->mapWithKeys(fn ($method) => [$method => (clone $query)->get()->filter(fn ($h) => ($h->method ?: 'cash') === $method)->values()])
+                ->filter(fn ($rows) => $rows->isNotEmpty()),
+            'summary' => ReportDetail::codClosingSummaryOf($query),
+        ];
+    }
+
     /** @return array<string, mixed> */
     public static function data(?Company $company, int|string|null $branchId, int|string|null $locationId, string $from, string $until): array
     {

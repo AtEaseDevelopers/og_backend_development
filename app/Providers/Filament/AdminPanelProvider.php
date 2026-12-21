@@ -114,6 +114,8 @@ class AdminPanelProvider extends PanelProvider
                 // Daily Cash Bill Closing report, to print (user, 22 Dec 2026)
                 Route::get('/reports/cash-bill-closing/pdf', \App\Http\Controllers\Admin\CashBillClosingPdfController::class)
                     ->name('reports.cash-bill-closing.pdf');
+                Route::get('/reports/cod-closing/pdf', [\App\Http\Controllers\Admin\CashBillClosingPdfController::class, 'cod'])
+                    ->name('reports.cod-closing.pdf');
                 // Payment Voucher of a COD shortage, and the Employee Loans list as Excel (user, 10 Dec 2026)
                 Route::get('/payment-vouchers/{paymentVoucher}/pdf', [\App\Http\Controllers\Admin\PaymentVoucherController::class, 'pdf'])
                     ->name('payment-vouchers.pdf');

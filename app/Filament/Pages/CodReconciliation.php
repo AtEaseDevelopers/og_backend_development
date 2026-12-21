@@ -126,7 +126,7 @@ class CodReconciliation extends Page implements HasTable
         }
 
         $this->scanned[$row['csn_id']] = $row;
-        $this->lorryInput[$row['lorry_key']] ??= ['received' => '', 'driver_id' => (string) ($row['driver_id'] ?? '')];
+        $this->lorryInput[$row['lorry_key']] ??= ['received' => '', 'driver_id' => (string) ($row['driver_id'] ?? ''), 'method' => 'cash'];
     }
 
     public function removeScan(int $csnId): void
@@ -175,6 +175,7 @@ class CodReconciliation extends Page implements HasTable
                 'csn_ids' => collect($group['rows'])->pluck('csn_id')->all(),
                 'received' => $this->lorryInput[$key]['received'] ?? '',
                 'driver_id' => $this->lorryInput[$key]['driver_id'] ?? null,
+                'method' => $this->lorryInput[$key]['method'] ?? 'cash',
             ])->values()->all();
 
             $records = app(\App\Domains\Billing\Actions\RecordCodHandIn::class)->execute($lorries, auth()->user(), CurrentCompany::id(), $this->handInRemarks);

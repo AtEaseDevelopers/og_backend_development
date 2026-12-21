@@ -21,8 +21,16 @@ class CodHandIn extends Model
 
     protected $fillable = [
         'session_code', 'company_id', 'source_branch_id', 'lorry_id', 'lorry_no', 'lorry_company', 'driver_id',
-        'csn_count', 'expected_amount', 'received_amount', 'shortage_amount', 'payment_voucher_id', 'received_by', 'remarks',
+        'csn_count', 'expected_amount', 'received_amount', 'method', 'shortage_amount', 'payment_voucher_id', 'received_by', 'remarks',
     ];
+
+    /** How the lorry's money was handed in (client's Daily COD Closing Report, 22 Dec 2026). */
+    public const METHODS = ['cash' => 'Cash', 'bank_in' => 'Bank in'];
+
+    public function methodLabel(): string
+    {
+        return self::METHODS[$this->method] ?? self::METHODS['cash'];
+    }
 
     protected function casts(): array
     {

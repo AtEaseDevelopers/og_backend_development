@@ -72,7 +72,7 @@ class ReportDetail extends Page implements HasForms, HasTable
             'source_branch_id' => \App\Support\CurrentBranch::id() ?? auth()->user()?->defaultBranch()?->id,
             'period' => [
                 // the daily closing opens on today (client, 22 Dec 2026)
-                'from' => ($this->report === 'cash_bill_closing' ? now() : now()->startOfMonth())->toDateString(),
+                'from' => (in_array($this->report, ['cash_bill_closing', 'cod_closing'], true) ? now() : now()->startOfMonth())->toDateString(),
                 'until' => now()->toDateString(),
             ],
         ]);
@@ -125,7 +125,7 @@ class ReportDetail extends Page implements HasForms, HasTable
                 Tables\Actions\Action::make('print_pdf')
                     ->label('Print PDF')
                     ->icon('heroicon-o-printer')
-                    ->visible(fn () => $this->report === 'cash_bill_closing')
+                    ->visible(fn () => in_array($this->report, ['cash_bill_closing', 'cod_closing'], true))
                     ->url(fn (): string => $this->closingPdfUrl())
                     ->openUrlInNewTab(),
             ]);
@@ -139,6 +139,7 @@ class ReportDetail extends Page implements HasForms, HasTable
 
         return match ($report) {
             'cash_bill_closing' => $this->cashBillClosingQuery(),
+            'cod_closing' => static::codClosingQuery($from, $to),
             'missing_csn' => MissingCsnLog::query()
                 ->with(['consignmentNote', 'sourceBranch'])
                 ->when($branchId, fn ($q) => $q->where('source_branch_id', $branchId))
@@ -218,6 +219,21 @@ class ReportDetail extends Page implements HasForms, HasTable
                     ->state(fn (Payment $record) => number_format((float) static::billOf($record)?->tax_amount, 2)),
                 Tables\Columns\TextColumn::make('amount')->label('Received (RM)')->alignEnd()
                     ->formatStateUsing(fn ($state) => number_format((float) $state, 2)),
+            ],
+            'cod_closing' => [
+                Tables\Columns\TextColumn::make('created_at')->label('Received')->dateTime('d/m/Y H:i'),
+                Tables\Columns\TextColumn::make('method')->label('Paid by')
+                    ->formatStateUsing(fn ($state, \App\Domains\Billing\Models\CodHandIn $record) => $record->methodLabel()),
+                Tables\Columns\TextColumn::make('lorry_no')->label('Lorry no.')
+                    ->description(fn (\App\Domains\Billing\Models\CodHandIn $record) => $record->driver?->name),
+                Tables\Columns\TextColumn::make('csn_count')->label('CSNs')->alignEnd(),
+                Tables\Columns\TextColumn::make('expected_amount')->label('Amount (RM)')->alignEnd()
+                    ->formatStateUsing(fn ($state) => number_format((float) $state, 2)),
+                Tables\Columns\TextColumn::make('received_amount')->label('Received (RM)')->alignEnd()
+                    ->formatStateUsing(fn ($state) => number_format((float) $state, 2))
+                    ->description(fn (\App\Domains\Billing\Models\CodHandIn $record) => (float) $record->shortage_amount > 0
+                        ? 'Short '.number_format((float) $record->shortage_amount, 2).' · '.($record->paymentVoucher?->number ?? 'no voucher')
+                        : null),
             ],
             'missing_csn' => [
                 Tables\Columns\TextColumn::make('consignmentNote.number')->label('CSN'),
@@ -352,6 +368,14 @@ class ReportDetail extends Page implements HasForms, HasTable
     {
         ['from' => $from, 'until' => $to] = DateRangePicker::normalize($this->data['period'] ?? null);
 
+        if ($this->report === 'cod_closing') {
+            return route('filament.admin.reports.cod-closing.pdf', array_filter([
+                'tenant' => \Filament\Facades\Filament::getTenant(),
+                'from' => $from,
+                'until' => $to,
+            ]));
+        }
+
         return route('filament.admin.reports.cash-bill-closing.pdf', array_filter([
             'tenant' => \Filament\Facades\Filament::getTenant(),
             'from' => $from,
@@ -392,7 +416,53 @@ class ReportDetail extends Page implements HasForms, HasTable
      */
     public function closingSummary(): ?array
     {
+        if ($this->report === 'cod_closing') {
+            ['from' => $from, 'until' => $to] = DateRangePicker::normalize($this->data['period'] ?? null);
+
+            return static::codClosingSummaryOf(static::codClosingQuery($from, $to));
+        }
+
         return $this->report === 'cash_bill_closing' ? static::closingSummaryOf($this->cashBillClosingQuery()) : null;
+    }
+
+    /**
+     * Daily COD Closing (client, 22 Dec 2026; the sample "Advance Taken Receipt Listing by Date"): the lorry hand-ins
+     * of COD Reconciliation > Scan COD hand-in, by the day the money was received.
+     */
+    public static function codClosingQuery(?string $from, ?string $to): Builder
+    {
+        return \App\Domains\Billing\Models\CodHandIn::query()->withoutGlobalScopes()
+            ->with(['driver', 'paymentVoucher'])
+            ->when(\App\Support\CurrentCompany::id(), fn ($q, $id) => $q->where('company_id', $id))
+            ->when($from, fn ($q) => $q->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('created_at', '<=', $to))
+            ->orderBy('created_at')
+            ->orderBy('id');
+    }
+
+    /**
+     * Cash and Bank in received, and what the drivers were short (their Payment Vouchers); the total is the money
+     * received.
+     *
+     * @return array{groups: list<array{label: string, count: int, amount: float}>, count: int, total: float, expected: float}
+     */
+    public static function codClosingSummaryOf(Builder $query): array
+    {
+        $rows = $query->reorder()->setEagerLoads([])->toBase()->get(['method', 'expected_amount', 'received_amount', 'shortage_amount']);
+        $groups = [];
+        foreach (\App\Domains\Billing\Models\CodHandIn::METHODS as $key => $label) {
+            $of = $rows->filter(fn ($r) => ($r->method ?: 'cash') === $key);
+            $groups[] = ['label' => $label, 'count' => $of->count(), 'amount' => round((float) $of->sum('received_amount'), 2)];
+        }
+        $short = $rows->filter(fn ($r) => (float) $r->shortage_amount > 0);
+        $groups[] = ['label' => 'Short (Payment Voucher)', 'count' => $short->count(), 'amount' => round((float) $short->sum('shortage_amount'), 2)];
+
+        return [
+            'groups' => $groups,
+            'count' => $rows->count(),
+            'total' => round((float) $rows->sum('received_amount'), 2),
+            'expected' => round((float) $rows->sum('expected_amount'), 2),
+        ];
     }
 
     /** @return array{groups: list<array{label: string, count: int, amount: float}>, count: int, total: float} */
@@ -466,6 +536,17 @@ class ReportDetail extends Page implements HasForms, HasTable
                 'sst' => static::billOf($row)?->tax_amount,
                 'rounding' => static::billOf($row)?->rounding_amount,
                 'received' => $row->amount,
+            ],
+            'cod_closing' => [
+                'received_at' => optional($row->created_at)?->format('d/m/Y H:i'),
+                'paid_by' => $row->methodLabel(),
+                'lorry_no' => $row->lorry_no,
+                'driver' => $row->driver?->name,
+                'csns' => $row->csn_count,
+                'amount' => $row->expected_amount,
+                'received' => $row->received_amount,
+                'short' => $row->shortage_amount,
+                'payment_voucher' => $row->paymentVoucher?->number,
             ],
             'missing_csn' => [
                 'csn' => $row->consignmentNote?->number,

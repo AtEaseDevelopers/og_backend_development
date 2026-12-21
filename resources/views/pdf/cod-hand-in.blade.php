@@ -50,7 +50,7 @@
     @foreach ($handIns as $handIn)
         <div class="lorry">
             <div class="lorry-title">
-                Lorry {{ $handIn->lorry_no }}@if ($handIn->lorry_company) · {{ $handIn->lorry_company }}@endif · Driver: {{ $handIn->driver?->name ?? '—' }}
+                Lorry {{ $handIn->lorry_no }}@if ($handIn->lorry_company) · {{ $handIn->lorry_company }}@endif · Driver: {{ $handIn->driver?->name ?? '—' }} · {{ $handIn->methodLabel() }}
             </div>
             <table class="items">
                 <thead>
