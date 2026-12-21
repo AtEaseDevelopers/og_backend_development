@@ -62,6 +62,10 @@ class QuotationPickupCardsTest extends TestCase
             ->set('orders.0.form.party', 'customer:'.$customer->id)
             // the pickups: section 3 lists each with the default pick-up minimum plus its extra charges
             ->set('orders.0.form.pickups.0.location_id', (string) $rawang)
+            // chosen by accident: back to "Select" it stays empty (client, 21 Dec 2026)
+            ->set('orders.0.form.pickups.0.location_id', '')
+            ->assertSet('orders.0.form.pickups.0.location_id', '')
+            ->set('orders.0.form.pickups.0.location_id', (string) $rawang)
             ->assertSee('PICK UP POINT RAWANG')
             ->assertSee('250.00')
             ->set('orders.0.form.pickups.0.extra_charge', '100')

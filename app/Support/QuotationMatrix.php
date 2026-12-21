@@ -290,6 +290,21 @@ class QuotationMatrix
             }
         }
 
+        // extra charges keyed on the order (forklift, manpower; client, 21 Dec 2026): a line each, after the minimum
+        // charge was worked out, so they never count towards it
+        foreach (OrderMinimumCharge::cleanCharges($destinationTypes->get($columns[0], [])['extra_charges'] ?? []) as $charge) {
+            $quotation->lines()->create([
+                'quotation_destination_id' => $destinations[$columns[0]]->id,
+                'item_name' => $charge['name'],
+                'charge_type' => 'extra',
+                'uom' => null,
+                'quantity' => 1,
+                'unit_price' => $charge['amount'],
+                'line_total' => $charge['amount'],
+            ]);
+            $subtotal += $charge['amount'];
+        }
+
         // SST for a customer ticked "Charge SST" (user, 3 Nov 2026), at the system rate on everything above
         $tax = static::sstFor($quotation->customer, (float) $subtotal);
 
