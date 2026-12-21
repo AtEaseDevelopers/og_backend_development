@@ -33,6 +33,7 @@ class PageBreadcrumbs
         OrderDetail::class => [Orders::class, 'Orders'],
         ReportDetail::class => [ReportsHub::class, 'Reports'],
         SystemSettingsPage::class => [MasterDataHub::class, 'Master Data'],
+        \App\Filament\Pages\Settings::class => [MasterDataHub::class, 'Master Data'],
         \App\Filament\Pages\RolesPermissionsPage::class => [MasterDataHub::class, 'Master Data'],
         \App\Filament\Pages\OrganisationChartPage::class => [MasterDataHub::class, 'Master Data'],
     ];

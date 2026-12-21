@@ -67,6 +67,8 @@ class MasterDataHub extends Page
             ['class' => RolesPermissionsPage::class, 'label' => 'Roles & Permission', 'icon' => 'heroicon-o-shield-check'],
             ['class' => OrganisationChartPage::class, 'label' => 'Organisation Chart', 'icon' => 'heroicon-o-share'],
             ['class' => SystemSettingsPage::class, 'label' => 'Order Notification Settings', 'icon' => 'heroicon-o-bell-alert'],
+            // Document Numbering and Period Lock: opened from here, not from the side menu (user, 22 Dec 2026)
+            ['class' => Settings::class, 'label' => 'Settings', 'icon' => 'heroicon-o-cog-6-tooth'],
         ],
     ];
 

@@ -14,7 +14,7 @@ use Livewire\Attributes\Url;
 use Throwable;
 
 /**
- * Settings (client's no. 26, via user 22 Dec 2026; the last item of the side menu): everything on one page, as the
+ * Settings (client's no. 26, via user 22 Dec 2026; a card of Master Data > System Settings): everything on one page, as the
  * old system's Setup and Period Maintenance. Document Numbering - how each document's number counts (Number = keeps
  * growing, Month = restarts every month), its next number, and whether it goes to AutoCount. Period Lock - each
  * month Open or Close for each document, and the hard lock.
@@ -27,8 +27,8 @@ class Settings extends Page
 
     protected static ?string $navigationLabel = 'Settings';
 
-    // the last item of the side menu
-    protected static ?int $navigationSort = 999;
+    // opened from the Master Data page (System Settings), not from the side menu (user, 22 Dec 2026)
+    protected static bool $shouldRegisterNavigation = false;
 
     protected static ?string $slug = 'settings';
 
@@ -119,6 +119,18 @@ class Settings extends Page
 
             $own = collect($counters)->firstWhere('label', $code) ?? ($counters[0] ?? null);
 
+            // the Sample follows the method chosen and the next number typed, before Save (user, 22 Dec 2026)
+            $saved = DocumentNumberingService::method($branchId, $type);
+            $chosen = $type === 'JS' ? 'month' : ((($this->numbering[$type]['method'] ?? $saved) === 'month' && DocumentNumberingService::canRestartMonthly($type)) ? 'month' : 'number');
+            $next = (int) ($own['next'] ?? 1);
+            $sampleCode = (string) ($own['label'] ?? '') ?: $code;
+
+            if ($own && $chosen !== $saved) {
+                $next = (int) (collect($service->counters($branchId, $type, $chosen))->firstWhere('key', $own['key'])['next'] ?? 1);
+            } elseif ($own && ctype_digit($typed = trim((string) ($this->nextNumbers[$own['input']] ?? ''))) && (int) $typed > $next) {
+                $next = (int) $typed;
+            }
+
             return [
                 'type' => $type,
                 'label' => $label,
@@ -127,22 +139,28 @@ class Settings extends Page
                 'fixed' => $type === 'JS',
                 'linked' => in_array($type, DocumentNumberingService::LINKED, true),
                 // of the company's own code when it has a counter, else of the first one
-                'sample' => static::sample($type, (string) ($own['label'] ?? '') ?: $code, (int) ($own['next'] ?? 1)),
+                'sample' => static::sample($type, $sampleCode, $next),
+                // Month: the first number of next month
+                'sample_next' => $chosen === 'month' && $type !== 'JS' ? static::sample($type, $sampleCode, 1, now()->startOfMonth()->addMonth()) : null,
+                'sample_next_label' => now()->startOfMonth()->addMonth()->format('M Y'),
                 'counters' => $counters,
             ];
-        })->values()->all();
+        // A to Z by the document's name (user, 22 Dec 2026)
+        })->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
     }
 
     /** What the next number looks like. */
-    public static function sample(string $type, string $code, int $next): string
+    public static function sample(string $type, string $code, int $next, ?Carbon $date = null): string
     {
+        $date ??= now();
+
         if ($type === 'CSN') {
-            return $code.now()->format('ym').str_pad((string) $next, 5, '0', STR_PAD_LEFT);
+            return $code.$date->format('ym').str_pad((string) $next, 5, '0', STR_PAD_LEFT);
         }
 
         [$prefix, $withLocation, $datePart, $width] = DocumentNumberingService::FORMATS[$type];
 
-        return $prefix.($withLocation ? $code : '').($datePart !== '' ? now()->format($datePart) : '').str_pad((string) $next, $width, '0', STR_PAD_LEFT);
+        return $prefix.($withLocation ? $code : '').($datePart !== '' ? $date->format($datePart) : '').str_pad((string) $next, $width, '0', STR_PAD_LEFT);
     }
 
     public function saveNumbering(): void

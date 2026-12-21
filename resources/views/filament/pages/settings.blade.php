@@ -4,7 +4,11 @@
         .og-set-tabs { display: flex; gap: .4rem; flex-wrap: wrap; }
         .og-set-tab { padding: .45rem .9rem; border-radius: .5rem; font-weight: 600; font-size: .875rem; border: 1px solid rgba(128, 128, 128, .35); }
         .og-set-tab.on { background: rgb(var(--primary-600)); border-color: rgb(var(--primary-600)); color: #fff; }
-        .og-set-wrap { overflow-x: auto; }
+        /* the table scrolls inside its box, so the header row stays in view (user, 22 Dec 2026) */
+        .og-set-wrap { overflow: auto; max-height: calc(100vh - 15rem); }
+        .og-set thead th { position: sticky; top: 0; z-index: 2; background: #fff; box-shadow: inset 0 -1px 0 rgba(128, 128, 128, .35); }
+        /* the section's own colour in dark mode */
+        .dark .og-set thead th { background: #0f172a; }
         .og-set { width: 100%; border-collapse: collapse; font-size: .875rem; }
         .og-set th, .og-set td { padding: .45rem .6rem; text-align: left; border-bottom: 1px solid rgba(128, 128, 128, .25); vertical-align: middle; }
         .og-set th { font-weight: 600; white-space: nowrap; }
@@ -45,9 +49,9 @@
                                     @if ($row['fixed'])
                                         Month
                                     @else
-                                        <label><input type="radio" value="number" wire:model="numbering.{{ $row['type'] }}.method"> Number</label>
+                                        <label><input type="radio" value="number" wire:model.live="numbering.{{ $row['type'] }}.method"> Number</label>
                                         @if ($row['can_month'])
-                                            <label><input type="radio" value="month" wire:model="numbering.{{ $row['type'] }}.method"> Month</label>
+                                            <label><input type="radio" value="month" wire:model.live="numbering.{{ $row['type'] }}.method"> Month</label>
                                         @endif
                                     @endif
                                 </td>
@@ -55,7 +59,7 @@
                                     @forelse ($row['counters'] as $counter)
                                         <div style="display:flex;align-items:center;gap:.4rem;margin:.15rem 0">
                                             @if ($counter['label'] !== '')<span style="min-width:2rem">{{ $counter['label'] }}</span>@endif
-                                            <input type="number" min="1" step="1" class="og-set-num" wire:model="nextNumbers.{{ $counter['input'] }}">
+                                            <input type="number" min="1" step="1" class="og-set-num" wire:model.live.debounce.400ms="nextNumbers.{{ $counter['input'] }}">
                                         </div>
                                     @empty
                                         <span style="opacity:.6">{{ $row['fixed'] ? '—' : '1' }}</span>
@@ -69,7 +73,12 @@
                                         <span style="opacity:.6">—</span>
                                     @endif
                                 </td>
-                                <td>{{ $row['sample'] }}</td>
+                                <td>
+                                    {{ $row['sample'] }}
+                                    @if ($row['sample_next'])
+                                        <span class="og-set-sub">{{ $row['sample_next_label'] }}: {{ $row['sample_next'] }}</span>
+                                    @endif
+                                </td>
                             </tr>
                         @endforeach
                     </tbody>

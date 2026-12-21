@@ -255,13 +255,14 @@ class DocumentNumberingService
      *
      * @return list<array{key: string, label: string, next: int}>
      */
-    public function counters(int $branchId, string $type): array
+    public function counters(int $branchId, string $type, ?string $as = null): array
     {
         if ($type === 'JS') {
             return [];
         }
 
-        $monthly = static::method($branchId, $type) === 'month';
+        // $as: the counters as they would be under that method (the Sample of a choice not saved yet)
+        $monthly = ($as ?? static::method($branchId, $type)) === 'month';
         $period = now()->format('ym');
         $keys = DocumentNumberSequence::query()->where('branch_id', $branchId)
             ->where(fn ($q) => $q->where('document_type', $type)->orWhere('document_type', 'like', $type.':%'))
