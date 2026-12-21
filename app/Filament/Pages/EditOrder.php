@@ -187,6 +187,14 @@ class EditOrder extends CreateOrder
 
         $records = $enquiry ? UpdateOrderRecords::recordsFor($enquiry) : collect([$single->loadMissing(['destinations', 'lines', 'customer'])]);
 
+        // Settings > Period Lock (client's no. 26, 22 Dec 2026): an order of a closed month, or whose bill is of one
+        if ($locked = $records->map(fn (Quotation $q) => \App\Support\PeriodLock::blockedForOrder($q))->filter()->first()) {
+            Notification::make()->title('This order cannot be edited')->body($locked)->warning()->send();
+            $this->redirect($detailUrl, navigate: false);
+
+            return;
+        }
+
         // an order whose Cash Bill is paid, and this user cannot approve its edit: the edit is made here and submitted
         $this->forApproval = $user !== null && $records->contains(fn (Quotation $q) => \App\Domains\Quotation\Models\OrderEditRequest::maySubmit($q, $user));
         \App\Domains\Quotation\Models\OrderEditRequest::$drafting = $this->forApproval;
@@ -1037,6 +1045,14 @@ class EditOrder extends CreateOrder
         if ($this->canSetOrderDate() && filled($this->form['order_date'] ?? null)
             && \Illuminate\Support\Carbon::parse((string) $this->form['order_date'])->startOfDay()->isAfter(now()->startOfDay())) {
             Notification::make()->title('The order date cannot be after today.')->danger()->send();
+
+            return;
+        }
+
+        // the new order date cannot be in a closed month (Settings > Period Lock)
+        if ($this->canSetOrderDate() && filled($this->form['order_date'] ?? null)
+            && ($locked = \App\Support\PeriodLock::blocked('order', (string) $this->form['order_date'], \App\Support\CurrentCompany::id()))) {
+            Notification::make()->title($locked)->danger()->send();
 
             return;
         }

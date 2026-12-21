@@ -115,6 +115,10 @@ class DebitNoteResource extends Resource
                             if (in_array($record->status, ['draft', 'cancelled'], true)) {
                                 continue;
                             }
+                            // Settings > Document Numbering: Link to A/C = No
+                            if (! \App\Services\DocumentNumberingService::linksToAutoCount((int) $record->source_branch_id, 'DN')) {
+                                continue;
+                            }
                             $record->forceFill(['autocount_sync_status' => 'queued'])->save();
                             $queued++;
                         }

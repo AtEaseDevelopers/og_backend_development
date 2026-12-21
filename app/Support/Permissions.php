@@ -97,6 +97,10 @@ class Permissions
         'integrations.view' => ['group' => 'Reports & Integrations', 'label' => 'MyInvois e-Invoice and the notifications log', 'kinds' => ['View'], 'roles' => self::STAFF],
         'settings.notifications' => ['group' => 'System Settings', 'label' => 'Order notification settings', 'kinds' => ['Edit'], 'roles' => self::ADMINS],
         'settings.roles' => ['group' => 'System Settings', 'label' => 'Roles and permissions', 'kinds' => ['Edit'], 'roles' => ['super_admin']],
+        // the Settings page (client's no. 26, via user 22 Dec 2026)
+        'settings.numbering' => ['group' => 'System Settings', 'label' => 'Document numbering (number method, next number, link to AutoCount)', 'kinds' => ['Edit'], 'roles' => self::ADMINS],
+        'settings.period_lock' => ['group' => 'System Settings', 'label' => 'Open or close a month (soft lock)', 'kinds' => ['Edit'], 'roles' => self::ADMINS],
+        'settings.hard_lock' => ['group' => 'System Settings', 'label' => 'Set the hard lock (months closed for good)', 'kinds' => ['Edit'], 'roles' => ['super_admin']],
     ];
 
     /** The order of the groups on the page. */
@@ -174,6 +178,7 @@ class Permissions
         Resources\UserResource::class => 'users.view',
         Pages\OrganisationChartPage::class => 'users.view',
         Pages\SystemSettingsPage::class => 'settings.notifications',
+        Pages\Settings::class => ['settings.numbering', 'settings.period_lock', 'settings.hard_lock'],
         Pages\RolesPermissionsPage::class => 'settings.roles',
     ];
 

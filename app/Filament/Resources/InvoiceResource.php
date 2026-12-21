@@ -172,6 +172,10 @@ class InvoiceResource extends Resource
                             if (in_array($record->status, ['draft', 'cancelled'], true)) {
                                 continue; // only real invoices sync to AutoCount
                             }
+                            // Settings > Document Numbering: Link to A/C = No
+                            if (! \App\Services\DocumentNumberingService::linksToAutoCount((int) $record->source_branch_id, match (true) { $record->isDebitNote() => 'DN', $record->type === 'cash_bill' => 'CBL', $record->type === 'cod' => 'CIV', default => 'INV' })) {
+                                continue;
+                            }
                             $record->forceFill(['autocount_sync_status' => 'queued'])->save();
                             $queued++;
                         }

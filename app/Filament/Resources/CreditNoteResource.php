@@ -114,6 +114,8 @@ class CreditNoteResource extends Resource
                     ->color('info')
                     ->requiresConfirmation()
                     ->action(function (\Illuminate\Database\Eloquent\Collection $records) {
+                        // Settings > Document Numbering: Link to A/C = No
+                        $records = $records->filter(fn (CreditNote $record) => \App\Services\DocumentNumberingService::linksToAutoCount((int) $record->source_branch_id, 'CN'));
                         $records->each(fn (CreditNote $record) => $record->forceFill(['autocount_sync_status' => 'queued'])->save());
 
                         Notification::make()

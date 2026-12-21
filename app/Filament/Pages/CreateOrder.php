@@ -3800,6 +3800,15 @@ class CreateOrder extends Page
         $this->resetErrorBag();
         $this->errorOrder = null;
 
+        // Settings > Period Lock (client's no. 26, 22 Dec 2026): no order dated in a closed month
+        foreach ($this->orders as $one) {
+            if ($locked = \App\Support\PeriodLock::blocked('order', ($one['form']['order_date'] ?? '') ?: now()->toDateString(), CurrentCompany::id())) {
+                Notification::make()->title($locked)->danger()->send();
+
+                return;
+            }
+        }
+
         $open = $this->activeOrder;
 
         foreach (array_keys($this->orders) as $index) {

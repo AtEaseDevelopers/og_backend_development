@@ -186,7 +186,9 @@ class VoidOrder
         return $order !== null
             && $order->voided_at === null
             && ! in_array($order->status, [QuotationStatus::Cancelled, QuotationStatus::Superseded], true)
-            && Permissions::allows('orders.void', $actor ?? auth()->user());
+            && Permissions::allows('orders.void', $actor ?? auth()->user())
+            // Settings > Period Lock (client's no. 26, 22 Dec 2026): not an order of a closed month, or with a bill of one
+            && \App\Support\PeriodLock::blockedForOrder($order) === null;
     }
 
     /**
@@ -194,6 +196,10 @@ class VoidOrder
      */
     public function execute(Quotation $order, User $actor, string $reason, ?float $charge = null, bool $creditNote = true, bool $refundNote = false, ?array $goodsReturn = null): array
     {
+        if ($locked = \App\Support\PeriodLock::blockedForOrder($order)) {
+            throw new InvalidArgumentException($locked);
+        }
+
         $creditNote = $creditNote || static::creditNoteCompulsory($order);
 
         if ($goodsReturn !== null && blank($goodsReturn['reason'] ?? null)) {

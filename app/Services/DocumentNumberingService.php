@@ -78,7 +78,10 @@ class DocumentNumberingService
         $location = $withLocation ? (filled($prefixOverride) ? strtoupper(trim($prefixOverride)) : static::locationCode($branchId)) : '';
         // a counter per company, type and (where the number has one) location code
         $key = $type->value.($withLocation ? ':'.$location : '');
-        $running = $this->increment($branchId, $key, $type->value);
+        // Settings > Document Numbering (client's no. 26, 22 Dec 2026): Month = the number restarts every month
+        $running = static::method($branchId, $type->value) === 'month'
+            ? $this->incrementMonthly($branchId, $key, $date)
+            : $this->increment($branchId, $key, $type->value);
 
         return $prefix.$location.($datePart !== '' ? $date->format($datePart) : '').str_pad((string) $running, $width, '0', STR_PAD_LEFT);
     }
@@ -137,12 +140,13 @@ class DocumentNumberingService
         $period = ($orderedAt ? Carbon::instance($orderedAt) : now())->format('ym');
         $type = DocumentType::Csn->value.':'.$code;
 
-        return DB::transaction(function () use ($branchId, $type, $period, $code) {
-            $sequence = $this->sequence($branchId, $type, $type);
-            // the highest running number in use for the code: XX-YYMM##### (before) and XXYYMM#####
-            $inUse = (int) DB::table('consignment_notes')->where('number', 'like', $code.'%')->pluck('number')
-                ->map(fn ($n) => preg_match('/^'.preg_quote($code, '/').'-?\d{4}(\d+)$/', (string) $n, $m) ? (int) $m[1] : 0)
-                ->max();
+        $monthly = static::method($branchId, DocumentType::Csn->value) === 'month';
+
+        return DB::transaction(function () use ($branchId, $type, $period, $code, $monthly) {
+            $sequence = $monthly ? $this->monthlySequence($branchId, $type, $period) : $this->sequence($branchId, $type, $type);
+            // the highest running number in use for the code: XX-YYMM##### (before) and XXYYMM##### - of the order's
+            // month only when the number restarts every month
+            $inUse = static::csnInUse($code, $monthly ? $period : null);
             $sequence->last_number = max((int) $sequence->last_number, $inUse) + 1;
             $sequence->save();
 
@@ -162,6 +166,144 @@ class DocumentNumberingService
             SaLocation::query()->where('branch_id', $branchId)->where('is_active', true)->orderBy('id')->value('csn_prefix')
             ?: Branch::query()->whereKey($branchId)->value('code')
         )));
+    }
+
+    /** The documents of Settings > Document Numbering, in the order of the page: type => name. */
+    public const SETTINGS = [
+        'ORD' => 'Order Form', 'CSN' => 'Consignment Note', 'JS' => 'Job', 'PI' => 'Proforma Invoice', 'CBL' => 'Cash Bill', 'CIV' => 'COD Invoice',
+        'INV' => 'Invoice', 'CN' => 'Credit Note', 'DN' => 'Debit Note', 'OR' => 'Official Receipt', 'RN' => 'Refund Note', 'GRS' => 'Goods Return Slip',
+        'PV' => 'Payment Voucher', 'QT' => 'Order Quotation',
+    ];
+
+    /** The documents sent to AutoCount: their "Link to A/C" can be switched off. */
+    public const LINKED = ['CBL', 'CIV', 'INV', 'CN', 'DN', 'OR'];
+
+    /** A number can restart every month only when the month is in the number (else two months would repeat). */
+    public static function canRestartMonthly(string $type): bool
+    {
+        return $type === 'CSN' || $type === 'JS' || (self::FORMATS[$type][2] ?? '') !== '';
+    }
+
+    /** "number" (keeps growing) or "month" (restarts every month); the job number always restarts (client, 8 Dec 2026). */
+    public static function method(int $branchId, string $type): string
+    {
+        if ($type === 'JS') {
+            return 'month';
+        }
+
+        $method = rescue(fn () => DB::table('document_number_settings')->where('branch_id', $branchId)->where('document_type', $type)->value('method'), null, false);
+
+        return $method === 'month' && static::canRestartMonthly($type) ? 'month' : 'number';
+    }
+
+    /** Is the document sent to AutoCount ("Link to A/C": Yes unless switched off)? */
+    public static function linksToAutoCount(?int $branchId, string $type): bool
+    {
+        if (! $branchId) {
+            return true;
+        }
+
+        $link = rescue(fn () => DB::table('document_number_settings')->where('branch_id', $branchId)->where('document_type', $type)->value('link_to_ac'), null, false);
+
+        return $link === null ? true : (bool) $link;
+    }
+
+    /** The highest CSN running number in use for a location code, of one month (YYMM) or of all. */
+    private static function csnInUse(string $code, ?string $period): int
+    {
+        $pattern = '/^'.preg_quote($code, '/').'-?'.($period !== null ? preg_quote($period, '/') : '\d{4}').'(\d+)$/';
+
+        return (int) DB::table('consignment_notes')->where('number', 'like', $code.'%')->pluck('number')
+            ->map(fn ($n) => preg_match($pattern, (string) $n, $m) ? (int) $m[1] : 0)
+            ->max();
+    }
+
+    /**
+     * The month's counter (locked). The first month after "Month" is switched on goes on after the growing counter
+     * when that one issued numbers in the same month, so no number of the month repeats.
+     */
+    private function monthlySequence(int $branchId, string $key, string $period): DocumentNumberSequence
+    {
+        $sequence = DocumentNumberSequence::query()
+            ->where('branch_id', $branchId)->where('document_type', $key)->where('period', $period)
+            ->lockForUpdate()->first();
+
+        if ($sequence) {
+            return $sequence;
+        }
+
+        $running = DocumentNumberSequence::query()->where('branch_id', $branchId)->where('document_type', $key)->where('period', self::RUNNING)->first();
+        $start = $running && $running->updated_at?->format('ym') === $period ? (int) $running->last_number : 0;
+
+        return DocumentNumberSequence::query()->create(['branch_id' => $branchId, 'document_type' => $key, 'period' => $period, 'last_number' => $start]);
+    }
+
+    private function incrementMonthly(int $branchId, string $key, Carbon $date): int
+    {
+        return DB::transaction(function () use ($branchId, $key, $date) {
+            $sequence = $this->monthlySequence($branchId, $key, $date->format('ym'));
+            $sequence->last_number++;
+            $sequence->save();
+
+            return (int) $sequence->last_number;
+        });
+    }
+
+    /**
+     * The counters of a document for Settings > Document Numbering: one a location code the document has numbers
+     * for, with the number the next document takes.
+     *
+     * @return list<array{key: string, label: string, next: int}>
+     */
+    public function counters(int $branchId, string $type): array
+    {
+        if ($type === 'JS') {
+            return [];
+        }
+
+        $monthly = static::method($branchId, $type) === 'month';
+        $period = now()->format('ym');
+        $keys = DocumentNumberSequence::query()->where('branch_id', $branchId)
+            ->where(fn ($q) => $q->where('document_type', $type)->orWhere('document_type', 'like', $type.':%'))
+            ->where(fn ($q) => $q->where('period', self::RUNNING)->orWhere('period', $period))
+            ->pluck('document_type')->unique()->sort()->values();
+
+        return $keys->map(function (string $key) use ($branchId, $type, $monthly, $period): array {
+            $code = str_contains($key, ':') ? substr($key, strpos($key, ':') + 1) : '';
+            $row = DocumentNumberSequence::query()->where('branch_id', $branchId)->where('document_type', $key)->where('period', $monthly ? $period : self::RUNNING)->first();
+            $last = $row ? (int) $row->last_number : 0;
+
+            if (! $row && $monthly) {
+                $running = DocumentNumberSequence::query()->where('branch_id', $branchId)->where('document_type', $key)->where('period', self::RUNNING)->first();
+                $last = $running && $running->updated_at?->format('ym') === $period ? (int) $running->last_number : 0;
+            }
+
+            if ($type === 'CSN') {
+                $last = max($last, static::csnInUse($code, $monthly ? $period : null));
+            }
+
+            return ['key' => $key, 'label' => $code, 'next' => $last + 1];
+        })->all();
+    }
+
+    /** The next number of a counter, keyed in on Settings: it can only go up (a lower one would repeat a number). */
+    public function setNext(int $branchId, string $type, string $key, int $next): void
+    {
+        $current = collect($this->counters($branchId, $type))->firstWhere('key', $key);
+
+        if (! $current) {
+            throw new \InvalidArgumentException('This document has no running number yet.');
+        }
+
+        if ($next < $current['next']) {
+            throw new \InvalidArgumentException((self::SETTINGS[$type] ?? $type).($current['label'] !== '' ? ' '.$current['label'] : '').': the next number cannot be lower than '.$current['next'].'.');
+        }
+
+        $period = static::method($branchId, $type) === 'month' ? now()->format('ym') : self::RUNNING;
+        DocumentNumberSequence::query()->updateOrCreate(
+            ['branch_id' => $branchId, 'document_type' => $key, 'period' => $period],
+            ['last_number' => $next - 1],
+        );
     }
 
     /** The next running number of a counter that never restarts. */

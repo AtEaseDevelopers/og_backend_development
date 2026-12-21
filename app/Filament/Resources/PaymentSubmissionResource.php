@@ -389,6 +389,8 @@ class PaymentSubmissionResource extends Resource
                             }
                         }
 
+                        // Settings > Document Numbering: Link to A/C = No
+                        $receipts = $receipts->filter(fn ($receipt) => \App\Services\DocumentNumberingService::linksToAutoCount((int) $receipt->source_branch_id, 'OR'));
                         $receipts->each(fn ($receipt) => $receipt->forceFill(['autocount_sync_status' => 'queued'])->save());
 
                         Notification::make()

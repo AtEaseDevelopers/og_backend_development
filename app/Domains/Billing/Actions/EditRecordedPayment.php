@@ -70,6 +70,12 @@ class EditRecordedPayment
             ? [$record, $record->payment]
             : [$record->submission, $record];
 
+        // Settings > Period Lock (client's no. 26, 22 Dec 2026): a payment received in a closed month is not changed
+        $receivedAt = $payment?->created_at ?? $submission?->payment_date ?? $submission?->created_at;
+        if ($locked = \App\Support\PeriodLock::blocked('receipt', $receivedAt, (int) $order->company_id ?: \App\Support\CurrentCompany::id())) {
+            throw new InvalidArgumentException($locked);
+        }
+
         if (($submission && (int) $submission->quotation_id !== (int) $order->id) || ($payment && (int) $payment->quotation_id !== (int) $order->id)) {
             throw new InvalidArgumentException('This payment does not belong to order '.$order->number.'.');
         }

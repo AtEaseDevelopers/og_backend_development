@@ -62,6 +62,18 @@ class EditConsignmentNote extends EditRecord
         return ConsignmentNoteForm::applyPersistedTotals($data);
     }
 
+    /** Settings > Period Lock (client's no. 26, 22 Dec 2026): a CSN of a closed month is not changed. */
+    protected function beforeSave(): void
+    {
+        /** @var ConsignmentNote $record */
+        $record = $this->getRecord();
+
+        if ($locked = \App\Support\PeriodLock::blocked('csn', $record->issued_at ?? $record->created_at, (int) $record->company_id ?: \App\Support\CurrentCompany::id())) {
+            Notification::make()->title($locked)->danger()->send();
+            $this->halt();
+        }
+    }
+
     protected function afterSave(): void
     {
         /** @var ConsignmentNote $record */
