@@ -1,0 +1,95 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Domains\Billing\Actions\RecordOrderCreationPayment;
+use App\Domains\Billing\Models\Invoice;
+use App\Domains\MasterData\Models\Branch;
+use App\Domains\MasterData\Models\Company;
+use App\Domains\MasterData\Models\Customer;
+use App\Domains\Quotation\Actions\CreateAdminOrder;
+use App\Filament\Pages\ReportDetail;
+use App\Filament\Pages\ReportsHub;
+use App\Models\User;
+use App\Support\Permissions;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+/**
+ * Daily Cash Bill Closing (client, 22 Dec 2026): the Cash Bill payments of the day with the totals of cash, bank in
+ * and eWallet. Dummy names only.
+ */
+class DailyCashBillClosingReportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_the_closing_lists_the_days_cash_bill_payments_and_totals_them_by_cash_bank_in_and_ewallet(): void
+    {
+        $this->seed();
+        Permissions::flush();
+
+        $kl = Branch::query()->where('code', 'KL')->firstOrFail();
+        $company = Company::query()->where('branch_id', $kl->id)->firstOrFail();
+        $admin = User::query()->where('is_hq', true)->firstOrFail();
+        $customer = Customer::query()->where('company_id', $company->id)->firstOrFail();
+
+        $this->actingAs($admin, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setTenant($company);
+
+        $bills = [];
+        foreach ([['cash', 10], ['cash', 20], ['ewallet', 30], ['bank_transfer', 40], ['cheque', 50]] as [$method, $price]) {
+            $pair = ['order_type' => 'cash', 'consignor_name' => 'A', 'consignee_name' => 'B', 'consignee_address' => 'Somewhere', 'service_type' => 'pickup',
+                'items' => [['item_name' => 'Test Carton', 'uom' => 'Carton', 'quantity' => 1, 'unit_price' => $price]]];
+            $records = app(CreateAdminOrder::class)->execute(['customer_id' => $customer->id, 'salesperson_id' => $admin->id, 'pairs' => [$pair]], $admin, $kl, $company)['orders'];
+            app(RecordOrderCreationPayment::class)->execute($records, ['method' => $method, 'payment_date' => now()->toDateString(), 'reference' => 'REF'.$price], $admin);
+            $bills[$price] = Invoice::query()->where('quotation_id', $records->first()->id)->where('type', 'cash_bill')->firstOrFail();
+        }
+
+        $this->assertArrayHasKey('cash_bill_closing', ReportsHub::REPORTS);
+
+        $page = Livewire::withQueryParams(['report' => 'cash_bill_closing'])->test(ReportDetail::class)
+            ->assertOk()
+            ->assertSee('Bank in')
+            ->assertSee('eWallet');
+        foreach ($bills as $bill) {
+            $page->assertSee($bill->number);
+        }
+
+        $summary = $page->instance()->closingSummary();
+        $amount = fn (int ...$prices) => round(collect($prices)->sum(fn ($p) => (float) $bills[$p]->total_amount), 2);
+        $this->assertSame(
+            [['Cash', 2, $amount(10, 20)], ['Bank in', 2, $amount(40, 50)], ['eWallet', 1, $amount(30)]],
+            array_map(fn ($g) => [$g['label'], $g['count'], $g['amount']], $summary['groups']),
+        );
+        $this->assertSame([5, $amount(10, 20, 30, 40, 50)], [$summary['count'], $summary['total']]);
+
+        // one branch of Master Data > Branches: the bills whose CSN is of that branch
+        $location = \App\Domains\MasterData\Models\SaLocation::query()->create(['company_id' => $company->id, 'branch_id' => $kl->id, 'code' => 'TV', 'name' => 'Testville Warehouse', 'csn_prefix' => 'TV', 'is_active' => true]);
+        \App\Domains\Quotation\Models\Quotation::query()->update(['sa_location_id' => null]);
+        \App\Domains\Quotation\Models\Quotation::query()->whereKey($bills[30]->quotation_id)->update(['sa_location_id' => $location->id]);
+        $page->set('data.sa_location_id', $location->id);
+        $this->assertSame([1, $amount(30)], [$page->instance()->closingSummary()['count'], $page->instance()->closingSummary()['total']]);
+        $page->set('data.sa_location_id', null);
+
+        // the PDF of the same day, in a new tab
+        $url = $page->instance()->closingPdfUrl();
+        $this->assertStringContainsString('/reports/cash-bill-closing/pdf', $url);
+        $this->get($url)->assertOk()->assertHeader('content-type', 'application/pdf');
+        $html = view('pdf.cash-bill-closing', \App\Http\Controllers\Admin\CashBillClosingPdfController::data($company, $kl->id, null, now()->toDateString(), now()->toDateString()))->render();
+        foreach ($bills as $bill) {
+            $this->assertStringContainsString($bill->number, $html);
+        }
+        $this->assertStringContainsString('Bank in', $html);
+        $this->assertStringContainsString(number_format($amount(10, 20, 30, 40, 50), 2), $html);
+
+        // another day: nothing
+        $page->set('data.period', ['from' => now()->subDays(3)->toDateString(), 'until' => now()->subDays(2)->toDateString()]);
+        $this->assertSame(0, $page->instance()->closingSummary()['count']);
+
+        // the other reports have no totals
+        $this->assertNull(Livewire::withQueryParams(['report' => 'invoices'])->test(ReportDetail::class)->assertOk()->instance()->closingSummary());
+    }
+}

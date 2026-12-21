@@ -23,7 +23,7 @@ class CodHandInPdfController extends Controller
 
         $handIns = CodHandIn::query()->withoutGlobalScopes()
             ->where('session_code', $session)
-            ->with(['driver', 'paymentVoucher', 'receiver', 'company.branch', 'sourceBranch', 'payments.consignmentNote' => fn ($q) => $q->withoutGlobalScopes(), 'payments.customer', 'payments.quotation.portalEnquiry'])
+            ->with(['driver', 'paymentVoucher', 'receiver', 'company.branch', 'sourceBranch', 'payments.consignmentNote' => fn ($q) => $q->withoutGlobalScopes()->with(['fromLocation' => fn ($l) => $l->withTrashed(), 'toLocation' => fn ($l) => $l->withTrashed()]), 'payments.customer', 'payments.quotation.portalEnquiry'])
             ->orderBy('id')
             ->get();
         abort_if($handIns->isEmpty(), 404);

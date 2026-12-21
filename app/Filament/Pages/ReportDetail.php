@@ -71,7 +71,8 @@ class ReportDetail extends Page implements HasForms, HasTable
         $this->form->fill([
             'source_branch_id' => \App\Support\CurrentBranch::id() ?? auth()->user()?->defaultBranch()?->id,
             'period' => [
-                'from' => now()->startOfMonth()->toDateString(),
+                // the daily closing opens on today (client, 22 Dec 2026)
+                'from' => ($this->report === 'cash_bill_closing' ? now() : now()->startOfMonth())->toDateString(),
                 'until' => now()->toDateString(),
             ],
         ]);
@@ -93,6 +94,18 @@ class ReportDetail extends Page implements HasForms, HasTable
                     ->live()
                     // only on the 4-column breakpoint; below it the grid has 1 column
                     ->columnSpan(['lg' => 2]),
+                // the closing is per branch of Master Data > Branches (client, 22 Dec 2026); empty = every branch
+                Forms\Components\Select::make('sa_location_id')
+                    ->label('Branch')
+                    ->options(fn () => \App\Domains\MasterData\Models\SaLocation::query()
+                        ->where('company_id', \Filament\Facades\Filament::getTenant()?->getKey())
+                        ->orderBy('code')
+                        ->get()
+                        ->mapWithKeys(fn ($l) => [$l->id => $l->code.' - '.$l->name])
+                        ->all())
+                    ->placeholder('All branches')
+                    ->visible(fn () => $this->report === 'cash_bill_closing')
+                    ->live(),
             ])
             ->columns(3)
             ->statePath('data');
@@ -108,6 +121,13 @@ class ReportDetail extends Page implements HasForms, HasTable
                 Tables\Actions\Action::make('export_csv')
                     ->label('Export CSV')
                     ->action(fn () => $this->exportCsv()),
+                // the closing as a document in a new tab, to print (user, 22 Dec 2026)
+                Tables\Actions\Action::make('print_pdf')
+                    ->label('Print PDF')
+                    ->icon('heroicon-o-printer')
+                    ->visible(fn () => $this->report === 'cash_bill_closing')
+                    ->url(fn (): string => $this->closingPdfUrl())
+                    ->openUrlInNewTab(),
             ]);
     }
 
@@ -118,6 +138,7 @@ class ReportDetail extends Page implements HasForms, HasTable
         ['from' => $from, 'until' => $to] = DateRangePicker::normalize($this->data['period'] ?? null);
 
         return match ($report) {
+            'cash_bill_closing' => $this->cashBillClosingQuery(),
             'missing_csn' => MissingCsnLog::query()
                 ->with(['consignmentNote', 'sourceBranch'])
                 ->when($branchId, fn ($q) => $q->where('source_branch_id', $branchId))
@@ -177,6 +198,27 @@ class ReportDetail extends Page implements HasForms, HasTable
     protected function reportColumns(): array
     {
         return match ($this->report) {
+            'cash_bill_closing' => [
+                Tables\Columns\TextColumn::make('bill')->label('Cash Bill')
+                    ->state(fn (Payment $record) => static::billOf($record)?->number)
+                    ->description(fn (Payment $record) => static::billOf($record)?->invoice_date?->format('d/m/Y')),
+                Tables\Columns\TextColumn::make('csns')->label('CSN / DO no.')
+                    ->state(fn (Payment $record) => static::csnLines($record))
+                    ->listWithLineBreaks(),
+                Tables\Columns\TextColumn::make('method')->label('Paid by')
+                    ->formatStateUsing(fn ($state) => \App\Enums\PaymentMethod::tryFrom((string) $state)?->getLabel() ?? $state)
+                    ->description(fn (Payment $record) => $record->reference),
+                Tables\Columns\TextColumn::make('created_at')->label('Received')->dateTime('d/m/Y H:i'),
+                Tables\Columns\TextColumn::make('customer.code')->label('Customer')
+                    ->description(fn (Payment $record) => $record->customer?->company_name)
+                    ->wrap(),
+                Tables\Columns\TextColumn::make('sub_total')->label('Sub total')->alignEnd()
+                    ->state(fn (Payment $record) => number_format((float) static::billOf($record)?->subtotal, 2)),
+                Tables\Columns\TextColumn::make('sst')->label('SST')->alignEnd()
+                    ->state(fn (Payment $record) => number_format((float) static::billOf($record)?->tax_amount, 2)),
+                Tables\Columns\TextColumn::make('amount')->label('Received (RM)')->alignEnd()
+                    ->formatStateUsing(fn ($state) => number_format((float) $state, 2)),
+            ],
             'missing_csn' => [
                 Tables\Columns\TextColumn::make('consignmentNote.number')->label('CSN'),
                 Tables\Columns\TextColumn::make('sourceBranch.code')->label('Company'),
@@ -256,6 +298,124 @@ class ReportDetail extends Page implements HasForms, HasTable
         };
     }
 
+    /** The closing's three totals (client, 22 Dec 2026), and the extra money of a voided order when any was used. */
+    public const CLOSING_GROUPS = ['cash' => 'Cash', 'bank' => 'Bank in', 'ewallet' => 'eWallet', 'other' => 'Extra money used'];
+
+    /** Which total a payment method counts in: cheque and online transfer are banked in. */
+    public static function closingGroup(string $method): string
+    {
+        return match ($method) {
+            'cash', 'counter', 'cod' => 'cash',
+            'ewallet' => 'ewallet',
+            'bank_transfer', 'online', 'cheque' => 'bank',
+            default => 'other',
+        };
+    }
+
+    /**
+     * Daily Cash Bill Closing (client, 22 Dec 2026): every payment received for a Cash Bill - the payment the bill
+     * was issued for and any later payment against it - by the day it was received, for the company and one of its
+     * branches (the branch of the bill's order).
+     */
+    protected function cashBillClosingQuery(): Builder
+    {
+        ['from' => $from, 'until' => $to] = DateRangePicker::normalize($this->data['period'] ?? null);
+
+        return static::closingQuery($this->data['source_branch_id'] ?? null, $this->data['sa_location_id'] ?? null, $from, $to);
+    }
+
+    /** The closing's rows, for the page and its PDF. */
+    public static function closingQuery(int|string|null $branchId, int|string|null $locationId, ?string $from, ?string $to): Builder
+    {
+        $bills = fn () => Invoice::query()
+            ->where('type', 'cash_bill')
+            ->when($locationId, fn ($q) => $q->whereHas('quotations', fn ($o) => $o->where('sa_location_id', $locationId)));
+
+        return Payment::query()
+            ->with([
+                'customer',
+                'cashBill.consignmentNote', 'cashBill.lines.consignmentNote', 'cashBill.quotations.consignmentNotes',
+                'invoice.consignmentNote', 'invoice.lines.consignmentNote', 'invoice.quotations.consignmentNotes',
+            ])
+            ->where('status', 'completed')
+            ->where(fn ($q) => $q
+                ->whereIn('invoice_id', $bills()->select('id'))
+                ->orWhereIn('id', $bills()->whereNotNull('payment_id')->select('payment_id')))
+            ->when($branchId, fn ($q) => $q->where('source_branch_id', $branchId))
+            ->when($from, fn ($q) => $q->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('created_at', '<=', $to))
+            ->orderBy('created_at')
+            ->orderBy('id');
+    }
+
+    public function closingPdfUrl(): string
+    {
+        ['from' => $from, 'until' => $to] = DateRangePicker::normalize($this->data['period'] ?? null);
+
+        return route('filament.admin.reports.cash-bill-closing.pdf', array_filter([
+            'tenant' => \Filament\Facades\Filament::getTenant(),
+            'from' => $from,
+            'until' => $to,
+            'branch' => $this->data['sa_location_id'] ?? null,
+        ]));
+    }
+
+    /** The Cash Bill a payment belongs to. */
+    public static function billOf(Payment $payment): ?Invoice
+    {
+        return $payment->cashBill ?? ($payment->invoice?->type === 'cash_bill' ? $payment->invoice : null);
+    }
+
+    /**
+     * The bill's CSNs, one a line, each with its DO no.
+     *
+     * @return list<string>
+     */
+    public static function csnLines(Payment $payment): array
+    {
+        $bill = static::billOf($payment);
+
+        return collect([$bill?->consignmentNote])
+            ->merge($bill?->lines->map->consignmentNote ?? [])
+            ->merge($bill?->quotations->flatMap->consignmentNotes ?? [])
+            ->filter()
+            ->unique('id')
+            ->map(fn ($csn) => $csn->number.(filled($csn->do_number) ? ' / '.$csn->do_number : ''))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * The totals over the whole day / period (not only the page shown): count and amount per group.
+     *
+     * @return array{groups: list<array{label: string, count: int, amount: float}>, count: int, total: float}|null
+     */
+    public function closingSummary(): ?array
+    {
+        return $this->report === 'cash_bill_closing' ? static::closingSummaryOf($this->cashBillClosingQuery()) : null;
+    }
+
+    /** @return array{groups: list<array{label: string, count: int, amount: float}>, count: int, total: float} */
+    public static function closingSummaryOf(Builder $query): array
+    {
+        $byMethod = $query->reorder()->setEagerLoads([])
+            ->selectRaw('method, count(*) as c, sum(amount) as total')
+            ->groupBy('method')
+            ->toBase()
+            ->get();
+
+        $groups = [];
+        foreach (static::CLOSING_GROUPS as $key => $label) {
+            $rows = $byMethod->filter(fn ($r) => static::closingGroup((string) $r->method) === $key);
+            if ($key === 'other' && $rows->isEmpty()) {
+                continue;
+            }
+            $groups[] = ['label' => $label, 'count' => (int) $rows->sum('c'), 'amount' => round((float) $rows->sum('total'), 2)];
+        }
+
+        return ['groups' => $groups, 'count' => (int) $byMethod->sum('c'), 'total' => round((float) $byMethod->sum('total'), 2)];
+    }
+
     public function exportCsv(): StreamedResponse
     {
         $report = $this->report;
@@ -276,6 +436,14 @@ class ReportDetail extends Page implements HasForms, HasTable
             foreach ($rows as $row) {
                 fputcsv($out, array_values($this->flattenRow($row, $report)));
             }
+            // the closing's totals under its rows
+            if ($summary = $this->closingSummary()) {
+                fputcsv($out, []);
+                foreach ($summary['groups'] as $group) {
+                    fputcsv($out, ['Total '.$group['label'], $group['count'], number_format($group['amount'], 2, '.', '')]);
+                }
+                fputcsv($out, ['Total', $summary['count'], number_format($summary['total'], 2, '.', '')]);
+            }
             fclose($out);
         }, $filename, ['Content-Type' => 'text/csv']);
     }
@@ -284,6 +452,21 @@ class ReportDetail extends Page implements HasForms, HasTable
     protected function flattenRow(object $row, string $report): array
     {
         return match ($report) {
+            'cash_bill_closing' => [
+                'cash_bill' => static::billOf($row)?->number,
+                'cash_bill_date' => static::billOf($row)?->invoice_date?->toDateString(),
+                'csn_do' => implode(' | ', static::csnLines($row)),
+                'paid_by' => \App\Enums\PaymentMethod::tryFrom((string) $row->method)?->getLabel() ?? $row->method,
+                'category' => static::CLOSING_GROUPS[static::closingGroup((string) $row->method)],
+                'reference' => $row->reference,
+                'received_at' => optional($row->created_at)?->format('d/m/Y H:i'),
+                'customer_code' => $row->customer?->code,
+                'customer' => $row->customer?->company_name,
+                'sub_total' => static::billOf($row)?->subtotal,
+                'sst' => static::billOf($row)?->tax_amount,
+                'rounding' => static::billOf($row)?->rounding_amount,
+                'received' => $row->amount,
+            ],
             'missing_csn' => [
                 'csn' => $row->consignmentNote?->number,
                 'branch' => $row->sourceBranch?->code,

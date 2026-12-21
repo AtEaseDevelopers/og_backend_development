@@ -1641,6 +1641,9 @@ class CreateOrder extends Page
             // saved customer address id, OrderFormOptions::NEW_ADDRESS (typed in pickup_location) or blank
             'pickup_preset' => $consignor['pickup_location_preset'] ?? '',
             'pickup_location' => $consignor['pickup_location'] ?? '',
+            // the Postcode and State boxes under an address show what Master Data keeps for it (client, 21 Dec 2026)
+            'pickup_postcode' => $consignor['pickup_postcode'] ?? '',
+            'pickup_state' => $consignor['pickup_state'] ?? '',
             'consignee_name' => '',
             'to_location_id' => '',
             'consignee_pic_name' => '',
@@ -1803,6 +1806,9 @@ class CreateOrder extends Page
                 ? (string) ($this->billingAddresses[(string) $value] ?? ($consignor['customer_address'] ?? ''))
                 : '';
             // the customer's person in charge and contact number (and the consignors' that still had the old ones)
+            // its Postcode and State boxes: the customer's own in Master Data (client, 21 Dec 2026)
+            $this->form['customer_postcode'] = (string) ($consignor['customer_postcode'] ?? '');
+            $this->form['customer_state'] = (string) ($consignor['customer_state'] ?? '');
             $this->form['customer_pic_name'] = (string) ($consignor['attention'] ?? '');
             $this->form['customer_pic_phone'] = (string) ($consignor['customer_pic_phone'] ?? '');
             // another customer: its own PICs (the extra rows of the previous one go), picked from its list
@@ -1827,6 +1833,8 @@ class CreateOrder extends Page
                     $pair['from_location_id'] = $consignor['from_location_id'] ?? '';
                     $pair['pickup_preset'] = $consignor['pickup_location_preset'] ?? '';
                     $pair['pickup_location'] = $consignor['pickup_location'] ?? '';
+                    $pair['pickup_postcode'] = $consignor['pickup_postcode'] ?? '';
+                    $pair['pickup_state'] = $consignor['pickup_state'] ?? '';
                 } else {
                     $pair['pickup_from_location_id'] = $consignor['from_location_id'] ?? '';
                     $pair['pickup_restore'] = ['preset' => $consignor['pickup_location_preset'] ?? '', 'location' => $consignor['pickup_location'] ?? ''];
@@ -1835,6 +1843,8 @@ class CreateOrder extends Page
                     // From stays the store's
                     $pair['pickup_preset'] = $consignor['pickup_location_preset'] ?? '';
                     $pair['pickup_location'] = $consignor['pickup_location'] ?? '';
+                    $pair['pickup_postcode'] = $consignor['pickup_postcode'] ?? '';
+                    $pair['pickup_state'] = $consignor['pickup_state'] ?? '';
                 }
             }
             unset($pair);
@@ -2033,6 +2043,9 @@ class CreateOrder extends Page
                     'pic_name' => (string) $party->pic_name,
                     'pic_phone' => (string) $party->phone,
                     'location' => $party->fullAddress(),
+                    // its Postcode and State boxes: the consignee's own in Master Data (client, 21 Dec 2026)
+                    'postcode' => trim((string) $party->postcode),
+                    'state' => (string) (\App\Support\MalaysiaStates::name($party->state) ?? ''),
                     // its To, found as Consignee 1's: the area named in the address, else the consignee's saved area
                     'location_id' => (string) (OrderFormOptions::areaIdFromAddress($party->address, CurrentCompany::branch()?->code, destination: true)
                         ?? ($party->location_id ?: '')),
@@ -2073,6 +2086,9 @@ class CreateOrder extends Page
                 if (filled($party->address)) {
                     $pair['pickup_preset'] = OrderFormOptions::NEW_ADDRESS;
                     $pair['pickup_location'] = $party->fullAddress();
+                    // its Postcode and State boxes: the consignor's own in Master Data (client, 21 Dec 2026)
+                    $pair['pickup_postcode'] = trim((string) $party->postcode);
+                    $pair['pickup_state'] = (string) (\App\Support\MalaysiaStates::name($party->state) ?? '');
                 }
 
                 if (($pair['service_type'] ?? '') !== ServiceType::Store->value && $party->location_id) {
@@ -2099,6 +2115,8 @@ class CreateOrder extends Page
             if ($deliver && filled($party->address)) {
                 $pair['drop_off_preset'] = OrderFormOptions::NEW_ADDRESS;
                 $pair['drop_off_location'] = $party->fullAddress();
+                $pair['drop_off_postcode'] = trim((string) $party->postcode);
+                $pair['drop_off_state'] = (string) (\App\Support\MalaysiaStates::name($party->state) ?? '');
             }
 
             // the To: the area named in the consignee's address (user, 10 Dec 2026: an address in Sungai Buloh

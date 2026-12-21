@@ -54,22 +54,27 @@
             </div>
             <table class="items">
                 <thead>
-                    <tr><th style="width:5%">No.</th><th style="width:20%">CSN</th><th style="width:20%">Order</th><th>Customer</th><th class="right" style="width:18%">COD</th></tr>
+                    {{-- as the client's "Advance Taken Collection Listing" (22 Dec 2026): the CSN's own date (CSNs of several
+                         days are handed in on one day), its route and its consignor / consignee --}}
+                    <tr><th style="width:4%">No.</th><th style="width:16%">CSN / Order</th><th style="width:10%">CSN date</th><th style="width:19%">Customer</th><th style="width:13%">From / To</th><th>Consignor / Consignee</th><th class="right" style="width:12%">COD</th></tr>
                 </thead>
                 <tbody>
                     @foreach ($handIn->payments as $n => $payment)
                         <tr>
                             <td>{{ $n + 1 }}</td>
-                            <td>{{ $payment->consignmentNote?->number ?? '—' }}</td>
-                            <td>{{ $payment->quotation?->orderNumber() ?? '—' }}</td>
+                            @php $csn = $payment->consignmentNote; @endphp
+                            <td>{{ $csn?->number ?? '—' }}<br>{{ $payment->quotation?->orderNumber() ?? '' }}</td>
+                            <td>{{ $csn?->issued_at?->format('d/m/Y') ?? $csn?->created_at?->format('d/m/Y') ?? '—' }}</td>
                             <td>{{ $payment->customer?->company_name ?? '—' }}</td>
+                            <td>{{ $csn?->fromLocation?->name ?? '—' }}<br>{{ $csn?->toLocation?->name ?? '—' }}</td>
+                            <td>{{ $csn?->consignor_name ?: '—' }}<br>{{ $csn?->consignee_name ?: '—' }}</td>
                             <td class="right">{{ $rm((float) $payment->amount + (float) $payment->shortage_amount) }}</td>
                         </tr>
                     @endforeach
-                    <tr><td colspan="4" class="right bold">Should hand in ({{ $handIn->csn_count }} CSN{{ $handIn->csn_count > 1 ? 's' : '' }})</td><td class="right bold">{{ $rm($handIn->expected_amount) }}</td></tr>
-                    <tr><td colspan="4" class="right bold">Received</td><td class="right bold">{{ $rm($handIn->received_amount) }}</td></tr>
+                    <tr><td colspan="6" class="right bold">Should hand in ({{ $handIn->csn_count }} CSN{{ $handIn->csn_count > 1 ? 's' : '' }})</td><td class="right bold">{{ $rm($handIn->expected_amount) }}</td></tr>
+                    <tr><td colspan="6" class="right bold">Received</td><td class="right bold">{{ $rm($handIn->received_amount) }}</td></tr>
                     @if ((float) $handIn->shortage_amount > 0)
-                        <tr><td colspan="4" class="right bold">Short · Payment Voucher {{ $handIn->paymentVoucher?->number ?? '—' }}</td><td class="right bold">{{ $rm($handIn->shortage_amount) }}</td></tr>
+                        <tr><td colspan="6" class="right bold">Short · Payment Voucher {{ $handIn->paymentVoucher?->number ?? '—' }}</td><td class="right bold">{{ $rm($handIn->shortage_amount) }}</td></tr>
                     @endif
                 </tbody>
             </table>

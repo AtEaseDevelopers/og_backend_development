@@ -110,6 +110,8 @@ class CodHandInTest extends TestCase
         $page->set('lorryInput.L'.$lorries[0]->id.'.received', (string) ($dueOne - 100))->call('saveHandIn');
         $page->assertSet('scanError', null);
         $this->assertNotNull($page->get('handInPdf'));
+        // the PDF opens; each CSN line has its own date, route and consignor / consignee (client, 22 Dec 2026)
+        $this->get($page->get('handInPdf'))->assertOk()->assertHeader('content-type', 'application/pdf');
 
         $records = CodHandIn::query()->withoutGlobalScopes()->orderBy('id')->get();
         $this->assertCount(2, $records);

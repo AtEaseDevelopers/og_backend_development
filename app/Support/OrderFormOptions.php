@@ -168,6 +168,9 @@ class OrderFormOptions
         $state = [
             // with the customer's Postcode and State at its end when the address does not end with them already
             'customer_address' => \App\Filament\Pages\CreateOrder::addressWithPostcodeState($customer->address, $customer->postcode, $customer->state),
+            // the Postcode and State boxes under the billing address show the customer's own (client, 21 Dec 2026)
+            'customer_postcode' => trim((string) $customer->postcode),
+            'customer_state' => (string) (\App\Support\MalaysiaStates::name($customer->state) ?? ''),
             'consignor_brn' => $customer->brn ?? '',
             // the customer's person in charge: the default PIC, else the first, else the customer's attention / phone
             'attention' => $customer->pics->firstWhere('is_default', true)?->name
@@ -194,11 +197,15 @@ class OrderFormOptions
             if ($defaultAddress) {
                 $state['pickup_location_preset'] = (string) $defaultAddress->id;
                 $state['pickup_location'] = static::formatAddress($defaultAddress);
+                $state['pickup_postcode'] = trim((string) $defaultAddress->postcode);
+                $state['pickup_state'] = (string) (\App\Support\MalaysiaStates::name($defaultAddress->state) ?? '');
             } elseif (filled($customer->address)) {
                 // no saved address: the consignor address starts as the billing address (client, 17 Nov 2026) and
                 // can be typed over
                 $state['pickup_location_preset'] = static::NEW_ADDRESS;
                 $state['pickup_location'] = trim((string) preg_replace('/\s+/', ' ', (string) $customer->address));
+                $state['pickup_postcode'] = $state['customer_postcode'];
+                $state['pickup_state'] = $state['customer_state'];
             }
 
             // the From follows the address (client, 18 Nov 2026), else it stays the branch's
