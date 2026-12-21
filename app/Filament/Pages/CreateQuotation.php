@@ -419,6 +419,8 @@ class CreateQuotation extends CreateOrder
             // the rows whose minimum is not their drop-off type's own (section 3) say what the location's is
             $own = collect($rows)
                 ->reject(fn (int $n) => is_numeric($byType[(string) (($this->pairs[$n]['drop_off_type'] ?? '') ?: 'default')] ?? null))
+                // a per-piece product's minimum is its own, not the location's
+                ->reject(fn (int $n) => $this->perPieceProduct($this->pairs[$n]) !== null)
                 ->map(fn (int $n) => $this->pairs[$n]['items'][0]['special']['drop_off_min_charge'] ?? null)
                 ->map(fn ($value) => is_numeric($value) && (float) $value > 0 ? rtrim(rtrim(number_format((float) $value, 2, '.', ''), '0'), '.') : '')
                 ->unique()->values();
@@ -434,6 +436,35 @@ class CreateQuotation extends CreateOrder
 
         // the one box of section 3 is gone: its amount is on the cards now
         $this->form['drop_off_min_charge'] = '';
+    }
+
+    /** The row's product when its minimum is per piece (Master Data: a cable drum, by its diameter), else null. */
+    public function perPieceProduct(array $pair): ?Uom
+    {
+        $item = (array) (($pair['items'] ?? [])[0] ?? []);
+        [$type, $id] = array_pad(explode(':', (string) ($item['catalog_key'] ?? ''), 2), 2, null);
+        $name = trim((string) ($item['item_name'] ?? ''));
+
+        if ($type !== 'uom' && $name === '') {
+            return null;
+        }
+
+        // only the few products switched to a minimum per piece are looked at
+        return Uom::query()->where('min_charge_per_piece', true)->when($type === 'uom', fn ($q) => $q->whereKey($id), fn ($q) => $q->where('name', $name))->first();
+    }
+
+    /** The price list's minimum per piece of the row's product at its drop-off location and type; null = none. */
+    public function perPieceDefault(array $pair): ?float
+    {
+        $uom = $this->perPieceProduct($pair);
+
+        if (! $uom || blank($pair['to_location_id'] ?? null)) {
+            return null;
+        }
+
+        $row = UomPriceRows::defaultRow($uom->id, (int) $pair['to_location_id'], (string) (($pair['drop_off_type'] ?? '') ?: 'default'), null, today()->toDateString());
+
+        return is_numeric($row['drop_off_min_charge'] ?? null) && (float) $row['drop_off_min_charge'] > 0 ? (float) $row['drop_off_min_charge'] : null;
     }
 
     /** The rows of each drop-off card, in order. @return list<list<int>> */
@@ -465,6 +496,17 @@ class CreateQuotation extends CreateOrder
 
             foreach ($rows as $n) {
                 $this->pairs[$n]['drop_off_min'] = $value;
+
+                // a product whose minimum is per piece (a cable drum): its row keeps the minimum of ONE piece, keyed in
+                // on the row, else the price list's - not the drop-off location's (client, 21 Dec 2026)
+                if ($this->perPieceProduct($this->pairs[$n])) {
+                    if (isset($this->pairs[$n]['items'][0])) {
+                        $keyed = $this->pairs[$n]['per_piece_min'] ?? '';
+                        $this->pairs[$n]['items'][0]['special']['drop_off_min_charge'] = is_numeric($keyed) ? (string) $keyed : (string) ($this->perPieceDefault($this->pairs[$n]) ?? '');
+                    }
+
+                    continue;
+                }
 
                 $own = $byType[(string) (($this->pairs[$n]['drop_off_type'] ?? '') ?: 'default')] ?? null;
 
@@ -742,6 +784,7 @@ class CreateQuotation extends CreateOrder
             'form.drop_off_type_min.*' => 'nullable|numeric|min:0|max:9999999',
             'form.site_min_note.*' => 'nullable|boolean',
             'pairs.*.drop_off_min' => 'nullable|numeric|min:0|max:9999999',
+            'pairs.*.per_piece_min' => 'nullable|numeric|min:0|max:9999999',
             // a quotation has no pickup date box: its rows keep the day they were made, which is in the past when the
             // quotation is edited or duplicated later - the order's "today or later" check failed unseen (user, 8 Dec 2026)
             'pairs.*.pickup_date' => 'nullable',

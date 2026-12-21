@@ -126,10 +126,17 @@ class QuoteExtraCharges
     public static function dropOffMinimums(array $pairs, bool $parts = false): array
     {
         $rows = [];
+        // a product whose minimum is per piece (a cable drum): its amount is the least one piece costs, printed with
+        // the product - not a drop-off minimum of the location (client, 21 Dec 2026)
+        $perPiece = \App\Domains\MasterData\Models\Uom::query()->withoutGlobalScopes()->where('min_charge_per_piece', true)->pluck('id')->map(fn ($id) => 'uom:'.$id)->all();
 
         foreach (array_values($pairs) as $pair) {
             $item = (array) (($pair['items'] ?? [])[0] ?? []);
             $amount = ((array) ($item['special'] ?? []))['drop_off_min_charge'] ?? null;
+
+            if (in_array((string) ($item['catalog_key'] ?? ''), $perPiece, true)) {
+                continue;
+            }
 
             if (is_numeric($amount) && (float) $amount > 0) {
                 $rows[] = [

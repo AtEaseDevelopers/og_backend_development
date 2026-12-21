@@ -317,6 +317,10 @@
                             $byWeight = \App\Domains\MasterData\Models\Uom::query()->where('name', $pairs[$t]['items'][0]['item_name'] ?? '')->first(['priced_per_kg', 'priced_per_ton']);
                             $rateUnit = $byWeight?->priced_per_kg ? ($byWeight->priced_per_ton ? 'ton' : 'kg') : null;
                             $moreTypes = count($product['types']) < count($allTypes);
+                            // a product whose minimum is per piece (a cable drum): the least one piece costs is keyed in
+                            // here, per drop-off type; empty = the price list's, shown grey (client, 21 Dec 2026)
+                            $perPiece = $this->perPieceProduct($pairs[$t]) !== null;
+                            $perPieceDefault = $perPiece ? $this->perPieceDefault($pairs[$t]) : null;
                         @endphp
                         <div class="ow-q-typebox" wire:key="ow-q{{ $oi }}-type-{{ $pair['product_group'] ?? $i }}-{{ $t }}">
                             <div class="ow-q-typebox-head">
@@ -344,6 +348,9 @@
                                         <th>Qty from</th>
                                         <th>Qty to</th>
                                         <th @if ($rateUnit) title="This product is priced by weight: key in the rate per {{ $rateUnit }}. An order's price is its weight × this rate." @endif>Price (RM{{ $rateUnit ? ' per '.$rateUnit : '' }})</th>
+                                        @if ($perPiece)
+                                            <th title="The least ONE piece costs. An order charges weight × rate, or this minimum, whichever is higher, for each piece. Empty = the price list's minimum.">Minimum per piece (RM)</th>
+                                        @endif
                                         <th></th>
                                     </tr>
                                 </thead>
@@ -353,6 +360,9 @@
                                             <td><input type="text" inputmode="decimal" autocomplete="off" aria-label="Quantity from" wire:model.live.debounce.600ms="{{ $typeField }}.special.range_{{ $letter }}_from" class="ow-input" x-on:input="{{ $decimalOnly }}"></td>
                                             <td><input type="text" inputmode="decimal" autocomplete="off" aria-label="Quantity to" wire:model.live.debounce.600ms="{{ $typeField }}.special.range_{{ $letter }}_to" class="ow-input" placeholder="and above" x-on:input="{{ $decimalOnly }}"></td>
                                             <td><input type="text" inputmode="decimal" autocomplete="off" aria-label="Price for this range" wire:model.live.debounce.600ms="{{ $typeField }}.special.range_{{ $letter }}_price" class="ow-input" x-on:input="{{ $decimalOnly }}"></td>
+                                            @if ($perPiece && $rn === 0)
+                                                <td rowspan="{{ $shown }}" style="vertical-align:top"><input type="text" inputmode="decimal" autocomplete="off" aria-label="Minimum per piece" wire:model.live.debounce.600ms="{{ $typeRow }}.per_piece_min" class="ow-input" placeholder="{{ $perPieceDefault !== null ? number_format($perPieceDefault, 2) : 'None' }}" x-on:input="{{ $decimalOnly }}"></td>
+                                            @endif
                                             <td>
                                                 @if ($rn === $shown - 1 && $shown > 1)
                                                     <button type="button" wire:click="inOrder({{ $oi }}, 'removeRange', {{ $t }})" class="ow-icon-btn" title="Remove this quantity row" aria-label="Remove this quantity row">✕</button>

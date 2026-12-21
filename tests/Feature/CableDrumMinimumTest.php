@@ -45,4 +45,62 @@ class CableDrumMinimumTest extends TestCase
         $this->assertSame(17.0, $tier($other, 50)->unitPriceFor(1, 100));
         $this->assertNull(MeasurementBand::pickFromValues(['length' => '', 'weight' => 400], collect([$other])));
     }
+
+    /**
+     * The quotation keys the minimum per piece on the drum's price row (client, 21 Dec 2026): empty = the price
+     * list's; it prints under the product, is not a drop-off minimum of the location, and is the accepted special
+     * price's minimum per drum.
+     */
+    public function test_a_quotation_keys_the_minimum_per_piece_of_a_drum(): void
+    {
+        $this->seed();
+        \App\Support\Permissions::flush();
+        $kl = \App\Domains\MasterData\Models\Branch::query()->where('code', 'KL')->firstOrFail();
+        $company = \App\Domains\MasterData\Models\Company::query()->where('branch_id', $kl->id)->firstOrFail();
+        $customer = \App\Domains\MasterData\Models\Customer::query()->where('company_id', $company->id)->firstOrFail();
+        $to = Location::query()->firstOrCreate(['name' => 'Klang'], ['code' => 'KLANG', 'is_active' => true]);
+        $drum = Uom::query()->create([
+            'branch_id' => $kl->id, 'code' => 'TD_Q', 'name' => 'Test Drum · L 89–119 cm', 'category' => Uom::ITEM, 'sub_category' => 'Test Cable', 'base_item' => 'Test Drum', 'is_active' => true,
+            'min_length' => 89, 'max_length' => 119, 'priced_per_kg' => true, 'priced_per_ton' => true, 'min_charge_per_piece' => true,
+        ]);
+        UomRateTier::query()->create(['uom_id' => $drum->id, 'location_id' => $to->id, 'min_qty' => 1, 'price' => 190, 'drop_off_min_charge' => 70]);
+
+        $this->actingAs(\App\Models\User::query()->where('is_hq', true)->firstOrFail(), 'web');
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('admin'));
+        \Filament\Facades\Filament::setTenant($company);
+
+        $item = 'orders.0.pairs.0.items.0';
+        $page = \Livewire\Livewire::test(\App\Filament\Pages\CreateQuotation::class)
+            ->set('orders.0.form.party', 'customer:'.$customer->id)
+            ->set("{$item}.kind", Uom::ITEM)
+            ->set("{$item}.sub_category", 'Test Cable')
+            ->set("{$item}.catalog_key", 'uom:'.$drum->id)
+            ->set('orders.0.pairs.0.to_location_id', (string) $to->id)
+            ->set("{$item}.special.range_a_from", '1')
+            ->set("{$item}.special.range_a_price", '190')
+            // the column is there; empty, the row carries the price list's RM 70
+            ->assertSee('Minimum per piece (RM)')
+            ->assertSet("{$item}.special.drop_off_min_charge", '70')
+            // the location's drop-off minimum is not the drum's
+            ->set('orders.0.pairs.0.drop_off_min', '30')
+            ->assertSet("{$item}.special.drop_off_min_charge", '70')
+            ->set('orders.0.pairs.0.per_piece_min', '100')
+            ->assertSet("{$item}.special.drop_off_min_charge", '100')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $quote = \App\Domains\Quotation\Models\Quote::query()->latest('id')->firstOrFail();
+        $this->assertSame('100', (string) $quote->pairs[0]['items'][0]['special']['drop_off_min_charge']);
+        // not a "Minimum drop-off charge" line; a line under the product's prices on the PDF
+        $this->assertSame([], \App\Support\QuoteExtraCharges::dropOffMinimums((array) $quote->pairs));
+        $tables = (new \ReflectionMethod(\App\Http\Controllers\Admin\QuotePdfController::class, 'rateTables'))->invoke(app(\App\Http\Controllers\Admin\QuotePdfController::class), $quote);
+        $rows = collect($tables['groups'][0]['rows'])->pluck('prices', 'label');
+        $this->assertSame('RM 100.00', preg_replace('/\s+/', ' ', trim((string) collect($rows['MINIMUM CHARGE PER DRUM'])->first())));
+
+        // accepted: the customer's special price never charges a drum less than RM 100
+        app(\App\Domains\Quotation\Actions\AcceptQuote::class)->execute($quote, 'Mr Tan');
+        $special = UomRateTier::query()->where('uom_id', $drum->id)->whereNotNull('customer_code')->firstOrFail()->load('uom');
+        $this->assertSame(100.0, $special->unitPriceFor(1, 200));
+        $this->assertSame(285.0, $special->unitPriceFor(1, 1500));
+    }
 }

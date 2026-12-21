@@ -200,7 +200,7 @@ class QuotePdfController
         $uoms = \App\Domains\MasterData\Models\Uom::query()->withoutGlobalScopes()
             ->whereIn('id', collect($quote->pairs)->flatMap(fn ($pair) => collect($pair['items'] ?? [])->pluck('catalog_key'))
                 ->map(fn ($key) => (int) (explode(':', (string) $key, 2)[1] ?? 0))->filter()->all())
-            ->get(['id', 'name', 'category', 'sub_category'])->keyBy('id');
+            ->get(['id', 'name', 'category', 'sub_category', 'min_charge_per_piece'])->keyBy('id');
         $columns = [];
         $groups = [];
         $lorry = [];
@@ -249,6 +249,14 @@ class QuotePdfController
                 // with several quantity ranges (user, 9 Dec 2026; one line before)
                 foreach ($ranges as $range) {
                     $groups[$label][$this->quantityLabel(max(1.0, (float) $range[0]), $range[1], $unit)][$destination][] = [$range[2], $range[3] ?? null];
+                }
+
+                // a product whose minimum is per piece (a cable drum): the least one piece costs, a line under its
+                // prices - "MINIMUM CHARGE PER DRUM  RM 70.00" (client, 21 Dec 2026)
+                $perPiece = ((array) ($item['special'] ?? []))['drop_off_min_charge'] ?? null;
+
+                if ($uom?->min_charge_per_piece && is_numeric($perPiece) && (float) $perPiece > 0) {
+                    $groups[$label]['MINIMUM CHARGE PER '.(str_contains($name, 'DRUM') ? 'DRUM' : 'PIECE')][$destination][] = [(float) $perPiece, null];
                 }
 
                 // the product's drop-off minimum is a line under the tables (client, 9 Dec 2026; a row under the
