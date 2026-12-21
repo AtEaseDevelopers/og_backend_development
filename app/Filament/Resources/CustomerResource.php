@@ -75,6 +75,7 @@ class CustomerResource extends Resource
                         Infolists\Components\TextEntry::make('brn')->label('Company registration no.')->placeholder('—'),
                         Infolists\Components\TextEntry::make('address')->label('Billing address')->placeholder('—'),
                         Infolists\Components\TextEntry::make('postcode')->label('Postcode')->placeholder('—'),
+                        Infolists\Components\TextEntry::make('state')->label('State')->placeholder('—'),
                         // the attention list: "name · phone", the default first (row 1 = Attention and Phone 1, row 2 = Phone 2)
                         Infolists\Components\TextEntry::make('pic_list')->label('Attention & phone')
                             ->state(fn (Customer $record) => $record->pics()->orderByDesc('is_default')->orderBy('id')->get()
@@ -300,7 +301,7 @@ class CustomerResource extends Resource
             default => [],
         });
         // the card's own order; a field the card does not list (email notifications, portal approved) comes after
-        $order = array_flip(['code', 'default_order_type', 'company_name', 'brn', 'address', 'postcode', 'pics', 'mobile', 'email', 'gst_no',
+        $order = array_flip(['code', 'default_order_type', 'company_name', 'brn', 'address', 'postcode', 'state', 'pics', 'mobile', 'email', 'gst_no',
             'sst_registration_no', 'tax_type', 'tin', 'msic_code', 'msic_code_2', 'msic_code_3', 'status', 'salesperson_id']);
         $name = fn ($field): string => method_exists($field, 'getName') ? (string) $field->getName() : '';
         // the heading over the attention rows carries their style: kept with them, not shown (the card's CSS)

@@ -360,7 +360,7 @@ class CreateOrder extends Page
             'label' => ($party->customer?->code ? $party->customer->code.' — ' : '').$party->name
                 .collect([$party->pic_name, $party->location?->name])->filter()->map(fn ($part) => ' · '.$part)->implode(''),
             'tag' => $party->isFromCustomer() ? 'Customer' : '',
-            'sub' => (string) $party->address,
+            'sub' => $party->fullAddress(),
         ];
         $tagged = $customerId ? $parties->filter(fn (ConsignorConsignee $party) => $party->customers->contains('id', $customerId)) : collect();
 
@@ -2032,7 +2032,7 @@ class CreateOrder extends Page
                     'name' => (string) $party->name,
                     'pic_name' => (string) $party->pic_name,
                     'pic_phone' => (string) $party->phone,
-                    'location' => (string) $party->address,
+                    'location' => $party->fullAddress(),
                     // its To, found as Consignee 1's: the area named in the address, else the consignee's saved area
                     'location_id' => (string) (OrderFormOptions::areaIdFromAddress($party->address, CurrentCompany::branch()?->code, destination: true)
                         ?? ($party->location_id ?: '')),
@@ -2072,7 +2072,7 @@ class CreateOrder extends Page
                 // only on a Pickup (a Customer Drop Off keeps the store's From)
                 if (filled($party->address)) {
                     $pair['pickup_preset'] = OrderFormOptions::NEW_ADDRESS;
-                    $pair['pickup_location'] = (string) $party->address;
+                    $pair['pickup_location'] = $party->fullAddress();
                 }
 
                 if (($pair['service_type'] ?? '') !== ServiceType::Store->value && $party->location_id) {
@@ -2098,7 +2098,7 @@ class CreateOrder extends Page
 
             if ($deliver && filled($party->address)) {
                 $pair['drop_off_preset'] = OrderFormOptions::NEW_ADDRESS;
-                $pair['drop_off_location'] = (string) $party->address;
+                $pair['drop_off_location'] = $party->fullAddress();
             }
 
             // the To: the area named in the consignee's address (user, 10 Dec 2026: an address in Sungai Buloh
@@ -3193,6 +3193,10 @@ class CreateOrder extends Page
                     \Filament\Forms\Components\TextInput::make('phone')->label('Telephone number')->tel()->required()->maxLength(50),
                 ]),
                 \Filament\Forms\Components\Textarea::make('address')->label('Address')->required()->rows(2),
+                \Filament\Forms\Components\Grid::make(2)->schema([
+                    \Filament\Forms\Components\TextInput::make('postcode')->label('Postcode')->maxLength(20),
+                    \Filament\Forms\Components\Select::make('state')->label('State')->options(array_combine(\App\Support\MalaysiaStates::ALL, \App\Support\MalaysiaStates::ALL))->formatStateUsing(fn ($state) => \App\Support\MalaysiaStates::name($state))->native(false),
+                ]),
                 \Filament\Forms\Components\Select::make('location_id')
                     ->label('Area (price list location)')
                     ->options(fn () => Location::query()->orderBy('name')->pluck('name', 'id')->all())
@@ -3214,6 +3218,8 @@ class CreateOrder extends Page
                     'pic_name' => $data['pic_name'] ?? null,
                     'phone' => $data['phone'] ?? null,
                     'address' => $data['address'] ?? null,
+                    'postcode' => $data['postcode'] ?? null,
+                    'state' => $data['state'] ?? null,
                     'location_id' => $data['location_id'] ?? null,
                     'is_active' => true,
                 ]);
@@ -3701,7 +3707,11 @@ class CreateOrder extends Page
     public static function addressWithPostcodeState(mixed $address, mixed $postcode, mixed $state): string
     {
         $address = trim((string) $address);
-        $tail = trim(trim((string) $postcode).' '.(\App\Support\MalaysiaStates::name(is_string($state) ? $state : null) ?? ''));
+        // a part the address names already is not written again ("..., 43000 Kajang, Selangor")
+        $tail = trim(implode(' ', array_filter(
+            [trim((string) $postcode), (string) (\App\Support\MalaysiaStates::name(is_string($state) ? $state : null) ?? '')],
+            fn (string $part) => $part !== '' && ! str_contains(mb_strtolower($address), mb_strtolower($part)),
+        )));
 
         if ($tail === '' || ($address !== '' && str_ends_with(mb_strtolower($address), mb_strtolower($tail)))) {
             return $address;

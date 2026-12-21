@@ -53,7 +53,10 @@ class Customer extends Model
                 && trim((string) $customer->address) !== static::addressLine($customer->address_street, $customer->postcode, $customer->city, $customer->state)) {
                 $customer->address_street = null;
                 $customer->city = null;
-                $customer->state = null;
+                // a State chosen on Master Data in the same save stays
+                if (! $customer->isDirty('state')) {
+                    $customer->state = null;
+                }
             }
 
             if ($customer->isDirty('default_order_type') && in_array($customer->default_order_type, ['cash', 'term', 'cod'], true)) {

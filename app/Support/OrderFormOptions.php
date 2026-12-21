@@ -166,7 +166,8 @@ class OrderFormOptions
         }
 
         $state = [
-            'customer_address' => $customer->address ?? '',
+            // with the customer's Postcode and State at its end when the address does not end with them already
+            'customer_address' => \App\Filament\Pages\CreateOrder::addressWithPostcodeState($customer->address, $customer->postcode, $customer->state),
             'consignor_brn' => $customer->brn ?? '',
             // the customer's person in charge: the default PIC, else the first, else the customer's attention / phone
             'attention' => $customer->pics->firstWhere('is_default', true)?->name

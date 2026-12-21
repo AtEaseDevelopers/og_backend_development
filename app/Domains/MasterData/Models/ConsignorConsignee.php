@@ -19,7 +19,7 @@ class ConsignorConsignee extends Model
 
     public const TYPES = ['consignor' => 'Consignor', 'consignee' => 'Consignee', 'both' => 'Consignor & consignee'];
 
-    protected $fillable = ['company_id', 'customer_id', 'name', 'type', 'address', 'pic_name', 'phone', 'location_id', 'is_active'];
+    protected $fillable = ['company_id', 'customer_id', 'name', 'type', 'address', 'postcode', 'state', 'pic_name', 'phone', 'location_id', 'is_active'];
 
     protected function casts(): array
     {
@@ -40,6 +40,12 @@ class ConsignorConsignee extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /** The address with its Postcode and State at the end ("..., 43000 Selangor"), as an order keeps it. */
+    public function fullAddress(): string
+    {
+        return \App\Filament\Pages\CreateOrder::addressWithPostcodeState($this->address, $this->postcode, $this->state);
     }
 
     public function isFromCustomer(): bool
@@ -67,6 +73,8 @@ class ConsignorConsignee extends Model
         foreach ([
             'name' => $customer->company_name,
             'address' => filled($address) ? $address : null,
+            'postcode' => $customer->postcode,
+            'state' => $customer->state,
             'pic_name' => filled($customer->attention) ? $customer->attention : $pic?->name,
             'phone' => filled($customer->phone) ? $customer->phone : $pic?->phone,
         ] as $field => $fromCustomer) {
@@ -117,7 +125,8 @@ class ConsignorConsignee extends Model
             ->filter(fn (self $party) => static::plain($party->name) === static::plain($name))
             ->values();
 
-        $party = $sameName->first(fn (self $party) => static::plain($party->address) === static::plain($address))
+        // the order keeps the address with the record's postcode and state at its end: the same address
+        $party = $sameName->first(fn (self $party) => in_array(static::plain($address), [static::plain($party->address), static::plain($party->fullAddress())], true))
             ?? $sameName->first(fn (self $party) => blank($party->address));
 
         if (! $party) {
