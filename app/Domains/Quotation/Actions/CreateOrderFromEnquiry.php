@@ -36,6 +36,12 @@ class CreateOrderFromEnquiry
     /** Charge lines of a record (not products); "Minimum charge" is added by QuotationMatrix::sync itself. */
     public const CHARGE_LINES = ['Pickup charge', 'Drop-off charge', 'Other charges', OrderMinimumCharge::LINE, OrderMinimumCharge::EXTRA_LINE];
 
+    /** A charge line, not a product: one of the names above, or a line with a charge type (an extra charge such as Forklift). */
+    public static function isCharge(mixed $line): bool
+    {
+        return filled(data_get($line, 'charge_type')) || in_array(trim((string) data_get($line, 'item_name')), self::CHARGE_LINES, true);
+    }
+
     public function __construct(
         private DocumentNumberingService $numbering,
         private QuotationMatrix $matrix,
@@ -152,6 +158,8 @@ class CreateOrderFromEnquiry
                         'service_type' => $serviceType,
                         // below the minimum charge, approved (user, 19 Dec 2026)
                         ...(! empty($pair['no_minimum']) ? ['no_minimum' => true] : []),
+                        // forklift, manpower ... keyed on the order (client, 21 Dec 2026)
+                        ...((\App\Support\OrderMinimumCharge::cleanCharges($pair['extra_charges'] ?? [])) !== [] ? ['extra_charges' => \App\Support\OrderMinimumCharge::cleanCharges($pair['extra_charges'])] : []),
                     ]],
                     // files of the whole order (enquiry) plus the photos of this consignor & consignee block
                     'attachments' => collect($enquiry->attachments ?? [])->pluck('path')
@@ -275,6 +283,7 @@ class CreateOrderFromEnquiry
                 'location_name' => $toLocationId === null ? $location?->name : null,
                 'drop_off_type' => $destination['drop_off_type'] ?? null,
                 'no_minimum' => ! empty($destination['no_minimum']),
+                'extra_charges' => \App\Support\OrderMinimumCharge::cleanCharges($destination['extra_charges'] ?? []),
                 'service_type' => $destination['service_type'] ?? null,
                 'expected_delivery_date' => $destination['expected_delivery_date'] ?? null,
                 'customer_do_number' => $destination['customer_do_number'] ?? null,

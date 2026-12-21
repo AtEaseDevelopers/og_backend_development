@@ -636,7 +636,7 @@ class OrderListingData
 
     private function linesSummary(Collection $lines): string
     {
-        $distinct = $lines->reject(fn ($line) => in_array($line->item_name, CreateOrderFromEnquiry::CHARGE_LINES, true))->unique('item_name');
+        $distinct = $lines->reject(fn ($line) => CreateOrderFromEnquiry::isCharge($line))->unique('item_name');
 
         if ($distinct->isEmpty()) {
             return 'No items yet';

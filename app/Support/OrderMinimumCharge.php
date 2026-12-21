@@ -25,6 +25,20 @@ class OrderMinimumCharge
      */
     public const EXTRA_LINE = 'Extra drop-off charge';
 
+    /**
+     * Extra charges of an order record (client, 21 Dec 2026: forklift, manpower ... no fixed amount, keyed on the
+     * order): a name and an amount each. Added on top of the record, never counted towards its minimum charge.
+     *
+     * @return list<array{name: string, amount: float}>
+     */
+    public static function cleanCharges(mixed $charges): array
+    {
+        return collect(is_array($charges) ? $charges : [])
+            ->filter(fn ($c) => is_array($c) && filled($c['name'] ?? null) && is_numeric($c['amount'] ?? null) && (float) $c['amount'] > 0)
+            ->map(fn (array $c) => ['name' => mb_substr(trim((string) $c['name']), 0, 60), 'amount' => round((float) $c['amount'], 2)])
+            ->values()->all();
+    }
+
     private const LABELS = [
         'pickup' => 'Pick-up minimum',
         'construction' => 'Construction site minimum',

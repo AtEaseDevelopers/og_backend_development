@@ -595,8 +595,8 @@ class OrderDetailData
 
         $editable = $order->status->isEditable() && $order->isLatestVersion();
         $columns = $order->destinations->sortBy('sequence')->pluck('consignee_name')->values()->all();
-        $charges = $order->lines->filter(fn ($l) => in_array($l->item_name, CreateOrderFromEnquiry::CHARGE_LINES, true));
-        $itemLines = $order->lines->reject(fn ($l) => in_array($l->item_name, CreateOrderFromEnquiry::CHARGE_LINES, true));
+        $charges = $order->lines->filter(fn ($l) => CreateOrderFromEnquiry::isCharge($l));
+        $itemLines = $order->lines->reject(fn ($l) => CreateOrderFromEnquiry::isCharge($l));
         $destinationById = $order->destinations->keyBy('id');
 
         $rows = $itemLines->map(function ($line) use ($destinationById, $order) {
@@ -695,7 +695,7 @@ class OrderDetailData
 
         $rows = [];
         foreach ($order->lines as $line) {
-            if (in_array($line->item_name, CreateOrderFromEnquiry::CHARGE_LINES, true)) {
+            if (CreateOrderFromEnquiry::isCharge($line)) {
                 continue;
             }
 

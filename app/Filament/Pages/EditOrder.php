@@ -420,6 +420,7 @@ class EditOrder extends CreateOrder
                 'drop_off_type' => \App\Support\DropOffTypes::value((string) $type),
                 'no_minimum' => ! empty(collect($q->destination_types ?? [])->first()['no_minimum'] ?? null),
                 'no_minimum_saved' => ! empty(collect($q->destination_types ?? [])->first()['no_minimum'] ?? null),
+                'extra_charges' => \App\Support\OrderMinimumCharge::cleanCharges(collect($q->destination_types ?? [])->first()['extra_charges'] ?? []),
                 'existing_photos' => $this->recordPhotos($q, $enquiry),
                 'instructions' => UpdateOrderRecords::instructionsFromNotes($q->notes),
                 'admin_notes' => (string) ($q->admin_notes ?? ''),
@@ -537,6 +538,7 @@ class EditOrder extends CreateOrder
                 'drop_off_type' => \App\Support\DropOffTypes::value((string) ($d['drop_off_type'] ?? '')),
                 'no_minimum' => ! empty($d['no_minimum']),
                 'no_minimum_saved' => ! empty($d['no_minimum']),
+                'extra_charges' => \App\Support\OrderMinimumCharge::cleanCharges($d['extra_charges'] ?? []),
                 // photos saved for this block on the order form before photos were kept per product (shown read-only)
                 'existing_photos' => $this->photoList(array_values(array_filter($d['attachments'] ?? [], 'is_array'))),
                 'instructions' => (string) (array_key_exists('instructions', $d) ? ($d['instructions'] ?? '') : ($i === 0 ? ($enquiry->special_requirements ?? '') : '')),

@@ -631,6 +631,14 @@ class CreateQuotation extends CreateOrder
             $this->applyFormUpdate($value, $key);
         }
 
+        // the first pickup set back to "Select" stays empty (client, 21 Dec 2026: a pickup chosen by accident could not be
+        // removed - pushPickup filled it again from the rows)
+        if ($key === 'pickups.0.location_id' && blank($value)) {
+            foreach ($this->pairs as &$pair) {
+                $pair['from_location_id'] = '';
+            }
+            unset($pair);
+        }
 
         $this->pushPickup();
         $this->pushDropOffMinimum();

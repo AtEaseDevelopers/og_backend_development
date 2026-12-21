@@ -739,7 +739,9 @@ class OrderDetail extends Page
             $items += $line;
         }
 
-        $charges = (float) ($this->pricing['pickup_charge'] ?: 0) + (float) ($this->pricing['drop_off_charge'] ?: 0) + (float) ($this->pricing['other_charges'] ?: 0);
+        $charges = (float) ($this->pricing['pickup_charge'] ?: 0) + (float) ($this->pricing['drop_off_charge'] ?: 0) + (float) ($this->pricing['other_charges'] ?: 0)
+            // forklift, manpower ... keyed on the order form (client, 21 Dec 2026): kept as they are by the save
+            + array_sum(array_column(\App\Support\OrderMinimumCharge::cleanCharges(collect($this->order()?->destination_types ?? [])->first()['extra_charges'] ?? []), 'amount'));
         // SST for a customer ticked "Charge SST" (user, 3 Nov 2026)
         $sst = \App\Support\QuotationMatrix::sstFor($this->order()?->customer, $items + $charges);
 

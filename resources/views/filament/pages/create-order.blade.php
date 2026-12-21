@@ -1173,6 +1173,22 @@
                         <strong>+ RM {{ number_format($minimum['top_up'], 2) }}</strong>
                     </div>
                 @endif
+                {{-- extra charges (client, 21 Dec 2026: forklift, manpower ... no fixed amount): a name, chosen or typed,
+                     and an amount each; on top of the record, not counted towards the minimum charge --}}
+                @unless ($isQuote)
+                    <div class="ow-field" style="margin-top:.6rem" wire:key="ow-o{{ $oi }}-pair-{{ $i }}-extra">
+                        <label>Extra charges <span class="ow-note">· forklift, manpower ... added on top, not counted in the minimum charge</span></label>
+                        @foreach (($pair['extra_charges'] ?? []) as $x => $charge)
+                            <div style="display:flex;gap:.4rem;margin-bottom:.3rem;align-items:center" wire:key="ow-o{{ $oi }}-pair-{{ $i }}-extra-{{ $x }}">
+                                <input type="text" list="ow-extra-charge-names" maxlength="60" class="ow-input" style="flex:1 1 12rem" placeholder="Choose or type: Forklift, Manpower ..." aria-label="Extra charge {{ $x + 1 }}" wire:model.blur="orders.{{ $oi }}.pairs.{{ $i }}.extra_charges.{{ $x }}.name" @disabled($locked)>
+                                <span class="ow-note">RM</span><input type="number" min="0" step="0.01" class="ow-input" style="flex:0 0 8rem;text-align:right" placeholder="0.00" aria-label="Amount of extra charge {{ $x + 1 }}" wire:model.live.debounce.500ms="orders.{{ $oi }}.pairs.{{ $i }}.extra_charges.{{ $x }}.amount" @disabled($locked)>
+                                @unless ($locked)<button type="button" class="ow-btn-link" wire:click="inOrder({{ $oi }}, 'removeExtraCharge', {{ $i }}, {{ $x }})">Remove</button>@endunless
+                            </div>
+                        @endforeach
+                        @unless ($locked)<button type="button" class="ow-btn-link" wire:click="inOrder({{ $oi }}, 'addExtraCharge', {{ $i }})">+ Add extra charge</button>@endunless
+                        <datalist id="ow-extra-charge-names"><option value="Forklift"><option value="Manpower"><option value="Crane"><option value="Waiting time"></datalist>
+                    </div>
+                @endunless
                 {{-- below the minimum charge, approved by a director (user, 19 Dec 2026): who holds
                      "orders.below_minimum" takes the minimum charge off this block --}}
                 @if ($minimum && ((float) $minimum['top_up'] > 0 || (float) ($minimum['waived'] ?? 0) > 0) && ($this->canWaiveMinimum() || (float) ($minimum['waived'] ?? 0) > 0))
@@ -1271,7 +1287,7 @@
                                 <th>Consignor &amp; consignee</th>
                                 <th>Payment term</th>
                                 <th class="ow-num">Products</th>
-                                <th class="ow-num">Minimum charge</th>
+                                <th class="ow-num">Minimum / extra charges</th>
                                 <th class="ow-num">SST</th>
                                 <th class="ow-num">Total</th>
                                 @unless ($isQuote)<th>Payment</th>@endunless

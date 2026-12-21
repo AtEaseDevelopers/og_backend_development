@@ -907,7 +907,7 @@ class CreateOrder extends Page
     /** A button of order n (add / remove a block or product, consignor quick actions, remove a photo). */
     public function inOrder(int $index, string $method, mixed ...$arguments): void
     {
-        $allowed = ['addPair', 'removePair', 'addItem', 'removeItem', 'clearConsignor', 'useCustomerAsConsignor', 'removePhoto', 'addStop', 'removeStop', 'addPic', 'removePic', 'usePicList', 'addStopPic', 'removeStopPic', 'addDropPic', 'removeDropPic'];
+        $allowed = ['addPair', 'removePair', 'addItem', 'removeItem', 'addExtraCharge', 'removeExtraCharge', 'clearConsignor', 'useCustomerAsConsignor', 'removePhoto', 'addStop', 'removeStop', 'addPic', 'removePic', 'usePicList', 'addStopPic', 'removeStopPic', 'addDropPic', 'removeDropPic'];
 
         if (! in_array($method, $allowed, true) || ! isset($this->orders[$index])) {
             return;
@@ -1034,7 +1034,7 @@ class CreateOrder extends Page
 
         foreach ($this->pairs as $i => $pair) {
             $products = round(array_sum($totals['lines'][$i] ?? []), 2);
-            $minimum = round((float) ($totals['minimums'][$i]['top_up'] ?? 0) + (float) ($totals['minimums'][$i]['extra_total'] ?? 0), 2);
+            $minimum = round((float) ($totals['minimums'][$i]['top_up'] ?? 0) + (float) ($totals['minimums'][$i]['extra_total'] ?? 0) + (float) ($totals['extras'][$i] ?? 0), 2);
             $tax = round((float) ($totals['taxes'][$i] ?? 0), 2);
             $rows[] = [
                 'parties' => trim((string) ($pair['consignor_name'] ?? '')).' → '.trim((string) ($pair['consignee_name'] ?? '')),
@@ -1046,7 +1046,7 @@ class CreateOrder extends Page
             ];
 
             if (($pair['order_type'] ?? '') === OrderType::Cash->value) {
-                $cash += array_sum($totals['lines'][$i] ?? []) + (float) ($totals['minimums'][$i]['top_up'] ?? 0) + (float) ($totals['minimums'][$i]['extra_total'] ?? 0) + (float) ($totals['taxes'][$i] ?? 0);
+                $cash += array_sum($totals['lines'][$i] ?? []) + (float) ($totals['minimums'][$i]['top_up'] ?? 0) + (float) ($totals['minimums'][$i]['extra_total'] ?? 0) + (float) ($totals['extras'][$i] ?? 0) + (float) ($totals['taxes'][$i] ?? 0);
             }
         }
 
@@ -1654,6 +1654,8 @@ class CreateOrder extends Page
             'drop_off_type' => DropOffType::Default->value,
             // below the minimum charge, approved by a director (user, 19 Dec 2026): no "Minimum charge" line
             'no_minimum' => false,
+            // forklift, manpower ... a name and an amount each (client, 21 Dec 2026)
+            'extra_charges' => [],
             // Deliver (to the consignee's address) or Store (to one of the company's stores, the customer collects), user 27 Oct 2026
             'consignee_mode' => 'deliver',
             'consignee_store_id' => '',
@@ -2792,6 +2794,17 @@ class CreateOrder extends Page
         $this->photoUploads = [];
     }
 
+    public function addExtraCharge(int $index): void
+    {
+        $this->pairs[$index]['extra_charges'][] = ['name' => '', 'amount' => null];
+    }
+
+    public function removeExtraCharge(int $index, int $chargeIndex): void
+    {
+        unset($this->pairs[$index]['extra_charges'][$chargeIndex]);
+        $this->pairs[$index]['extra_charges'] = array_values($this->pairs[$index]['extra_charges'] ?? []);
+    }
+
     public function addItem(int $index): void
     {
         $this->pairs[$index]['items'][] = $this->itemTemplate();
@@ -3366,6 +3379,7 @@ class CreateOrder extends Page
     {
         $lines = [];
         $minimums = [];
+        $extras = [];
         $total = 0.0;
         $topUps = 0.0;
 
@@ -3380,6 +3394,9 @@ class CreateOrder extends Page
             $minimums[$i] = $this->pairMinimum($i, $lines[$i] ?? []);
             // the minimum charge top-up and the extra drop-off charge (user, 10 Nov 2026)
             $topUps += (float) ($minimums[$i]['top_up'] ?? 0) + (float) ($minimums[$i]['extra_total'] ?? 0);
+            // forklift, manpower ... on top, outside the minimum (client, 21 Dec 2026)
+            $extras[$i] = round(array_sum(array_column(OrderMinimumCharge::cleanCharges($pair['extra_charges'] ?? []), 'amount')), 2);
+            $topUps += $extras[$i];
         }
 
         // SST (user, 3 Nov 2026): on each record's products and top-up, for a customer ticked "Charge SST"
@@ -3388,11 +3405,11 @@ class CreateOrder extends Page
         $tax = 0.0;
 
         foreach ($this->pairs as $i => $pair) {
-            $taxes[$i] = \App\Support\QuotationMatrix::sstFor($customer, array_sum($lines[$i] ?? []) + (float) ($minimums[$i]['top_up'] ?? 0) + (float) ($minimums[$i]['extra_total'] ?? 0));
+            $taxes[$i] = \App\Support\QuotationMatrix::sstFor($customer, array_sum($lines[$i] ?? []) + (float) ($minimums[$i]['top_up'] ?? 0) + (float) ($minimums[$i]['extra_total'] ?? 0) + (float) ($extras[$i] ?? 0));
             $tax += $taxes[$i];
         }
 
-        return ['items' => round($total, 2), 'minimum' => round($topUps, 2), 'sst' => round($tax, 2), 'total' => round($total + $topUps + $tax, 2), 'lines' => $lines, 'minimums' => $minimums, 'taxes' => $taxes];
+        return ['items' => round($total, 2), 'minimum' => round($topUps, 2), 'sst' => round($tax, 2), 'total' => round($total + $topUps + $tax, 2), 'lines' => $lines, 'minimums' => $minimums, 'taxes' => $taxes, 'extras' => $extras];
     }
 
     /**
@@ -3621,6 +3638,7 @@ class CreateOrder extends Page
             'drop_off_location' => $text($pair['drop_off_location'] ?? null),
             'drop_off_type' => ($pair['drop_off_type'] ?? '') ?: DropOffType::Default->value,
             'no_minimum' => $this->noMinimumOf($pair),
+            'extra_charges' => OrderMinimumCharge::cleanCharges($pair['extra_charges'] ?? []),
             // the block's own payment term (Cash / COD / Credit / Term)
             'order_type' => ($pair['order_type'] ?? '') ?: ($this->form['order_type'] ?? null),
             'customer_do_number' => $text($pair['customer_do_number'] ?? null),
