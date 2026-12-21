@@ -65,8 +65,29 @@ class CreditNoteResource extends Resource
                         'failed' => 'danger',
                         default => 'gray',
                     }),
+                // AC Sync: the AutoCount Credit Note DocNo once created, else Not synced / Queued / Failed.
+                Tables\Columns\TextColumn::make('autocount_sync_status')->label('AC Sync')->badge()
+                    ->formatStateUsing(fn ($state, CreditNote $record) => filled($record->autocount_doc_no)
+                        ? $record->autocount_doc_no
+                        : ucfirst(str_replace('_', ' ', (string) $state)))
+                    ->color(fn ($state) => match ($state) {
+                        'synced' => 'success',
+                        'queued' => 'warning',
+                        'failed' => 'danger',
+                        default => 'gray',
+                    }),
             ])
             ->defaultSort('id', 'desc')
+            ->filters([
+                Tables\Filters\SelectFilter::make('autocount_sync_status')
+                    ->label('AC Sync')
+                    ->options([
+                        'not_synced' => 'Not synced',
+                        'queued' => 'Queued',
+                        'synced' => 'Synced',
+                        'failed' => 'Failed',
+                    ]),
+            ])
             ->actions([
                 Tables\Actions\Action::make('pdf')
                     ->label('PDF')
@@ -84,6 +105,23 @@ class CreditNoteResource extends Resource
                             ? Notification::make()->title('Sent to LHDN')->success()->send()
                             : Notification::make()->title('LHDN did not accept it')->danger()->send();
                     }),
+            ])
+            ->bulkActions([
+                // Queue credit notes so the plugin creates an AutoCount Credit Note crediting the original invoice.
+                Tables\Actions\BulkAction::make('queueAutoCount')
+                    ->label('Queue for AutoCount')
+                    ->icon('heroicon-o-arrow-up-on-square-stack')
+                    ->color('info')
+                    ->requiresConfirmation()
+                    ->action(function (\Illuminate\Database\Eloquent\Collection $records) {
+                        $records->each(fn (CreditNote $record) => $record->forceFill(['autocount_sync_status' => 'queued'])->save());
+
+                        Notification::make()
+                            ->title($records->count().' credit note(s) queued for AutoCount sync.')
+                            ->success()
+                            ->send();
+                    })
+                    ->deselectRecordsAfterCompletion(),
             ]);
     }
 

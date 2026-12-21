@@ -21,7 +21,7 @@ class Invoice extends Model
     protected $fillable = [
         'number', 'company_id', 'source_branch_id', 'customer_id', 'consignment_note_id', 'type',
         'billing_month', 'status', 'subtotal', 'tax_amount', 'rounding_amount',
-        'total_amount', 'invoice_date', 'due_date', 'autocount_sync_status',
+        'total_amount', 'invoice_date', 'due_date', 'autocount_sync_status', 'autocount_doc_no',
         'quotation_id', 'proforma_invoice_id', 'payment_id', 'sent_at', 'debit_of_invoice_id',
     ];
 
@@ -74,6 +74,28 @@ class Invoice extends Model
     public function isCashBill(): bool
     {
         return $this->type === 'cash_bill';
+    }
+
+    /**
+     * How this invoice maps into AutoCount: a Cash Bill becomes a Cash Sale, everything else (COD, Term, Forfeit,
+     * Additional, Debit Note) becomes a Sales Invoice. The AutoCount plugin reads this to pick which document to make.
+     */
+    public function autoCountDocType(): string
+    {
+        if ($this->isDebitNote()) {
+            return 'debit_note';
+        }
+
+        return $this->isCashBill() ? 'cash_sale' : 'sales_invoice';
+    }
+
+    /**
+     * Whether the AutoCount document can be created as a draft. A Cash Sale always posts; a Sales Invoice or Debit Note
+     * can be draft (only when the book's Approval Workflow is on), so a Cash Bill never syncs as draft.
+     */
+    public function autoCountDraft(): bool
+    {
+        return $this->autoCountDocType() !== 'cash_sale';
     }
 
     /**

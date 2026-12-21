@@ -270,6 +270,20 @@ class PaymentSubmissionResource extends Resource
                 Tables\Columns\TextColumn::make('status')->badge()
                     ->description(fn (PaymentSubmission $r) => $r->requiresTwoApprovals() ? '2 approvals required' : null),
                 Tables\Columns\TextColumn::make('level2Approver.name')->label('Approved by')->placeholder('—')->toggleable(),
+                // AC Sync: the A/R Payment DocNo once the plugin has created it from this payment's Official Receipt,
+                // else the state (Not synced / Queued / Failed). Queue from the bulk action; the plugin pulls it.
+                Tables\Columns\TextColumn::make('ac_sync')->label('AC Sync')->badge()
+                    ->state(fn (PaymentSubmission $r) => ($receipt = $r->payment?->receipt)
+                        ? (filled($receipt->autocount_doc_no)
+                            ? $receipt->autocount_doc_no
+                            : ucfirst(str_replace('_', ' ', (string) $receipt->autocount_sync_status)))
+                        : '—')
+                    ->color(fn (PaymentSubmission $r) => match ($r->payment?->receipt?->autocount_sync_status) {
+                        'synced' => 'success',
+                        'queued' => 'warning',
+                        'failed' => 'danger',
+                        default => 'gray',
+                    }),
             ])
             ->defaultSort('created_at', 'desc')
             ->filters([
@@ -280,6 +294,17 @@ class PaymentSubmissionResource extends Resource
                 Tables\Filters\SelectFilter::make('method')->options(PaymentMethod::options()),
                 Tables\Filters\SelectFilter::make('customer_id')->relationship('customer', 'company_name')->searchable()->preload(),
                 // no "Open only" switch (user, 10 Dec 2026): the Pending approval tag on top of the list is the filter
+                Tables\Filters\SelectFilter::make('ac_sync')
+                    ->label('AC Sync')
+                    ->options([
+                        'not_synced' => 'Not synced',
+                        'queued' => 'Queued',
+                        'synced' => 'Synced',
+                        'failed' => 'Failed',
+                    ])
+                    ->query(fn (Builder $query, array $data) => filled($data['value'] ?? null)
+                        ? $query->whereHas('payment.receipt', fn (Builder $r) => $r->where('autocount_sync_status', $data['value']))
+                        : $query),
             ])
             ->actions([
                 Tables\Actions\ViewAction::make(),
@@ -343,6 +368,35 @@ class PaymentSubmissionResource extends Resource
                             Notification::make()->title($e->getMessage())->danger()->send();
                         }
                     }),
+            ])
+            ->bulkActions([
+                // Queue the selected payments' Official Receipts so the plugin creates an A/R Payment for each,
+                // knocking off the invoice. Payments without a receipt (not yet approved) are skipped.
+                Tables\Actions\BulkAction::make('queueAutoCount')
+                    ->label('Queue for AutoCount')
+                    ->icon('heroicon-o-arrow-up-on-square-stack')
+                    ->color('info')
+                    ->requiresConfirmation()
+                    ->modalDescription('Queue the receipts of the selected payments so the AutoCount plugin creates an A/R Payment for each. Payments without an Official Receipt (not yet approved) are skipped.')
+                    ->action(function (\Illuminate\Database\Eloquent\Collection $records) {
+                        $receipts = collect();
+                        foreach ($records as $record) {
+                            foreach ($record->groupMembers() as $one) {
+                                $receipt = $one->payment?->receipt;
+                                if ($receipt) {
+                                    $receipts->put($receipt->id, $receipt);
+                                }
+                            }
+                        }
+
+                        $receipts->each(fn ($receipt) => $receipt->forceFill(['autocount_sync_status' => 'queued'])->save());
+
+                        Notification::make()
+                            ->title($receipts->count().' receipt(s) queued for AutoCount A/R Payment.')
+                            ->success()
+                            ->send();
+                    })
+                    ->deselectRecordsAfterCompletion(),
             ]);
     }
 

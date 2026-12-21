@@ -71,14 +71,60 @@ class DebitNoteResource extends Resource
                 Tables\Columns\TextColumn::make('paid_amount')->label('Paid')->money('MYR')
                     ->state(fn (Invoice $record) => (float) ($record->paid_amount ?? $record->payments()->where('status', 'completed')->sum('amount'))),
                 Tables\Columns\TextColumn::make('status')->badge(),
+                // AC Sync: the AutoCount Debit Note DocNo once created, else Not synced / Queued / Failed.
+                Tables\Columns\TextColumn::make('autocount_sync_status')->label('AC Sync')->badge()
+                    ->formatStateUsing(fn ($state, Invoice $record) => filled($record->autocount_doc_no)
+                        ? $record->autocount_doc_no
+                        : ucfirst(str_replace('_', ' ', (string) $state)))
+                    ->color(fn ($state) => match ($state) {
+                        'synced' => 'success',
+                        'queued' => 'warning',
+                        'failed' => 'danger',
+                        default => 'gray',
+                    }),
             ])
             ->defaultSort('id', 'desc')
+            ->filters([
+                Tables\Filters\SelectFilter::make('autocount_sync_status')
+                    ->label('AC Sync')
+                    ->options([
+                        'not_synced' => 'Not synced',
+                        'queued' => 'Queued',
+                        'synced' => 'Synced',
+                        'failed' => 'Failed',
+                    ]),
+            ])
             ->actions([
                 Tables\Actions\Action::make('pdf')
                     ->label('PDF')
                     ->icon('heroicon-o-document-arrow-down')
                     ->url(fn (Invoice $record): string => route('filament.admin.invoices.pdf', ['tenant' => Filament::getTenant(), 'invoice' => $record->id]))
                     ->openUrlInNewTab(),
+            ])
+            ->bulkActions([
+                // Queue debit notes for AutoCount: the plugin pulls them via the same invoice endpoint and creates an
+                // AutoCount Debit Note (doc_type debit_note).
+                Tables\Actions\BulkAction::make('queueAutoCount')
+                    ->label('Queue for AutoCount')
+                    ->icon('heroicon-o-arrow-up-on-square-stack')
+                    ->color('info')
+                    ->requiresConfirmation()
+                    ->action(function (\Illuminate\Database\Eloquent\Collection $records) {
+                        $queued = 0;
+                        foreach ($records as $record) {
+                            if (in_array($record->status, ['draft', 'cancelled'], true)) {
+                                continue;
+                            }
+                            $record->forceFill(['autocount_sync_status' => 'queued'])->save();
+                            $queued++;
+                        }
+
+                        \Filament\Notifications\Notification::make()
+                            ->title($queued.' debit note(s) queued for AutoCount sync.')
+                            ->success()
+                            ->send();
+                    })
+                    ->deselectRecordsAfterCompletion(),
             ]);
     }
 

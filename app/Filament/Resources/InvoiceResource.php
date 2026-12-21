@@ -86,6 +86,20 @@ class InvoiceResource extends Resource
                 Tables\Columns\TextColumn::make('status')->badge(),
                 Tables\Columns\TextColumn::make('total_amount')->money('MYR')
                     ->description(fn (Invoice $record) => $record->due_date ? 'Due '.\Illuminate\Support\Carbon::parse($record->due_date)->format('d/m/Y') : null),
+                // AC Sync: shows the AutoCount document number once the plugin has created it, else the sync state
+                // (Not synced / Queued / Failed). Queue an invoice from the bulk action below; the plugin pulls it.
+                Tables\Columns\TextColumn::make('autocount_sync_status')
+                    ->label('AC Sync')
+                    ->badge()
+                    ->formatStateUsing(fn ($state, Invoice $record) => filled($record->autocount_doc_no)
+                        ? $record->autocount_doc_no
+                        : ucfirst(str_replace('_', ' ', (string) $state)))
+                    ->color(fn ($state) => match ($state) {
+                        'synced' => 'success',
+                        'queued' => 'warning',
+                        'failed' => 'danger',
+                        default => 'gray',
+                    }),
             ])
             ->filters([
                 // one customer and a date range (user, 14 Dec 2026): "View all" of the customer page's Cash received
@@ -117,6 +131,14 @@ class InvoiceResource extends Resource
                     ->options(collect(InvoiceStatus::cases())->mapWithKeys(
                         fn ($c) => [$c->value => ucfirst(str_replace('_', ' ', $c->value))]
                     )),
+                Tables\Filters\SelectFilter::make('autocount_sync_status')
+                    ->label('AC Sync')
+                    ->options([
+                        'not_synced' => 'Not synced',
+                        'queued' => 'Queued',
+                        'synced' => 'Synced',
+                        'failed' => 'Failed',
+                    ]),
                 Tables\Filters\SelectFilter::make('branch')
                     ->label('Branch')
                     ->options(fn () => \App\Domains\MasterData\Models\SaLocation::query()
@@ -134,6 +156,32 @@ class InvoiceResource extends Resource
                     ->url(fn (Invoice $record): string => static::pdfUrl($record))
                     ->openUrlInNewTab(),
                 static::sendAction(Tables\Actions\Action::make('sendToCustomer')),
+            ])
+            ->bulkActions([
+                // Manually queue the selected invoices for AutoCount: the plugin's background pull turns each into a
+                // Cash Sale (Cash Bills) or Sales Invoice (others) and reports its DocNo back into the AC Sync column.
+                Tables\Actions\BulkAction::make('queueAutoCount')
+                    ->label('Queue for AutoCount')
+                    ->icon('heroicon-o-arrow-up-on-square-stack')
+                    ->color('info')
+                    ->requiresConfirmation()
+                    ->modalDescription('Queue the selected invoices so the AutoCount plugin creates them. Draft and cancelled invoices are skipped.')
+                    ->action(function (\Illuminate\Database\Eloquent\Collection $records) {
+                        $queued = 0;
+                        foreach ($records as $record) {
+                            if (in_array($record->status, ['draft', 'cancelled'], true)) {
+                                continue; // only real invoices sync to AutoCount
+                            }
+                            $record->forceFill(['autocount_sync_status' => 'queued'])->save();
+                            $queued++;
+                        }
+
+                        \Filament\Notifications\Notification::make()
+                            ->title($queued.' invoice(s) queued for AutoCount sync.')
+                            ->success()
+                            ->send();
+                    })
+                    ->deselectRecordsAfterCompletion(),
             ]);
     }
 

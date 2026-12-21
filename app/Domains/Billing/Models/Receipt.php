@@ -9,7 +9,7 @@ class Receipt extends Model
 {
     protected $fillable = [
         'number', 'source_branch_id', 'payment_id', 'customer_id',
-        'amount', 'type', 'autocount_sync_status',
+        'amount', 'type', 'autocount_sync_status', 'autocount_doc_no',
     ];
 
     protected function casts(): array
