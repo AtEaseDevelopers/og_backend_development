@@ -16,6 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'portal.context' => \App\Http\Middleware\EnsurePortalContext::class,
             'portal.guard' => \App\Http\Middleware\UsePortalGuard::class,
+            'sync.secret' => \App\Http\Middleware\VerifySyncSecret::class,
         ]);
         $middleware->redirectGuestsTo(function ($request) {
             return $request->is('admin') || $request->is('admin/*')

@@ -17,6 +17,9 @@ return [
         'enabled' => (bool) env('OG_AUTOCOUNT_ENABLED', true),
         'mode' => env('OG_AUTOCOUNT_MODE', 'simulate'), // simulate|live
         'simulate_failure_rate' => (float) env('OG_AUTOCOUNT_FAIL_RATE', 0),
+        // Shared secret the AutoCount plugin (autocount_plugin/) sends as the X-Sync-Secret header on every
+        // /api/sync/* request. Must match the plugin's App.config SyncSecret. Empty = sync endpoints refuse all.
+        'sync_secret' => env('AUTOCOUNT_SYNC_SECRET', ''),
     ],
 
     'myinvois' => [
