@@ -52,6 +52,25 @@ class CashBillClosingPdfController extends Controller
             ->stream('cod-closing-'.$from.($until !== $from ? '-to-'.$until : '').'.pdf');
     }
 
+    /** Daily Total Cash Receipt Report for the accounts team (client, via user 22 Dec 2026). */
+    public function total(Request $request): Response
+    {
+        abort_unless(Filament::auth()->user(), 403);
+        abort_unless(ReportDetail::canAccess(), 403);
+
+        $day = fn (?string $value): ?string => rescue(fn () => filled($value) ? Carbon::parse($value)->toDateString() : null, null, false);
+        $from = $day($request->query('from')) ?? now()->toDateString();
+        $until = $day($request->query('until')) ?? $from;
+        $company = Filament::getTenant() ?? CurrentCompany::get();
+
+        return Pdf::loadView('pdf.total-cash-receipt', [
+            'company_name' => $company?->name ?: 'O&G Transport',
+            'from' => Carbon::parse($from),
+            'until' => Carbon::parse($until),
+            'data' => \App\Support\DailyCashReceipt::data(CurrentBranch::id() ?? $company?->branch_id, $from, $until),
+        ])->setPaper('a4')->stream('total-cash-receipt-'.$from.($until !== $from ? '-to-'.$until : '').'.pdf');
+    }
+
     /** @return array<string, mixed> */
     public static function codData(?Company $company, string $from, string $until): array
     {

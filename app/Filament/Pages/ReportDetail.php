@@ -72,7 +72,7 @@ class ReportDetail extends Page implements HasForms, HasTable
             'source_branch_id' => \App\Support\CurrentBranch::id() ?? auth()->user()?->defaultBranch()?->id,
             'period' => [
                 // the daily closing opens on today (client, 22 Dec 2026)
-                'from' => (in_array($this->report, ['cash_bill_closing', 'cod_closing'], true) ? now() : now()->startOfMonth())->toDateString(),
+                'from' => (in_array($this->report, ['cash_bill_closing', 'cod_closing', 'total_cash_receipt'], true) ? now() : now()->startOfMonth())->toDateString(),
                 'until' => now()->toDateString(),
             ],
         ]);
@@ -140,6 +140,8 @@ class ReportDetail extends Page implements HasForms, HasTable
         return match ($report) {
             'cash_bill_closing' => $this->cashBillClosingQuery(),
             'cod_closing' => static::codClosingQuery($from, $to),
+            // its own tables on the page (totalReceipt), not this table
+            'total_cash_receipt' => Payment::query()->whereRaw('1 = 0'),
             'missing_csn' => MissingCsnLog::query()
                 ->with(['consignmentNote', 'sourceBranch'])
                 ->when($branchId, fn ($q) => $q->where('source_branch_id', $branchId))
@@ -220,6 +222,7 @@ class ReportDetail extends Page implements HasForms, HasTable
                 Tables\Columns\TextColumn::make('amount')->label('Received (RM)')->alignEnd()
                     ->formatStateUsing(fn ($state) => number_format((float) $state, 2)),
             ],
+            'total_cash_receipt' => [Tables\Columns\TextColumn::make('id')],
             'cod_closing' => [
                 Tables\Columns\TextColumn::make('created_at')->label('Received')->dateTime('d/m/Y H:i'),
                 Tables\Columns\TextColumn::make('method')->label('Paid by')
@@ -364,9 +367,46 @@ class ReportDetail extends Page implements HasForms, HasTable
             ->orderBy('id');
     }
 
+    /**
+     * Daily Total Cash Receipt Report (client, via user 22 Dec 2026): the page's own tables.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function totalReceipt(): ?array
+    {
+        if ($this->report !== 'total_cash_receipt') {
+            return null;
+        }
+
+        ['from' => $from, 'until' => $to] = DateRangePicker::normalize($this->data['period'] ?? null);
+
+        return \App\Support\DailyCashReceipt::data($this->data['source_branch_id'] ?? null, $from, $to);
+    }
+
+    public function exportTotalReceiptCsv(): StreamedResponse
+    {
+        $rows = \App\Support\DailyCashReceipt::csvRows($this->totalReceipt() ?? abort(404));
+
+        return response()->streamDownload(function () use ($rows): void {
+            $out = fopen('php://output', 'w');
+            foreach ($rows as $row) {
+                fputcsv($out, $row);
+            }
+            fclose($out);
+        }, 'report-total-cash-receipt-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv']);
+    }
+
     public function closingPdfUrl(): string
     {
         ['from' => $from, 'until' => $to] = DateRangePicker::normalize($this->data['period'] ?? null);
+
+        if ($this->report === 'total_cash_receipt') {
+            return route('filament.admin.reports.total-cash-receipt.pdf', array_filter([
+                'tenant' => \Filament\Facades\Filament::getTenant(),
+                'from' => $from,
+                'until' => $to,
+            ]));
+        }
 
         if ($this->report === 'cod_closing') {
             return route('filament.admin.reports.cod-closing.pdf', array_filter([

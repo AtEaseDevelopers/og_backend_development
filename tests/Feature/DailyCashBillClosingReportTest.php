@@ -85,6 +85,29 @@ class DailyCashBillClosingReportTest extends TestCase
         $this->assertStringContainsString('Bank in', $html);
         $this->assertStringContainsString(number_format($amount(10, 20, 30, 40, 50), 2), $html);
 
+        // Daily Total Cash Receipt Report (accounts): the Cash Bills by branch, the COD hand-ins, one summary
+        \App\Domains\Billing\Models\CodHandIn::query()->create(['session_code' => 'T1', 'company_id' => $company->id, 'source_branch_id' => $kl->id, 'lorry_no' => 'TEST 1', 'csn_count' => 3, 'expected_amount' => 100, 'received_amount' => 90, 'method' => 'cash', 'shortage_amount' => 10]);
+        \App\Domains\Billing\Models\CodHandIn::query()->create(['session_code' => 'T1', 'company_id' => $company->id, 'source_branch_id' => $kl->id, 'lorry_no' => 'TEST 2', 'csn_count' => 2, 'expected_amount' => 60, 'received_amount' => 60, 'method' => 'bank_in', 'shortage_amount' => 0]);
+        $total = Livewire::withQueryParams(['report' => 'total_cash_receipt'])->test(ReportDetail::class)
+            ->assertOk()
+            ->assertSee('1. CASH BILLS (by branch)')
+            ->assertSee('TV - Testville Warehouse')
+            ->assertSee('TEST 2')
+            ->assertSee('TOTAL RECEIVED');
+        $receipt = $total->instance()->totalReceipt();
+        $this->assertSame(['Cash', 'Bank in', 'eWallet'], array_values($receipt['columns']));
+        $this->assertSame(['No branch', 'TV - Testville Warehouse'], array_column($receipt['bills'], 'label'));
+        $this->assertSame([4, 1], array_column($receipt['bills'], 'count'));
+        $this->assertSame([$amount(10, 20), $amount(40, 50), $amount(30), $amount(10, 20, 30, 40, 50)], [$receipt['bills_total']['cash'], $receipt['bills_total']['bank'], $receipt['bills_total']['ewallet'], $receipt['bills_total']['total']]);
+        $this->assertSame([5, 90.0, 60.0, 150.0], [$receipt['cod_total']['count'], $receipt['cod_total']['cash'], $receipt['cod_total']['bank'], $receipt['cod_total']['total']]);
+        $this->assertSame(
+            [round($amount(10, 20) + 90, 2), round($amount(40, 50) + 60, 2), $amount(30), round($amount(10, 20, 30, 40, 50) + 150, 2)],
+            [$receipt['grand']['cash'], $receipt['grand']['bank'], $receipt['grand']['ewallet'], $receipt['grand']['total']],
+        );
+        $this->assertStringContainsString('/reports/total-cash-receipt/pdf', $total->instance()->closingPdfUrl());
+        $this->get($total->instance()->closingPdfUrl())->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertSame('TOTAL RECEIVED', collect(\App\Support\DailyCashReceipt::csvRows($receipt))->last()[0]);
+
         // another day: nothing
         $page->set('data.period', ['from' => now()->subDays(3)->toDateString(), 'until' => now()->subDays(2)->toDateString()]);
         $this->assertSame(0, $page->instance()->closingSummary()['count']);

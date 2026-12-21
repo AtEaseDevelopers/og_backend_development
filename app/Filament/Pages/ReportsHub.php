@@ -31,6 +31,7 @@ class ReportsHub extends Page
         'payments_cod' => ['label' => 'Payments / COD', 'description' => 'Payments received (cash, COD, transfer, …) by customer and company.', 'icon' => 'heroicon-o-banknotes', 'group' => 'Finance'],
         'cash_bill_closing' => ['label' => 'Daily Cash Bill Closing', 'description' => 'Cash Bill payments received in a day, with the totals of cash, bank in and eWallet.', 'icon' => 'heroicon-o-calculator', 'group' => 'Finance'],
         'cod_closing' => ['label' => 'Daily COD Closing', 'description' => 'COD money handed in by each lorry in a day, with the totals of cash and bank in.', 'icon' => 'heroicon-o-truck', 'group' => 'Finance'],
+        'total_cash_receipt' => ['label' => 'Daily Total Cash Receipt', 'description' => 'For accounts: the Cash Bills by branch and the COD hand-ins by lorry of a day in one report, with one summary.', 'icon' => 'heroicon-o-banknotes', 'group' => 'Finance'],
         'invoices' => ['label' => 'Invoice batches', 'description' => 'Invoices and Cash Bills issued, with their AutoCount status.', 'icon' => 'heroicon-o-document-text', 'group' => 'Finance'],
         'statements' => ['label' => 'Statements of Account', 'description' => 'Customers\' statements of account (invoices, payments, balance).', 'icon' => 'heroicon-o-clipboard-document', 'group' => 'Finance', 'page' => 'statements'],
         'cod_listing' => ['label' => 'COD Listing', 'description' => 'COD deliveries and the amounts drivers collect.', 'icon' => 'heroicon-o-truck', 'group' => 'Finance', 'page' => 'cod'],

@@ -25,7 +25,31 @@
         </div>
     @endif
 
-    <div>
-        {{ $this->table }}
-    </div>
+    @if ($receipt = $this->totalReceipt())
+        {{-- Daily Total Cash Receipt Report: its own three tables --}}
+        <style>
+            .tcr-title { font-weight: 600; margin: 1rem 0 .4rem; }
+            .tcr-title:first-child { margin-top: 0; }
+            .tcr { width: 100%; border-collapse: collapse; font-size: .875rem; }
+            .tcr th, .tcr td { padding: .45rem .6rem; text-align: left; border-bottom: 1px solid rgba(128, 128, 128, .25); }
+            .tcr th { font-weight: 600; }
+            .tcr .num { text-align: right; white-space: nowrap; }
+            .tcr .sum td { font-weight: 600; }
+            .tcr .grand td { border-top: 2px solid currentColor; font-size: 1rem; }
+            .tcr-wrap { overflow-x: auto; }
+        </style>
+        <x-filament::section>
+            <div style="display: flex; justify-content: flex-end; gap: .5rem; margin-bottom: .5rem;">
+                <x-filament::button color="gray" size="sm" wire:click="exportTotalReceiptCsv">Export CSV</x-filament::button>
+                <x-filament::button size="sm" icon="heroicon-o-printer" tag="a" :href="$this->closingPdfUrl()" target="_blank">Print PDF</x-filament::button>
+            </div>
+            <div class="tcr-wrap">
+                @include('reports.total-cash-receipt-tables', ['data' => $receipt])
+            </div>
+        </x-filament::section>
+    @else
+        <div>
+            {{ $this->table }}
+        </div>
+    @endif
 </x-filament-panels::page>
