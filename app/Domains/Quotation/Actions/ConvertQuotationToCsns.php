@@ -154,6 +154,8 @@ class ConvertQuotationToCsns
                 foreach ($unit['lines'] as $line) {
                     $csn->lines()->create([
                         'item_name' => $line['item_name'],
+                        // an extra charge (forklift, manpower) stays one on the CSN: the bill prints it apart
+                        'charge_type' => $line['charge_type'] ?? null,
                         'uom' => $line['uom'] ?? null,
                         'quantity' => $line['quantity'],
                         'weight' => $line['weight'] ?? null,

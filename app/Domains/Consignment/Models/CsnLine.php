@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class CsnLine extends Model
 {
     protected $fillable = [
-        'consignment_note_id', 'item_name', 'uom', 'quantity',
+        'consignment_note_id', 'item_name', 'charge_type', 'uom', 'quantity',
         'weight', 'dimensions', 'handling_notes', 'unit_price', 'line_total',
     ];
 

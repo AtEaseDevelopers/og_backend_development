@@ -111,13 +111,22 @@ class OrderExtraChargesTest extends TestCase
         $this->assertSame('80.00', (string) $plain['totals']['subtotal_excl_tax']);
         $this->assertStringNotContainsString('Minimum charge', view('documents.invoice', $plain)->render());
 
-        // forklift RM 50: RM 130 as one amount
+        // forklift RM 50 (client, 21 Dec 2026: the bill separates the transportation and the extra charges): the
+        // CSN's row is the transportation RM 80, the forklift has its own row (Additional charge), and the totals box shows both as one Total Charges
         $with = $bill([['name' => 'Forklift', 'amount' => 50]]);
         $this->assertCount(1, $with['lines']);
-        $this->assertSame('130.00', $with['lines'][0]['amount']);
+        $this->assertSame('80.00', $with['lines'][0]['amount']);
+        $this->assertSame(['1 × Test Carton'], $with['lines'][0]['items']);
+        $this->assertSame([['name' => 'Forklift', 'amount' => '50.00']], $with['lines'][0]['extras']);
         $this->assertSame('130.00', (string) $with['totals']['subtotal_excl_tax']);
-        // the charge is named in the goods of the line
-        $this->assertSame(['1 × Test Carton', '1 × Forklift'], $with['lines'][0]['items']);
+        $html = view('documents.invoice', $with)->render();
+        $this->assertStringContainsString('Additional charge: Forklift', $html);
+        $this->assertStringContainsString('Total Charges (Excluding Tax)', $html);
+        $this->assertStringNotContainsString('Transport Charges (Excluding Tax)', $html);
+        // the lines add up to the total
+        $n = fn (string $v) => (float) str_replace(',', '', $v);
+        $this->assertEqualsWithDelta($n($with['totals']['total']), 80 + 50 + $n($with['totals']['tax_amount']) + $n($with['totals']['rounding']), 0.001);
+        $this->assertArrayNotHasKey('subtotal_label', $plain['totals']);
     }
 
     /** Create order: "+ Add extra charge" adds a row, its amount joins the total, Remove takes it off. */

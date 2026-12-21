@@ -28,6 +28,14 @@
                 <td class="inv-col-goods">{{ implode(', ', $line['items'] ?? []) ?: '—' }}</td>
                 <td class="inv-col-amt">{{ $line['amount'] ?? '' }}</td>
             </tr>
+            {{-- extra charges of the CSN (forklift, manpower; client, 21 Dec 2026): apart from the transportation charge --}}
+            @foreach (($line['extras'] ?? []) as $extra)
+                <tr>
+                    <td class="inv-col-no"></td>
+                    <td colspan="7">Additional charge: {{ $extra['name'] }}</td>
+                    <td class="inv-col-amt">{{ $extra['amount'] }}</td>
+                </tr>
+            @endforeach
             @if ($loop->last && ! empty($cancellationFee))
                 <tr class="no-strike">
                     <td class="inv-col-no">{{ $loop->iteration + 1 }}</td>

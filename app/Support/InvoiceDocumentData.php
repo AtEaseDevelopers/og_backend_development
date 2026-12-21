@@ -102,8 +102,8 @@ class InvoiceDocumentData
                 'email' => $customer?->email,
             ],
             // a line that carries the payment (with tax) prints the charges before tax, as the Amount column of a CSN's line
-            'lines' => $this->lines($invoice, abs((float) $invoice->lines->sum('amount') - $totalAmount) < 0.005 && $totalAmount > 0 ? $subtotal / $totalAmount : 1.0),
-            'totals' => $this->totals($totalAmount, $taxAmount, $subtotal, $taxRate),
+            'lines' => $lines = $this->lines($invoice, abs((float) $invoice->lines->sum('amount') - $totalAmount) < 0.005 && $totalAmount > 0 ? $subtotal / $totalAmount : 1.0),
+            'totals' => $this->totals($totalAmount, $taxAmount, $subtotal, $taxRate, (float) array_sum(array_column($lines, 'extra_total'))),
             'amount_in_words' => AmountInWords::ringgit($totalAmount),
             'disclaimer' => config('og.invoice.disclaimer'),
             'bank_accounts' => config('og.invoice.bank_accounts', []),
@@ -125,7 +125,7 @@ class InvoiceDocumentData
      *
      * @return array{subtotal_excl_tax: string, tax_label: string, tax_amount: string, rounding: string, total: string}
      */
-    public function totals(float $total, float $tax, ?float $charges = null, ?int $taxRate = null): array
+    public function totals(float $total, float $tax, ?float $charges = null, ?int $taxRate = null, float $extra = 0.0): array
     {
         $charges ??= $total - $tax;
         $rounding = round($total - $charges - $tax, 2);
@@ -136,7 +136,10 @@ class InvoiceDocumentData
         }
 
         return [
+            // with additional charges (forklift, manpower) on the bill, the box shows one amount for both, named
+            // Total Charges (client, 21 Dec 2026)
             'subtotal_excl_tax' => number_format(round($total - $tax - $rounding, 2), 2),
+            ...($extra > 0 ? ['subtotal_label' => 'Total Charges (Excluding Tax)'] : []),
             // the rate charged, else the system's rate
             'tax_label' => 'Service Tax '.($taxRate ?: rtrim(rtrim(number_format(QuotationMatrix::sstRate(), 2, '.', ''), '0'), '.')).'%',
             'tax_amount' => number_format($tax, 2),
@@ -169,7 +172,7 @@ class InvoiceDocumentData
         if ($csns->isNotEmpty()) {
             $lines = $csns
                 ->map(fn (ConsignmentNote $csn) => $this->lineFromCsn($csn, $csns->count() === 1 ? $charges : 0.0))
-                ->map(fn (array $line) => $csns->count() === 1 ? [...$line, 'amount' => number_format($charges, 2)] : $line)
+                ->map(fn (array $line) => $csns->count() === 1 ? [...$line, 'amount' => number_format(max(0, $charges - $line['extra_total']), 2)] : $line)
                 ->values()->all();
         } else {
             $date = $proforma->issued_at ?? $proforma->created_at;
@@ -186,13 +189,14 @@ class InvoiceDocumentData
                 'from' => $quotation?->fromLocation?->name ?: '—',
                 'to' => $quotation?->toLocation?->name ?: '—',
                 'consignee' => $quotation?->consignee_name ?: '—',
-                'amount' => number_format($charges, 2),
+                ...($extras = $this->extras($quotation?->lines ?? collect())),
+                'amount' => number_format(max(0, $charges - $extras['extra_total']), 2),
             ]];
         }
 
         return [
             'lines' => $lines,
-            'totals' => $this->totals($total, $tax, $charges),
+            'totals' => $this->totals($total, $tax, $charges, null, (float) array_sum(array_column($lines, 'extra_total'))),
             'amount_in_words' => AmountInWords::ringgit($total),
         ];
     }
@@ -207,11 +211,27 @@ class InvoiceDocumentData
     private function goods(iterable $lines): array
     {
         return collect($lines)
-            ->reject(fn ($line) => in_array(trim((string) $line->item_name), \App\Domains\Quotation\Actions\CreateOrderFromEnquiry::CHARGE_LINES, true))
+            ->reject(fn ($line) => \App\Domains\Quotation\Actions\CreateOrderFromEnquiry::isCharge($line))
             ->map(fn ($line) => QuantityLabel::unit($line->uom) !== null
                 ? QuantityLabel::format($line->quantity, $line->uom)
                 : trim(QuantityLabel::format($line->quantity, null).' × '.ItemLabel::name($line->item_name, $line->uom ?? null, $line->dimensions ?? null, $line->weight ?? null)))
             ->values()->all();
+    }
+
+    /**
+     * The extra charges among the lines (forklift, manpower; client, 21 Dec 2026): printed apart from the
+     * transportation charges, a row each under their CSN.
+     *
+     * @return array{extras: list<array{name: string, amount: string}>, extra_total: float}
+     */
+    private function extras(iterable $lines): array
+    {
+        $extras = collect($lines)->filter(fn ($line) => $line->charge_type === 'extra' && (float) $line->line_total > 0);
+
+        return [
+            'extras' => $extras->map(fn ($line) => ['name' => (string) $line->item_name, 'amount' => number_format((float) $line->line_total, 2)])->values()->all(),
+            'extra_total' => round((float) $extras->sum('line_total'), 2),
+        ];
     }
 
     /** The QR of the LHDN validated link, when the invoice's e-Invoice submission carries a UUID. */
@@ -290,6 +310,9 @@ class InvoiceDocumentData
         }
 
         $items = $this->goods($csn->lines);
+        $extras = $this->extras($csn->lines);
+        // the Amount of the row is the transportation charge; its extra charges print under it
+        $lineSubtotal = $lineSubtotal > 0 ? max(0, $lineSubtotal - $extras['extra_total']) : $lineSubtotal;
 
         return [
             'date' => $date?->format('d/m/Y') ?? '—',
@@ -302,6 +325,7 @@ class InvoiceDocumentData
             'consignee' => $csn->consignee_name ?: '—',
             'sst' => $lineTax > 0 ? $this->formatAmount($lineTax) : '',
             'amount' => $this->formatAmount($lineSubtotal > 0 ? $lineSubtotal : $fallbackAmount),
+            ...$extras,
         ];
     }
 

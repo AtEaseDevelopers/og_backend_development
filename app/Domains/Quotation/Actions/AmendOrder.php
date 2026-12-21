@@ -90,6 +90,7 @@ class AmendOrder
             foreach ($order->lines as $line) {
                 $csn->lines()->create([
                     'item_name' => $line->item_name,
+                    'charge_type' => $line->charge_type,
                     'uom' => $line->uom,
                     'quantity' => $line->quantity,
                     'weight' => $line->weight,
