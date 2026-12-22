@@ -238,6 +238,11 @@ class CustomerPortalTest extends TestCase
             ->assertSee('+ New consignee', false)
             ->assertSee('\u0022address\u0022:\u0022Lot 5, Jalan Contoh\u0022,\u0022city\u0022:\u0022Masai\u0022,\u0022postcode\u0022:\u002281750\u0022,\u0022state\u0022:\u0022Johor\u0022', false)
             ->assertDontSee('NOT MINE RECEIVER', false);
+        // the Postcode and State kept on the record in Master Data fill the boxes (client, 22 Dec 2026)
+        $mine->update(['address' => 'Lot 5, Jalan Contoh', 'postcode' => '43000', 'state' => 'WP Kuala Lumpur']);
+        $this->get('/portal/enquiry/create')->assertOk()
+            ->assertSee('\u0022address\u0022:\u0022Lot 5, Jalan Contoh\u0022,\u0022city\u0022:\u0022\u0022,\u0022postcode\u0022:\u002243000\u0022,\u0022state\u0022:\u0022Kuala Lumpur\u0022', false);
+        $mine->update(['address' => 'Lot 5, Jalan Contoh, 81750 Masai, Johor', 'postcode' => null, 'state' => null]);
         // lists answer by themselves: no Filter button outside <noscript>, and a payment type filter on the orders
         $this->get('/portal/orders?type=cash')->assertOk()->assertSee('name="type"', false)->assertSee('<noscript><button type="submit">Filter</button></noscript>', false);
         // the client's portal design (user, 3 Dec 2026): the menu on the left, the Overview, My Orders with its tabs,

@@ -142,6 +142,9 @@ class EnquiryController extends Controller
                 }
 
                 $city = $city !== '' ? $city : (string) ($party->location?->name ?? '');
+                // the Postcode and State kept on the record in Master Data come first (client, 22 Dec 2026)
+                $postcode = filled($party->postcode) ? (string) $party->postcode : $postcode;
+                $state = (string) (\App\Support\MalaysiaStates::name($party->state) ?? $state);
 
                 return $row + [
                     'label' => $party->name.($city !== '' ? ' · '.$city : ''),
