@@ -46,7 +46,7 @@ class CashRoundingTest extends TestCase
         $company = Company::query()->where('branch_id', $kl->id)->firstOrFail();
         $admin = User::query()->where('is_hq', true)->firstOrFail();
         $customer = Customer::query()->where('company_id', $company->id)->firstOrFail();
-        $customer->forceFill(['tax_type' => 'SV-6'])->save();
+        $customer->forceFill(['tax_type' => 'SV-6', 'charges_sst' => true])->save();
 
         $this->actingAs($admin, 'web');
         Filament::setCurrentPanel(Filament::getPanel('admin'));

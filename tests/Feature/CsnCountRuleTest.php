@@ -40,7 +40,7 @@ class CsnCountRuleTest extends TestCase
         $sales = User::factory()->create(['sa_location_id' => $at->id]);
         $sales->assignRole('salesperson');
         $customer = Customer::query()->where('company_id', $company->id)->firstOrFail();
-        $customer->update(['default_order_type' => 'cash', 'is_credit' => false, 'tax_type' => null]);
+        $customer->update(['default_order_type' => 'cash', 'is_credit' => false, 'tax_type' => null, 'charges_sst' => false]);
         $to = Location::query()->firstOrCreate(['name' => 'Klang'], ['code' => 'KLANG', 'is_active' => true]);
         $lorry = Uom::query()->create(['branch_id' => $kl->id, 'is_active' => true, 'category' => Uom::LORRY, 'sub_category' => 'Chartered Lorry', 'code' => 'TL10', 'name' => 'Test 10 FT Lorry']);
         UomRateTier::query()->create(['uom_id' => $lorry->id, 'location_id' => $to->id, 'branch_id' => $kl->id, 'min_qty' => 1, 'price' => 500]);

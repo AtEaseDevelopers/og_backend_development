@@ -265,13 +265,17 @@ class CustomerForm
             Forms\Components\Grid::make(4)->schema([
                 Forms\Components\TextInput::make('gst_no')->label('GST no.')->maxLength(50),
                 Forms\Components\TextInput::make('sst_registration_no')->label('SST no.')->maxLength(50),
-                // filled = the customer's orders carry SST; no separate Charge SST switch (client, 23 Nov 2026)
+                // the code only; the Charge SST switch under it decides the SST (user, 23 Dec 2026: the switch is back)
                 Forms\Components\TextInput::make('tax_type')
                     ->label('SST tax code')
-                    ->placeholder('SV-6')
                     ->default(\App\Domains\MasterData\Models\Customer::DEFAULT_SST_CODE)
-                    ->hintIcon('heroicon-m-information-circle', tooltip: 'Filled in: SST is charged on this customer\'s orders. Blank: no SST.')
                     ->maxLength(50),
+                // the customer's orders carry SST (user, 3 Nov 2026; taken off 23 Nov, back 23 Dec 2026); a new customer
+                // starts with it on (client, 23 Nov 2026)
+                Forms\Components\Toggle::make('charges_sst')
+                    ->label(fn () => 'Charge SST '.rtrim(rtrim(number_format((float) config('og.sst_rate', 6), 2, '.', ''), '0'), '.').'% on orders')
+                    ->default(true)
+                    ->inline(false),
                 Forms\Components\TextInput::make('tin')->label('TIN no.')->maxLength(50),
                 Forms\Components\TextInput::make('msic_code')->label('MSIC 1')->maxLength(20),
                 Forms\Components\TextInput::make('msic_code_2')->label('MSIC 2')->maxLength(20),

@@ -66,11 +66,11 @@ class CustomerMasterDataTest extends TestCase
             ->assertFormFieldDoesNotExist('is_group_company')
             ->assertFormFieldDoesNotExist('display_term')
             ->assertFormFieldDoesNotExist('currency')
-            // no duplicates (client, 23 Nov 2026): the e-invoice uses the account's details, SST follows the SST tax code
+            // no duplicates (client, 23 Nov 2026): the e-invoice uses the account's details; the Charge SST switch is back (user, 23 Dec 2026)
             ->assertFormFieldDoesNotExist('einvoice_buyer_name')
             ->assertFormFieldDoesNotExist('einvoice_tin')
             ->assertFormFieldDoesNotExist('einvoice_address')
-            ->assertFormFieldDoesNotExist('charges_sst')
+            ->assertFormFieldExists('charges_sst')
             ->assertFormSet(['default_order_type' => 'cash'])
             // Debtor type Credit makes it a credit customer; the new note fields are saved
             ->fillForm([
@@ -131,14 +131,20 @@ class CustomerMasterDataTest extends TestCase
 
         // the Create form starts as a Cash customer that pays SST (client, 23 Nov 2026)
         \Livewire\Livewire::test(\App\Filament\Resources\CustomerResource\Pages\CreateCustomer::class)
-            ->assertFormSet(['tax_type' => 'SV-6', 'default_order_type' => 'cash', 'credit_term_days' => 0]);
+            ->assertFormSet(['tax_type' => 'SV-6', 'charges_sst' => true, 'default_order_type' => 'cash', 'credit_term_days' => 0]);
 
-        // a customer made anywhere else (registration, import) too; SST follows the code
+        // a customer made anywhere else (registration, import) too; the Charge SST switch decides, not the code (user, 23 Dec 2026)
         $customer = \App\Domains\MasterData\Models\Customer::query()->create(['company_id' => $company->id, 'branch_id' => $company->branch_id, 'code' => 'T-NEW1', 'company_name' => 'ACME INDUSTRIES', 'status' => 'active']);
         $this->assertSame('SV-6', $customer->tax_type);
         $this->assertTrue((bool) $customer->fresh()->charges_sst);
         $customer->update(['tax_type' => null]);
+        $this->assertTrue((bool) $customer->fresh()->charges_sst);
+        $customer->update(['charges_sst' => false, 'tax_type' => 'SV-6']);
         $this->assertFalse((bool) $customer->fresh()->charges_sst);
+        $this->assertSame(0.0, \App\Support\QuotationMatrix::sstFor($customer->fresh(), 100));
+        // made with a code and no switch (the import): follows the code
+        $imported = \App\Domains\MasterData\Models\Customer::query()->create(['company_id' => $company->id, 'branch_id' => $company->branch_id, 'code' => 'T-NEW2', 'company_name' => 'BETA SUPPLIES', 'status' => 'active', 'tax_type' => null]);
+        $this->assertFalse((bool) $imported->fresh()->charges_sst);
     }
 
     /** The Special price tab exports a PDF as well as the Excel file (user, 26 Nov 2026). */

@@ -49,7 +49,7 @@ class GoodsReturnCreditNoteTest extends TestCase
         $sales->assignRole('salesperson');
         $customer = Customer::query()->where('company_id', $company->id)->firstOrFail();
         // charged SST (6%): the Credit Note carries the tax of what it credits
-        $customer->forceFill(['is_credit' => true, 'credit_limit' => 1000000, 'default_order_type' => 'term', 'tax_type' => 'SV-6'])->save();
+        $customer->forceFill(['is_credit' => true, 'credit_limit' => 1000000, 'default_order_type' => 'term', 'tax_type' => 'SV-6', 'charges_sst' => true])->save();
 
         $this->actingAs($admin, 'web');
         Filament::setCurrentPanel(Filament::getPanel('admin'));

@@ -87,6 +87,7 @@ class CustomerResource extends Resource
                         Infolists\Components\TextEntry::make('gst_no')->label('GST no.')->placeholder('—'),
                         Infolists\Components\TextEntry::make('sst_registration_no')->label('SST no.')->placeholder('—'),
                         Infolists\Components\TextEntry::make('tax_type')->label('SST tax code')->placeholder('—'),
+                        Infolists\Components\IconEntry::make('charges_sst')->label('Charge SST')->boolean(),
                         Infolists\Components\TextEntry::make('tin')->label('TIN no.')->placeholder('—'),
                         Infolists\Components\TextEntry::make('msic_code')->label('MSIC 1')->placeholder('—'),
                         Infolists\Components\TextEntry::make('msic_code_2')->label('MSIC 2')->placeholder('—'),
@@ -302,7 +303,7 @@ class CustomerResource extends Resource
         });
         // the card's own order; a field the card does not list (email notifications, portal approved) comes after
         $order = array_flip(['code', 'default_order_type', 'company_name', 'brn', 'address', 'postcode', 'state', 'pics', 'mobile', 'email', 'gst_no',
-            'sst_registration_no', 'tax_type', 'tin', 'msic_code', 'msic_code_2', 'msic_code_3', 'status', 'salesperson_id']);
+            'sst_registration_no', 'tax_type', 'charges_sst', 'tin', 'msic_code', 'msic_code_2', 'msic_code_3', 'status', 'salesperson_id']);
         $name = fn ($field): string => method_exists($field, 'getName') ? (string) $field->getName() : '';
         // the heading over the attention rows carries their style: kept with them, not shown (the card's CSS)
         $positions = array_map(fn ($field, int $n) => [$name($field) === 'pic_table_head' ? $order['pics'] - 0.5 : ($order[$name($field)] ?? 100 + $n), $field], $fields, array_keys($fields));

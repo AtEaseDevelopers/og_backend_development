@@ -36,7 +36,7 @@ class Customer extends Model
         'account_opening_date', 'mailing_address',
     ];
 
-    /** The SST tax code a customer starts with: every customer pays SST unless the code is cleared (client, 23 Nov 2026). */
+    /** The SST tax code a customer starts with: every new customer pays SST (client, 23 Nov 2026); Charge SST switches it off. */
     public const DEFAULT_SST_CODE = 'SV-6';
 
     protected static function booted(): void
@@ -63,14 +63,21 @@ class Customer extends Model
                 $customer->is_credit = $customer->default_order_type === 'term';
             }
 
-            // SST is charged when the SST tax code is filled in (client, 23 Nov 2026: the code and the Charge SST switch
-            // were two fields for one fact; the switch is gone from the form)
-            // A new customer pays SST by default (client, 23 Nov 2026): the code SV-6 unless the form said otherwise.
-            if (! $customer->exists && ! array_key_exists('tax_type', $customer->getAttributes())) {
-                $customer->tax_type = self::DEFAULT_SST_CODE;
-            }
+            // The Charge SST switch decides the SST; the SST tax code is the code only (user, 23 Dec 2026: the switch
+            // is back on the form; from 23 Nov the code alone decided it).
+            // A new customer pays SST by default (client, 23 Nov 2026): the switch on and the code SV-6, unless given.
+            // One made with a code and no switch (the customer import) follows its code.
+            if (! $customer->exists) {
+                $coded = array_key_exists('tax_type', $customer->getAttributes());
 
-            $customer->charges_sst = filled(trim((string) $customer->tax_type));
+                if (! array_key_exists('charges_sst', $customer->getAttributes())) {
+                    $customer->charges_sst = $coded ? filled(trim((string) $customer->tax_type)) : true;
+                }
+
+                if (! $coded) {
+                    $customer->tax_type = self::DEFAULT_SST_CODE;
+                }
+            }
         });
 
         // the special prices are kept by debtor code: a code changed on the customer takes them along (user, 11 Nov
