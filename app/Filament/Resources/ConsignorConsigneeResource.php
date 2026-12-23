@@ -71,7 +71,7 @@ class ConsignorConsigneeResource extends Resource
             ->content(fn (Forms\Get $get, $record = null) => new \Illuminate\Support\HtmlString('<div role="alert" style="padding:.6rem .85rem;border:1px solid rgb(250 204 21);border-radius:.5rem;background:rgb(254 249 195);color:rgb(113 63 18);font-weight:600">'
                 .'<div>Similar record found:</div>'
                 .$found($get, $record instanceof ConsignorConsignee ? $record : null)->map(fn (ConsignorConsignee $party) => e($party->name.' — '.($party->fullAddress() ?: 'no address')))->implode('<br>')
-                .'<div style="font-weight:400">Check that this is not the same place before you save.</div></div>'))
+                .'</div>'))
             ->visible(fn (Forms\Get $get, $record = null) => $found($get, $record instanceof ConsignorConsignee ? $record : null)->isNotEmpty())
             ->columnSpanFull();
     }
