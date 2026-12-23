@@ -370,6 +370,12 @@ class ConsignmentNote extends Model
      * The amount before tax (user, 2 Dec 2026): what the system's lists show and what the commission is worked from.
      * The total with its tax is for the documents and for what the customer pays.
      */
+    /** The CSN's additional charges (Forklift, Manpower ...): the Expenses of the commission pages (client, 23 Dec 2026). */
+    public function extraChargesTotal(): float
+    {
+        return round((float) $this->lines->where('charge_type', 'extra')->sum('line_total'), 2);
+    }
+
     public function amountBeforeTax(): float
     {
         // the rounding of a Cash / COD total is not a charge (client, 9 Dec 2026)

@@ -41,7 +41,8 @@ trait EditsCommissionLines
                 'lorry:id,registration_no',
                 'deliveryOrder:id,number,job_sheet_id,consignment_note_id,parent_do_id,subsheet_id',
                 'deliveryOrder.jobSheet:id,number,operating_date,driver_id,lorry_id',
-                'consignmentNote:id,number,customer_id,customer_name,consignee_name,do_number,issued_at,total_amount,tax_amount,from_location_id,to_location_id',
+                'consignmentNote:id,number,customer_id,customer_name,consignee_name,do_number,issued_at,total_amount,tax_amount,rounding_amount,from_location_id,to_location_id',
+                'consignmentNote.lines:id,consignment_note_id,charge_type,line_total',
                 'consignmentNote.customer:id,company_name',
                 'consignmentNote.fromLocation:id,name',
                 'consignmentNote.toLocation:id,name',
@@ -114,6 +115,38 @@ trait EditsCommissionLines
 
         $this->ticked = [];
         Notification::make()->title($lines->count().' row(s) adjusted. Save to keep.')->success()->send();
+    }
+
+    /**
+     * A job's commission typed on the lorry page (client, 23 Dec 2026: one row per job): shared over the job's lines
+     * by what each has now (else by the system amount, else evenly). Kept by Save, as an amount typed per CSN.
+     *
+     * @param  array<int, string|int>  $lineIds
+     */
+    public function setJobAmount(array $lineIds, mixed $amount): void
+    {
+        if (! $this->editable()) {
+            return;
+        }
+
+        if (! is_numeric($amount) || (float) $amount < 0) {
+            Notification::make()->title('Enter a commission of RM 0 or more.')->warning()->send();
+
+            return;
+        }
+
+        $wanted = array_map('strval', $lineIds);
+        $lines = $this->lines()->filter(fn (CommissionLineItem $line) => in_array((string) $line->id, $wanted, true))->values();
+        $weights = $lines->map(fn (CommissionLineItem $line) => $this->enteredAmount($line));
+        $weights = $weights->sum() > 0 ? $weights : $lines->map(fn (CommissionLineItem $line) => (float) $line->system_amount);
+        $weights = $weights->sum() > 0 ? $weights : $lines->map(fn () => 1.0);
+        $total = $left = round((float) $amount, 2);
+
+        foreach ($lines as $n => $line) {
+            $part = $n === $lines->count() - 1 ? $left : round($total * $weights[$n] / $weights->sum(), 2);
+            $this->amounts[(string) $line->id] = number_format(max(0, $part), 2, '.', '');
+            $left = round($left - $part, 2);
+        }
     }
 
     /** The amount now entered for a line (RM), for the totals. */

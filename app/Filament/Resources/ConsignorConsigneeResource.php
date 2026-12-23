@@ -57,6 +57,23 @@ class ConsignorConsigneeResource extends Resource
         return parent::getEloquentQuery()->with('customer:id,code,company_name')->when(CurrentCompany::id(), fn (Builder $q, $id) => $q->where('company_id', $id));
     }
 
+    /**
+     * The warning under the address of a consignor / consignee form (client, 23 Dec 2026): the saved records that
+     * look like what is keyed in the Name and Address boxes, shown once either box is left.
+     */
+    public static function similarWarning(): Forms\Components\Placeholder
+    {
+        $found = fn (Forms\Get $get, ?ConsignorConsignee $record = null) => ConsignorConsignee::similarTo(CurrentCompany::id(), $get('name'), $get('address'), $record?->id);
+
+        return Forms\Components\Placeholder::make('similar_records')
+            ->label('Similar record found')
+            ->content(fn (Forms\Get $get, $record = null) => new \Illuminate\Support\HtmlString('<div style="color:rgb(180 83 9);font-weight:600">'
+                .$found($get, $record instanceof ConsignorConsignee ? $record : null)->map(fn (ConsignorConsignee $party) => e($party->name.' — '.($party->fullAddress() ?: 'no address')))->implode('<br>')
+                .'<div style="font-weight:400">Check that this is not the same place before you save.</div></div>'))
+            ->visible(fn (Forms\Get $get, $record = null) => $found($get, $record instanceof ConsignorConsignee ? $record : null)->isNotEmpty())
+            ->columnSpanFull();
+    }
+
     public static function form(Form $form): Form
     {
         // a customer's row: name, address, PIC and telephone follow the customer
@@ -73,12 +90,13 @@ class ConsignorConsigneeResource extends Resource
                             .' · made from this customer; its details are its own and can be changed here (the customer is not changed).')
                         ->visible($fromCustomer)
                         ->columnSpanFull(),
-                    Forms\Components\TextInput::make('name')->label('Name')->required()->maxLength(255),
+                    Forms\Components\TextInput::make('name')->label('Name')->required()->maxLength(255)->live(onBlur: true),
                     // no "Used as" (client, 16 Nov 2026): every record is offered as a consignor and as a consignee
                     Forms\Components\Hidden::make('type')->default('both')->dehydrateStateUsing(fn () => 'both'),
                     Forms\Components\TextInput::make('pic_name')->label('PIC name')->required()->maxLength(150),
                     Forms\Components\TextInput::make('phone')->label('Telephone number')->tel()->required()->maxLength(50),
-                    Forms\Components\Textarea::make('address')->label('Address')->required()->rows(2)->columnSpanFull(),
+                    Forms\Components\Textarea::make('address')->label('Address')->required()->rows(2)->columnSpanFull()->live(onBlur: true),
+                    self::similarWarning(),
                     // kept as fields; an order that picks this record gets them at the end of the address (client, 21 Dec 2026)
                     Forms\Components\TextInput::make('postcode')->label('Postcode')->maxLength(20),
                     \Filament\Forms\Components\Select::make('state')->label('State')->options(array_combine(\App\Support\MalaysiaStates::ALL, \App\Support\MalaysiaStates::ALL))->formatStateUsing(fn ($state) => \App\Support\MalaysiaStates::name($state))->native(false),

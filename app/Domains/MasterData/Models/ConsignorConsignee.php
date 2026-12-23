@@ -43,6 +43,41 @@ class ConsignorConsignee extends Model
     }
 
     /** The address with its Postcode and State at the end ("..., 43000 Selangor"), as an order keeps it. */
+    /**
+     * The saved records that look like the one being keyed (client, 23 Dec 2026: warn before a second record of the
+     * same place is made): the same or nearly the same name (85% alike), or the same or nearly the same address (90%
+     * alike), letters and digits only, capitals ignored. A warning, never a block.
+     *
+     * @return \Illuminate\Support\Collection<int, self>
+     */
+    public static function similarTo(?int $companyId, ?string $name, ?string $address, ?int $exceptId = null): \Illuminate\Support\Collection
+    {
+        $plain = fn (?string $text) => (string) preg_replace('/[^a-z0-9]+/', '', mb_strtolower((string) $text));
+        $alike = function (string $a, string $b, int $min, float $percent): bool {
+            if (strlen($a) < $min || strlen($b) < $min) {
+                return false;
+            }
+
+            similar_text($a, $b, $score);
+
+            return $a === $b || $score >= $percent;
+        };
+        [$name, $address] = [$plain($name), $plain($address)];
+
+        if (strlen($name) < 4 && strlen($address) < 10) {
+            return collect();
+        }
+
+        // ponytail: reads every record of the company and compares in PHP; a search index if the list grows past a few thousand
+        return self::query()
+            ->when($companyId, fn ($q) => $q->where('company_id', $companyId))
+            ->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))
+            ->get(['id', 'name', 'address', 'postcode', 'state'])
+            ->filter(fn (self $party) => $alike($name, $plain($party->name), 4, 85.0) || $alike($address, $plain($party->address), 10, 90.0))
+            ->take(3)
+            ->values();
+    }
+
     public function fullAddress(): string
     {
         return \App\Filament\Pages\CreateOrder::addressWithPostcodeState($this->address, $this->postcode, $this->state);

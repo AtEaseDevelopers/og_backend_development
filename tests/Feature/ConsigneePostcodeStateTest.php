@@ -37,4 +37,21 @@ class ConsigneePostcodeStateTest extends TestCase
         $this->assertStringEndsWith('50450 Kuala Lumpur', CreateOrder::addressWithPostcodeState($customer->address, $customer->postcode, $customer->state));
         $this->assertContains(ConsignorConsignee::query()->where('customer_id', $customer->id)->value('state'), ['Kuala Lumpur']);
     }
+
+    /** A record that looks like a saved one is named before it is made (client, 23 Dec 2026). */
+    public function test_a_similar_consignee_is_warned_about(): void
+    {
+        $this->seed();
+        $company = \App\Domains\MasterData\Models\Company::query()->firstOrFail();
+        $saved = \App\Domains\MasterData\Models\ConsignorConsignee::query()->create(['company_id' => $company->id, 'name' => 'Zenith Hardware Sdn Bhd', 'type' => 'both', 'address' => 'Lot 12, Jalan Perusahaan 3, Taman Industri', 'is_active' => true]);
+        $similar = fn (?string $name, ?string $address, ?int $except = null) => \App\Domains\MasterData\Models\ConsignorConsignee::similarTo($company->id, $name, $address, $except)->pluck('id')->all();
+
+        // the same name written another way; the same address under another name
+        $this->assertContains($saved->id, $similar('ZENITH HARDWARE SDN. BHD', 'Somewhere else'));
+        $this->assertContains($saved->id, $similar('Another Company', 'LOT 12 JALAN PERUSAHAAN 3 TAMAN INDUSTRI'));
+        // a different place; the record itself when it is edited; nothing keyed yet
+        $this->assertNotContains($saved->id, $similar('Another Company', '88 Jalan Lain, Shah Alam'));
+        $this->assertNotContains($saved->id, $similar('Zenith Hardware Sdn Bhd', 'Lot 12, Jalan Perusahaan 3, Taman Industri', $saved->id));
+        $this->assertSame([], $similar('', ''));
+    }
 }

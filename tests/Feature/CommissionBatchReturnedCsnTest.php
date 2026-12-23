@@ -89,4 +89,54 @@ class CommissionBatchReturnedCsnTest extends TestCase
         $this->assertSame((int) $do->id, (int) $shown->first()->delivery_order_id);
         $this->assertGreaterThan(0, (float) $shown->first()->amount);
     }
+
+    /**
+     * The commission pages by job (client, 23 Dec 2026): the batch lists each lorry with its Expenses (the additional
+     * charges), PSO, PSI and Total cost - no CSNs, Commission rule or Company column; the lorry page has one row per
+     * job, whose commission is shared over the job's CSNs; the job page shows the customer's DO number.
+     */
+    public function test_the_lorry_page_lists_jobs_with_their_expenses(): void
+    {
+        $this->seed();
+
+        $admin = User::query()->where('is_hq', true)->firstOrFail();
+        $branch = Branch::query()->where('code', 'KL')->firstOrFail();
+        $company = \App\Domains\MasterData\Models\Company::query()->where('branch_id', $branch->id)->firstOrFail();
+        $this->actingAs($admin, 'web');
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('admin'));
+        \Filament\Facades\Filament::setTenant($company);
+
+        $do = DeliveryOrder::query()->where('status', 'assigned')->whereNotNull('job_sheet_id')
+            ->whereHas('consignmentNote', fn ($q) => $q->where('source_branch_id', $branch->id))
+            ->whereHas('lorry', fn ($q) => $q->whereNotNull('default_driver_id'))
+            ->firstOrFail();
+        $csn = ConsignmentNote::query()->findOrFail($do->consignment_note_id);
+        $csn->update(['do_number' => 'CUST-DO-77']);
+        $csn->lines()->create(['item_name' => 'Forklift', 'charge_type' => 'extra', 'quantity' => 1, 'unit_price' => 50, 'line_total' => 50]);
+        $this->assertSame(50.0, $csn->fresh()->extraChargesTotal());
+
+        app(RecordReturnedCsn::class)->execute($csn, ['returned_at' => now()], $admin);
+        $batch = app(GenerateCommissionBatch::class)->execute($branch, now()->format('Y-m'), $admin);
+        $lines = $batch->slips->flatMap->lines->where('is_hidden', false)->where('lorry_id', $do->lorry_id)
+            ->filter(fn ($line) => (int) $line->deliveryOrder?->job_sheet_id === (int) $do->job_sheet_id)->values();
+        $this->assertNotEmpty($lines);
+
+        // the batch: the new columns, the old ones gone
+        \Livewire\Livewire::test(\App\Filament\Resources\CommissionBatchResource\Pages\ViewCommissionBatch::class, ['record' => $batch->getKey()])
+            ->assertSee('Expenses')->assertSee('Total cost')->assertSee('PSO')->assertSee('PSI')
+            ->assertDontSee('Commission rule')->assertDontSee('Drivers (earned)');
+
+        // the lorry: a row per job, not per CSN; a job's commission is shared over its lines
+        $page = \Livewire\Livewire::test(\App\Filament\Resources\CommissionBatchResource\Pages\LorryCommission::class, ['record' => $batch->getKey(), 'lorry' => $do->lorry_id])
+            ->assertSee($do->jobSheet->number)
+            ->assertSee('Open the CSNs of this job')
+            ->assertSeeHtml('cms-job-'.$do->job_sheet_id)
+            ->assertDontSee($csn->number)
+            ->call('setJobAmount', $lines->pluck('id')->all(), '99.99');
+        $this->assertEqualsWithDelta(99.99, collect($page->get('amounts'))->only($lines->pluck('id')->map(fn ($id) => (string) $id)->all())->sum(fn ($v) => (float) $v), 0.001);
+
+        // the job: its CSNs, with the customer's DO number
+        \Livewire\Livewire::test(\App\Filament\Resources\CommissionBatchResource\Pages\JobSheetCommission::class, ['record' => $batch->getKey(), 'jobSheet' => $do->job_sheet_id])
+            ->assertSee($csn->number)->assertSee('Customer DO No.')->assertSee('CUST-DO-77');
+    }
 }

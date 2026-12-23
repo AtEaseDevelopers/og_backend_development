@@ -5,7 +5,7 @@
             <tr>
                 <th>CSN</th>
                 <th>Date</th>
-                <th>D/O No.</th>
+                <th>Customer DO No.</th>
                 <th>Customer / consignee</th>
                 <th>Leg · driver</th>
                 <th class="cml-num">Sales amount</th>
@@ -22,7 +22,8 @@
                         <div class="cml-sub">{{ trim(($csn?->fromLocation?->name ?? '').' → '.($csn?->toLocation?->name ?? ''), ' →') }}</div>
                     </td>
                     <td>{{ $csn?->issued_at?->format('d/m/Y') ?? '—' }}</td>
-                    <td>{{ $csn?->do_number ?: ($do?->number ?? '—') }}</td>
+                    {{-- the customer's own DO number, never a number of the system (client, 23 Dec 2026) --}}
+                    <td>{{ $csn?->do_number ?: '—' }}</td>
                     <td>
                         {{ $csn?->customer?->company_name ?: ($csn?->customer_name ?: '—') }}
                         @if ($csn?->consignee_name)<div class="cml-sub">{{ $csn->consignee_name }}</div>@endif

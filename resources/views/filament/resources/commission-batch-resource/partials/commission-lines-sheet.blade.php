@@ -6,10 +6,15 @@
      The columns the client asked for on 9 Dec 2026 (user, 10 Dec 2026: this page): Job No., Job Date, Amount,
      Expenses, PSO, PSI, Total Cost, Adjustment, Return (Y/N) - then the system's commission and the one to pay.
      Amount is the CSN's amount before tax; Return is Y when the CSN came back (its returned date in the batch);
-     Expenses, PSO, PSI and Total Cost have no figure in the system yet. --}}
+     One row per job (client, 23 Dec 2026): the job's CSNs are on the job's own page, opened from its number.
+     Expenses are the additional charges of the job's CSNs, PSO and PSI the job's PSO / PSI commission lines, and
+     Total Cost their sum. A job's commission typed here is shared over its lines by what each had. --}}
 @php
     $rows = $lines->sortBy(fn ($line) => ($line->deliveryOrder?->jobSheet?->operating_date?->format('Y-m-d') ?? '9999').'|'.($line->deliveryOrder?->jobSheet?->number ?? '').'|'.$line->id)->values();
     $ids = $rows->pluck('id')->map(fn ($id) => (string) $id)->all();
+    $jobs = $rows->groupBy(fn ($line) => (int) ($line->deliveryOrder?->job_sheet_id ?? 0));
+    $expensesOf = fn ($group) => (float) $group->unique('consignment_note_id')->sum(fn ($line) => (float) ($line->consignmentNote?->extraChargesTotal() ?? 0));
+    $typeOf = fn ($group, string $type) => (float) $group->where('line_type', $type)->sum(fn ($line) => $this->enteredAmount($line));
     $system = fn ($line) => (float) ($line->system_amount ?? $line->amount);
     $salesTotal = (float) $rows->unique('consignment_note_id')->sum(fn ($line) => (float) ($line->consignmentNote?->amountBeforeTax() ?? 0));
     $commissionTotal = (float) $rows->sum(fn ($line) => $this->enteredAmount($line));
@@ -52,7 +57,7 @@
             <input type="text" inputmode="decimal" autocomplete="off" wire:model="adjustValue" placeholder="e.g. -5" aria-label="Adjustment value"
                 x-on:input="const v = $el.value.replace(/[^0-9.\-]/g, '').replace(/(?!^)-/g, '').replace(/(\..*)\./g, '$1'); if (v !== $el.value) $el.value = v">
             <button type="button" class="cms-apply" wire:click="applyAdjustment" x-bind:disabled="ticked.length === 0">Apply to ticked rows</button>
-            <span class="cml-sub" x-text="ticked.length ? ticked.length + ' row(s) ticked' : 'Tick the rows to adjust'"></span>
+            <span class="cml-sub" x-text="ticked.length ? 'Jobs ticked' : 'Tick the jobs to adjust'"></span>
         </div>
     @endif
 
@@ -77,41 +82,51 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach ($rows as $line)
+                @foreach ($jobs as $sheetId => $group)
                     @php
-                        $csn = $line->consignmentNote;
-                        $sheet = $line->deliveryOrder?->jobSheet;
-                        $adjust = round($this->enteredAmount($line) - $system($line), 2);
+                        $sheet = $group->first()->deliveryOrder?->jobSheet;
+                        $jobIds = $group->pluck('id')->map(fn ($id) => (string) $id)->values()->all();
+                        $csnIds = $group->pluck('consignment_note_id')->filter()->unique();
+                        $back = $csnIds->filter(fn ($id) => isset($returned[$id]))->count();
+                        $expenses = $expensesOf($group);
+                        $pso = $typeOf($group, 'pso');
+                        $psi = $typeOf($group, 'psi');
+                        $jobCommission = (float) $group->sum(fn ($line) => $this->enteredAmount($line));
+                        $allVoided = $group->every(fn ($line) => (bool) $line->voided_at);
                     @endphp
-                    {{-- a line of a voided order stays, grey (user, 10 Dec 2026) --}}
-                    <tr wire:key="cms-{{ $line->id }}" @if ($line->voided_at) style="color:rgb(148 163 184);background:rgb(248 250 252)" title="Order voided" @endif>
+                    {{-- a job of a voided order stays, grey (user, 10 Dec 2026) --}}
+                    <tr wire:key="cms-job-{{ $sheetId }}" @if ($allVoided) style="color:rgb(148 163 184);background:rgb(248 250 252)" title="Order voided" @endif>
                         @if ($editable)
-                            <td class="cms-tick"><input type="checkbox" value="{{ $line->id }}" x-model="ticked" aria-label="Tick {{ $csn?->number }}"></td>
+                            <td class="cms-tick" x-data="{ job: @js($jobIds) }"><input type="checkbox" x-bind:checked="job.every(id => ticked.includes(id))" x-on:change="ticked = $event.target.checked ? [...new Set([...ticked, ...job])] : ticked.filter(id => ! job.includes(id))" aria-label="Tick job {{ $sheet?->number }}"></td>
                         @endif
                         <td>
                             @if ($sheet)
-                                <a href="{{ \App\Filament\Resources\CommissionBatchResource::getUrl('job-sheet', ['record' => $this->getBatch(), 'jobSheet' => $sheet->id]) }}" style="font-weight:600;color:rgb(37 99 235)">{{ $sheet->number }}</a>
+                                <a href="{{ \App\Filament\Resources\CommissionBatchResource::getUrl('job-sheet', ['record' => $this->getBatch(), 'jobSheet' => $sheet->id]) }}" style="font-weight:600;color:rgb(37 99 235)" title="Open the CSNs of this job">{{ $sheet->number }}</a>
                             @else
-                                <strong>—</strong>
+                                <strong>No job</strong>
                             @endif
-                            <div class="cml-sub" style="white-space:nowrap">{{ $csn?->number ?? '—' }}</div>
-                            <div class="cml-sub" style="white-space:nowrap">{{ $line->driver?->name ?? 'Driver removed' }}</div>
+                            <div class="cml-sub" style="white-space:nowrap">{{ $csnIds->count() }} CSN(s)</div>
+                            <div class="cml-sub" style="white-space:nowrap">{{ $group->map(fn ($line) => $line->driver?->name ?? 'Driver removed')->unique()->implode(', ') }}</div>
                         </td>
-                        <td style="white-space:nowrap">{{ ($sheet?->operating_date ?? $csn?->issued_at)?->format('d/m/Y') ?? '—' }}</td>
-                        <td class="cml-num">{{ number_format((float) ($csn?->amountBeforeTax() ?? 0), 2) }}</td>
-                        <td class="cms-blank">—</td>
-                        <td class="cms-blank">—</td>
-                        <td class="cms-blank">—</td>
-                        <td class="cms-blank">—</td>
+                        <td style="white-space:nowrap">{{ ($sheet?->operating_date ?? $group->first()->consignmentNote?->issued_at)?->format('d/m/Y') ?? '—' }}</td>
+                        <td class="cml-num">{{ number_format((float) $group->unique('consignment_note_id')->sum(fn ($line) => (float) ($line->consignmentNote?->amountBeforeTax() ?? 0)), 2) }}</td>
+                        <td class="cml-num">{{ number_format($expenses, 2) }}</td>
+                        <td class="cml-num">{{ number_format($pso, 2) }}</td>
+                        <td class="cml-num">{{ number_format($psi, 2) }}</td>
+                        <td class="cml-num">{{ number_format($expenses + $pso + $psi, 2) }}</td>
                         {{-- the column stays, with no figure in it (user, 10 Dec 2026) --}}
                         <td class="cml-num"></td>
-                        <td style="text-align:center;font-weight:600" title="{{ isset($returned[$line->consignment_note_id]) ? 'Returned '.\Illuminate\Support\Carbon::parse($returned[$line->consignment_note_id])->format('d/m/Y') : 'Not returned yet' }}">{{ isset($returned[$line->consignment_note_id]) ? 'Y' : 'N' }}</td>
-                        <td class="cml-num cms-own">{{ number_format($system($line), 2) }}</td>
+                        <td style="text-align:center;font-weight:600" title="{{ $back }} of {{ $csnIds->count() }} CSN(s) returned">{{ $csnIds->isNotEmpty() && $back === $csnIds->count() ? 'Y' : 'N' }}</td>
+                        <td class="cml-num cms-own">{{ number_format((float) $group->sum(fn ($line) => $system($line)), 2) }}</td>
                         <td class="cml-num cms-own">
                             @if ($editable)
-                                <input type="text" inputmode="decimal" autocomplete="off" wire:model.live.debounce.500ms="amounts.{{ $line->id }}" x-on:input="const v = $el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1'); if (v !== $el.value) $el.value = v" class="cml-input" aria-label="Commission of {{ $csn?->number }}">
+                                {{-- changed and left (or Enter): shared over the job's lines; Save keeps it --}}
+                                <input type="text" inputmode="decimal" autocomplete="off" class="cml-input" wire:key="cms-in-{{ $sheetId }}-{{ number_format($jobCommission, 2, '.', '') }}" value="{{ number_format($jobCommission, 2, '.', '') }}" aria-label="Commission of job {{ $sheet?->number }}"
+                                    x-data x-on:input="const v = $el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1'); if (v !== $el.value) $el.value = v"
+                                    x-on:keydown.enter.prevent="$el.blur()"
+                                    x-on:change="$wire.setJobAmount(@js($jobIds), $el.value)">
                             @else
-                                {{ number_format((float) $line->amount, 2) }}
+                                {{ number_format((float) $group->sum('amount'), 2) }}
                             @endif
                         </td>
                     </tr>
@@ -121,7 +136,10 @@
                 <tr>
                     <td colspan="{{ $editable ? 3 : 2 }}"><strong>{{ $rows->pluck('deliveryOrder.job_sheet_id')->filter()->unique()->count() }} job(s) · {{ $rows->pluck('consignment_note_id')->unique()->count() }} CSN(s)</strong></td>
                     <td class="cml-num"><strong>{{ number_format($salesTotal, 2) }}</strong></td>
-                    <td colspan="4"></td>
+                    <td class="cml-num"><strong>{{ number_format($expensesOf($rows), 2) }}</strong></td>
+                    <td class="cml-num"><strong>{{ number_format($typeOf($rows, 'pso'), 2) }}</strong></td>
+                    <td class="cml-num"><strong>{{ number_format($typeOf($rows, 'psi'), 2) }}</strong></td>
+                    <td class="cml-num"><strong>{{ number_format($expensesOf($rows) + $typeOf($rows, 'pso') + $typeOf($rows, 'psi'), 2) }}</strong></td>
                     <td></td>
                     <td></td>
                     <td class="cml-num cms-own"><strong>{{ number_format((float) $rows->sum(fn ($line) => $system($line)), 2) }}</strong></td>

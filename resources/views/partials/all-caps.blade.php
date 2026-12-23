@@ -50,4 +50,7 @@
             try { el.setSelectionRange(start, end); } catch (e) {}
         }, true);
     })();
+    // A number box does not change when the mouse wheel turns over it (client, 23 Dec 2026: an amount changed by
+    // itself while the page was scrolled): the box lets go of the cursor, so the wheel scrolls the page instead.
+    document.addEventListener('wheel', (e) => { const el = document.activeElement; if (el && el.type === 'number' && el.contains(e.target)) el.blur(); }, { passive: true, capture: true });
 </script>
