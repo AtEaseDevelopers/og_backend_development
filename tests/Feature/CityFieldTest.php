@@ -43,11 +43,12 @@ class CityFieldTest extends TestCase
         Livewire::test(CreateOrder::class)->set($f.'customer_id', (string) $customer->id)
             ->assertSee('placeholder="City"', false)
             ->assertSet($f.'customer_city', 'Kajang')
-            ->assertSet($f.'customer_address', '8 Jalan Demo, 43000 Kajang, Selangor')
+            // the street in the address box, the rest in the boxes (AddressBoxesRoundTripTest)
+            ->assertSet($f.'customer_address', '8 Jalan Demo')->assertSet($f.'customer_postcode', '43000')->assertSet($f.'customer_state', 'Selangor')
             ->assertSet($p.'pickup_city', 'Kajang')
             ->set($p.'consignee_party_id', (string) $to->id)
             ->assertSet($p.'drop_off_city', 'Ulu Tiram')
-            ->assertSet($p.'drop_off_location', '12 Jalan Besi, 81800 Ulu Tiram, Johor');
+            ->assertSet($p.'drop_off_location', '12 Jalan Besi')->assertSet($p.'drop_off_postcode', '81800')->assertSet($p.'drop_off_state', 'Johor');
 
         // the address line: the city after the postcode, nothing written twice, no city = as before
         $this->assertSame('12 Jalan Besi, 81800 Ulu Tiram, Johor', CreateOrder::addressWithPostcodeState('12 Jalan Besi, 81800 Ulu Tiram, Johor', '81800', 'Johor', 'Ulu Tiram'));

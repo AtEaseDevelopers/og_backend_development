@@ -162,6 +162,11 @@ class ListOcrUploads extends ListRecords
                 $this->readingId = (int) $upload->id;
                 $this->readingSince = time();
 
+                // Google Vision has answered already: the check screen at once, without the wait
+                if (\App\Domains\Integration\Services\GoogleVisionReader::active()) {
+                    $this->pollReading();
+                }
+
                 return;
             }
 

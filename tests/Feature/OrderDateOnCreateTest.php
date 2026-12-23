@@ -82,7 +82,7 @@ class OrderDateOnCreateTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         Filament::setTenant($company);
 
-        // nothing else is filled, so the save stops at its checks: the boxes are already in the addresses
+        // nothing else is filled, so the save stops at its checks: the page still shows the street and its boxes
         $page = Livewire::test(CreateOrder::class)
             ->assertOk()
             ->assertSee('Postcode')
@@ -94,8 +94,7 @@ class OrderDateOnCreateTest extends TestCase
             ->set('orders.0.pairs.0.drop_off_state', 'Selangor')
             ->call('save');
 
-        $this->assertSame('Lot 9, Testville, 50000 Kuala Lumpur', $page->get('orders.0.form.customer_address'));
-        $this->assertSame('Lot 1, Jalan Test, 43000 Selangor', $page->get('orders.0.pairs.0.drop_off_location'));
-        $this->assertArrayNotHasKey('drop_off_postcode', $page->get('orders.0.pairs.0'));
+        $this->assertSame(['Lot 9, Testville', '50000', 'Kuala Lumpur'], [$page->get('orders.0.form.customer_address'), $page->get('orders.0.form.customer_postcode'), $page->get('orders.0.form.customer_state')]);
+        $this->assertSame(['Lot 1, Jalan Test', '43000', 'Selangor'], [$page->get('orders.0.pairs.0.drop_off_location'), $page->get('orders.0.pairs.0.drop_off_postcode'), $page->get('orders.0.pairs.0.drop_off_state')]);
     }
 }

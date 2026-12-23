@@ -19,6 +19,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(RedirectToTenantController::class, RedirectToSelectBranchController::class);
         // every table's row actions behind one three-dots button (user, 26 Nov 2026) - see GroupedActionsTable
         $this->app->bind(\Filament\Tables\Table::class, \App\Filament\Tables\GroupedActionsTable::class);
+        // the Delivery Order reader: Google Vision when its key is set, else PaddleOCR (user, 24 Dec 2026)
+        $this->app->bind(\App\Domains\Integration\Services\PaddleOcrReader::class, fn () => \App\Domains\Integration\Services\GoogleVisionReader::active()
+            ? new \App\Domains\Integration\Services\GoogleVisionReader
+            : new \App\Domains\Integration\Services\PaddleOcrReader);
     }
 
     /**

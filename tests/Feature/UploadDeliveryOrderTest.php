@@ -63,7 +63,9 @@ class UploadDeliveryOrderTest extends TestCase
             ->assertSet('orders.0.form.customer_id', (string) $customer->id)
             ->assertSet('orders.0.pairs.0.consignee_name', 'ZEBRA HARDWARE SDN BHD')
             ->assertSet('orders.0.pairs.0.customer_do_number', 'DO-24017')
-            ->assertSet('orders.0.pairs.0.drop_off_location', "Lot 5, Jalan Contoh\n47000 Sungai Buloh, Selangor")
+            // the postcode, town and state read off the document show in the boxes under the address
+            ->assertSet('orders.0.pairs.0.drop_off_location', 'Lot 5, Jalan Contoh')->assertSet('orders.0.pairs.0.drop_off_postcode', '47000')
+            ->assertSet('orders.0.pairs.0.drop_off_city', 'Sungai Buloh')->assertSet('orders.0.pairs.0.drop_off_state', 'Selangor')
             ->assertSet('orders.0.pairs.0.items.0.item_name', 'Steel Pipe')
             ->assertSet('orders.0.pairs.0.items.0.quantity', 12)
             ->assertSet('orders.0.pairs.0.items.1.item_name', 'Carton Box');

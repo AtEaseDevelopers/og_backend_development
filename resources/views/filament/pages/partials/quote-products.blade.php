@@ -76,7 +76,7 @@
                 </label>
                 <label class="ow-dim">
                     <span title="Optional. Added to the pick-up minimum of this pickup location: together they are its charge in section 3 and on the quotation PDF">Extra charges (RM) · optional</span>
-                    <input type="text" inputmode="decimal" autocomplete="off" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.pickups.{{ $pn }}.extra_charge" class="ow-input" placeholder="None" aria-label="Extra charges of pickup {{ $pn + 1 }}" x-on:input="{{ $decimalOnly }}">
+                    <input type="text" inputmode="decimal" autocomplete="off" wire:model.blur="orders.{{ $oi }}.form.pickups.{{ $pn }}.extra_charge" class="ow-input" placeholder="None" aria-label="Extra charges of pickup {{ $pn + 1 }}" x-on:input="{{ $decimalOnly }}">
                     @error($ep.'form.pickups.'.$pn.'.extra_charge')<div class="ow-field-error">{{ $message }}</div>@enderror
                 </label>
                 @if (count($pickups) > 1)
@@ -123,7 +123,7 @@
                      location; it was one box for the whole quotation in section 3); empty = none --}}
                 <label class="ow-dim">
                     <span>Drop-off minimum (RM)</span>
-                    <input type="text" inputmode="decimal" autocomplete="off" style="width:9rem" wire:model.live.debounce.600ms="{{ $prow }}.drop_off_min" class="ow-input" placeholder="{{ ! empty($pairs[$pl]['drop_off_min_mixed']) ? 'As keyed per row' : 'None' }}" aria-label="Drop-off minimum of drop-off {{ $pn + 1 }}" x-on:input="{{ $decimalOnly }}">
+                    <input type="text" inputmode="decimal" autocomplete="off" style="width:9rem" wire:model.blur="{{ $prow }}.drop_off_min" class="ow-input" placeholder="{{ ! empty($pairs[$pl]['drop_off_min_mixed']) ? 'As keyed per row' : 'None' }}" aria-label="Drop-off minimum of drop-off {{ $pn + 1 }}" x-on:input="{{ $decimalOnly }}">
                     @error($ep.'pairs.'.$pl.'.drop_off_min')<div class="ow-field-error">{{ $message }}</div>@enderror
                 </label>
                 {{-- Duplicate the whole card to another drop-off location (user, 1 Dec 2026), asked in a window --}}
@@ -226,16 +226,16 @@
                                         <div class="ow-dim ow-q-size">
                                             <span>{{ $dimLabel }}</span>
                                             <div class="ow-dim-range">
-                                                <input type="text" inputmode="decimal" autocomplete="off" placeholder="Min" aria-label="{{ $dimLabel }} min" wire:model.live.debounce.600ms="{{ $field }}.{{ $dim }}" class="ow-input" x-on:input="{{ $decimalOnly }}">
+                                                <input type="text" inputmode="decimal" autocomplete="off" placeholder="Min" aria-label="{{ $dimLabel }} min" wire:model.blur="{{ $field }}.{{ $dim }}" class="ow-input" x-on:input="{{ $decimalOnly }}">
                                                 <span aria-hidden="true">–</span>
-                                                <input type="text" inputmode="decimal" autocomplete="off" placeholder="Max" aria-label="{{ $dimLabel }} max" wire:model.live.debounce.600ms="{{ $field }}.{{ $dim }}_max" class="ow-input" x-on:input="{{ $decimalOnly }}">
+                                                <input type="text" inputmode="decimal" autocomplete="off" placeholder="Max" aria-label="{{ $dimLabel }} max" wire:model.blur="{{ $field }}.{{ $dim }}_max" class="ow-input" x-on:input="{{ $decimalOnly }}">
                                             </div>
                                         </div>
                                     @endforeach
                                 @endif
                                 <label class="ow-dim ow-q-weight">
                                     <span>Weight (kg)</span>
-                                    <input type="text" inputmode="decimal" autocomplete="off" wire:model.live.debounce.600ms="{{ $field }}.weight" class="ow-input" x-on:input="{{ $decimalOnly }}">
+                                    <input type="text" inputmode="decimal" autocomplete="off" wire:model.blur="{{ $field }}.weight" class="ow-input" x-on:input="{{ $decimalOnly }}">
                                 </label>
                                 @endif
                                 {{-- no drop-off location on a product (client, 1 Dec 2026): it is the card's --}}
@@ -357,11 +357,11 @@
                                 <tbody>
                                     @foreach (array_slice(\App\Support\UomPriceRows::RANGES, 0, $shown) as $rn => $letter)
                                         <tr wire:key="ow-q{{ $oi }}-range-{{ $pair['product_group'] ?? $i }}-{{ $t }}-{{ $letter }}">
-                                            <td><input type="text" inputmode="decimal" autocomplete="off" aria-label="Quantity from" wire:model.live.debounce.600ms="{{ $typeField }}.special.range_{{ $letter }}_from" class="ow-input" x-on:input="{{ $decimalOnly }}"></td>
-                                            <td><input type="text" inputmode="decimal" autocomplete="off" aria-label="Quantity to" wire:model.live.debounce.600ms="{{ $typeField }}.special.range_{{ $letter }}_to" class="ow-input" placeholder="and above" x-on:input="{{ $decimalOnly }}"></td>
-                                            <td><input type="text" inputmode="decimal" autocomplete="off" aria-label="Price for this range" wire:model.live.debounce.600ms="{{ $typeField }}.special.range_{{ $letter }}_price" class="ow-input" x-on:input="{{ $decimalOnly }}"></td>
+                                            <td><input type="text" inputmode="decimal" autocomplete="off" aria-label="Quantity from" wire:model.blur="{{ $typeField }}.special.range_{{ $letter }}_from" class="ow-input" x-on:input="{{ $decimalOnly }}"></td>
+                                            <td><input type="text" inputmode="decimal" autocomplete="off" aria-label="Quantity to" wire:model.blur="{{ $typeField }}.special.range_{{ $letter }}_to" class="ow-input" placeholder="and above" x-on:input="{{ $decimalOnly }}"></td>
+                                            <td><input type="text" inputmode="decimal" autocomplete="off" aria-label="Price for this range" wire:model.blur="{{ $typeField }}.special.range_{{ $letter }}_price" class="ow-input" x-on:input="{{ $decimalOnly }}"></td>
                                             @if ($perPiece && $rn === 0)
-                                                <td rowspan="{{ $shown }}" style="vertical-align:top"><input type="text" inputmode="decimal" autocomplete="off" aria-label="Minimum per piece" wire:model.live.debounce.600ms="{{ $typeRow }}.per_piece_min" class="ow-input" placeholder="{{ $perPieceDefault !== null ? number_format($perPieceDefault, 2) : 'None' }}" x-on:input="{{ $decimalOnly }}"></td>
+                                                <td rowspan="{{ $shown }}" style="vertical-align:top"><input type="text" inputmode="decimal" autocomplete="off" aria-label="Minimum per piece" wire:model.blur="{{ $typeRow }}.per_piece_min" class="ow-input" placeholder="{{ $perPieceDefault !== null ? number_format($perPieceDefault, 2) : 'None' }}" x-on:input="{{ $decimalOnly }}"></td>
                                             @endif
                                             <td>
                                                 @if ($rn === $shown - 1 && $shown > 1)
@@ -417,7 +417,7 @@
     <div class="ow-q-note-edit">
         <label class="ow-dim">
             <span>Pick-up minimum (RM)</span>
-            <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.pickup_min_charge" class="ow-input" placeholder="{{ number_format($quoteNotes['pickup_default'], 2, '.', '') }}" aria-label="Pick-up minimum" x-on:input="{{ $decimalOnly }}">
+            <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.blur="orders.{{ $oi }}.form.pickup_min_charge" class="ow-input" placeholder="{{ number_format($quoteNotes['pickup_default'], 2, '.', '') }}" aria-label="Pick-up minimum" x-on:input="{{ $decimalOnly }}">
             @error($ep.'form.pickup_min_charge')<div class="ow-field-error">{{ $message }}</div>@enderror
         </label>
         {{-- a site minimum box for each drop-off type chosen in section 2 (user, 8 Dec 2026): Construction Site its
@@ -427,7 +427,7 @@
         @if ($this->usesConstructionSite($pairs))
             <label class="ow-dim">
                 <span><input type="checkbox" wire:model.live="orders.{{ $oi }}.form.site_min_note.construction" title="Print this minimum under the quotation" aria-label="Print the construction site minimum under the quotation" style="margin-right:.3rem;vertical-align:middle">Construction site minimum (RM)</span>
-                <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.construction_min_charge" class="ow-input" placeholder="{{ number_format($quoteNotes['construction_default'], 2, '.', '') }}" aria-label="Construction site minimum" x-on:input="{{ $decimalOnly }}">
+                <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.blur="orders.{{ $oi }}.form.construction_min_charge" class="ow-input" placeholder="{{ number_format($quoteNotes['construction_default'], 2, '.', '') }}" aria-label="Construction site minimum" x-on:input="{{ $decimalOnly }}">
                 @error($ep.'form.construction_min_charge')<div class="ow-field-error">{{ $message }}</div>@enderror
             </label>
         @endif
@@ -435,7 +435,7 @@
             <label class="ow-dim" wire:key="ow-q{{ $oi }}-type-min-{{ $typeKey }}">
                 {{-- no tick: only the construction site minimum has one (user, 9 Dec 2026); this one prints when filled --}}
                 <span>{{ $typeLabel }} site minimum (RM)</span>
-                <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.live.debounce.600ms="orders.{{ $oi }}.form.drop_off_type_min.{{ $typeKey }}" class="ow-input" placeholder="{{ ($typeDefault = \App\Domains\MasterData\Models\DropOffMinCharge::amountFor($typeKey)) > 0 ? number_format($typeDefault, 2, '.', '') : 'None' }}" aria-label="{{ $typeLabel }} site minimum" x-on:input="{{ $decimalOnly }}">
+                <input type="text" inputmode="decimal" autocomplete="off" style="width:10rem" wire:model.blur="orders.{{ $oi }}.form.drop_off_type_min.{{ $typeKey }}" class="ow-input" placeholder="{{ ($typeDefault = \App\Domains\MasterData\Models\DropOffMinCharge::amountFor($typeKey)) > 0 ? number_format($typeDefault, 2, '.', '') : 'None' }}" aria-label="{{ $typeLabel }} site minimum" x-on:input="{{ $decimalOnly }}">
                 @error($ep.'form.drop_off_type_min.'.$typeKey)<div class="ow-field-error">{{ $message }}</div>@enderror
             </label>
         @endforeach

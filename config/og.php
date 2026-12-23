@@ -46,6 +46,9 @@ return [
         // Empty: the earlier reader (a PDF with text; a picture with Tesseract).
         // The server: /home/<user>/ocr-venv/bin/python {script} {input} {output}
         'paddle_command' => env('OG_OCR_PADDLE_COMMAND'),
+        // Google Cloud Vision reads the Delivery Order instead (GoogleVisionReader) when its API key is set; the
+        // document is sent to Google. PaddleOCR, when set up too, reads when Google does not answer.
+        'google_vision_key' => env('OG_OCR_GOOGLE_VISION_KEY'),
     ],
 
     'vehicle' => [

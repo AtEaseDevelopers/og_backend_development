@@ -173,6 +173,14 @@ class CreateQuotation extends CreateOrder
                 'quote_date' => $quote->quote_date?->toDateString() ?? today()->toDateString(),
                 'quote_type' => $quote->type ?: Quote::TYPE_CUSTOMER,
             ]);
+            // a quotation saved without a billing address shows the customer's own from Master Data (client, 23 Dec 2026)
+            if (blank($this->form['customer_address'] ?? null) && $quote->customer_id) {
+                $own = \App\Support\OrderFormOptions::consignorStateForCustomer((string) $quote->customer_id, false);
+
+                foreach (['customer_address', 'customer_postcode', 'customer_city', 'customer_state'] as $key) {
+                    $this->form[$key] = (string) ($own[$key] ?? '');
+                }
+            }
             // one product per row (an older quotation's block of several products becomes one row each)
             $rows = [];
 
@@ -1705,6 +1713,8 @@ class CreateQuotation extends CreateOrder
     {
         abort_if($this->viewOnly, 403);
 
+        // the Postcode, City and State boxes go into the billing address kept on the quotation (client, 23 Dec 2026)
+        $this->mergePostcodeState();
         $this->stashActive();
         $this->resetErrorBag();
         $this->errorOrder = null;

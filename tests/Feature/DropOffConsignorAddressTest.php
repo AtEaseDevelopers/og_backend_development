@@ -50,7 +50,8 @@ class DropOffConsignorAddressTest extends TestCase
             ->assertSet("{$pair}.consignor_pic_phone", '0300000000')
             // a switch to Pickup keeps them
             ->set("{$pair}.service_type", ServiceType::Pickup->value)
-            ->assertSet("{$pair}.pickup_location", '1 Jalan Contoh, 50000 Kuala Lumpur')
+            // on Pickup the postcode and state show in their boxes (AddressBoxesRoundTripTest)
+            ->assertSet("{$pair}.pickup_location", '1 Jalan Contoh')->assertSet("{$pair}.pickup_postcode", '50000')->assertSet("{$pair}.pickup_state", 'Kuala Lumpur')
             ->assertSet("{$pair}.consignor_pic_phone", '0300000000');
     }
 }

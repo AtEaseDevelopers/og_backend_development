@@ -74,7 +74,8 @@ class MultiConsigneeOneFieldTest extends TestCase
         // a saved consignee picked: its name, PIC, contact number and address fill the box
         $page->set($p.'dropoff_stops.0.party_id', (string) $second->id)->set($p.'dropoff_stops.0.do_number', 'DO-2');
         $stop = $page->get($p.'dropoff_stops.0');
-        $this->assertSame(['ACME INDUSTRIES', 'Person A', '03-1111 1111', 'Lot 6, Jalan Contoh, 41000 Klang'], [$stop['name'], $stop['pic_name'], $stop['pic_phone'], $stop['location']]);
+        // (the postcode and town of the address show in the boxes under it)
+        $this->assertSame(['ACME INDUSTRIES', 'Person A', '03-1111 1111', 'Lot 6, Jalan Contoh', '41000', 'Klang'], [$stop['name'], $stop['pic_name'], $stop['pic_phone'], $stop['location'], $stop['postcode'], $stop['city']]);
 
         // none picked again: no name left behind; picked again: back
         $page->set($p.'dropoff_stops.0.party_id', '')->assertSet($p.'dropoff_stops.0.name', '')

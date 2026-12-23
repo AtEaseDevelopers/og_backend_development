@@ -56,7 +56,7 @@ class OrderAddressBoxesFromMasterDataTest extends TestCase
             ->assertSet($p.'dropoff_stops.0.postcode', '10000')->assertSet($p.'dropoff_stops.0.state', 'Pulau Pinang');
 
         // the address keeps them once only
-        $this->assertSame('12 Jalan Besi, 43000 Selangor', $page->get($p.'drop_off_location'));
-        $this->assertSame('12 Jalan Besi, 43000 Selangor', CreateOrder::addressWithPostcodeState($page->get($p.'drop_off_location'), '43000', 'Selangor'));
+        $this->assertSame('12 Jalan Besi', $page->get($p.'drop_off_location'));
+        $this->assertSame('12 Jalan Besi, 43000 Selangor', CreateOrder::addressWithPostcodeState('12 Jalan Besi, 43000 Selangor', '43000', 'Selangor'));
     }
 }

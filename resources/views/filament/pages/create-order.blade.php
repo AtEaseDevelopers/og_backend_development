@@ -967,7 +967,7 @@
                                                         </select>
                                                     @endif
                                                     @if (($item['sub_category'] ?? '') === \App\Filament\Pages\CreateOrder::OTHER_PRODUCT)
-                                                        <input type="text" wire:model.live.debounce.600ms="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.item_name" class="ow-input" placeholder="Product name" aria-label="Product name" autocomplete="off">
+                                                        <input type="text" wire:model.blur="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.item_name" class="ow-input" placeholder="Product name" aria-label="Product name" autocomplete="off">
                                                     @endif
                                                 @elseif ($kind !== '')
                                                     {{-- type, then sub-category, then the product of that sub-category (user, 25 Oct 2026) --}}
@@ -981,7 +981,7 @@
                                                     </select>
                                                     @if ($sub === \App\Filament\Pages\CreateOrder::OTHER_PRODUCT)
                                                         {{-- a product not in the system: named here, kept on this order only --}}
-                                                        <input type="text" wire:model.live.debounce.600ms="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.item_name" class="ow-input" placeholder="Product name" aria-label="Product name" autocomplete="off">
+                                                        <input type="text" wire:model.blur="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.item_name" class="ow-input" placeholder="Product name" aria-label="Product name" autocomplete="off">
                                                     @elseif ($sub !== '' && $kind === 'item')
                                                         {{-- the item itself (user, 2 Nov 2026): Cable → Cable Drum / Coil; its size band comes from the sizes below --}}
                                                         <select wire:model.live="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.base_item" class="ow-select" aria-label="Item">
@@ -1028,12 +1028,12 @@
                                                             <span>{{ $dimLabel }}</span>
                                                             @if ($isQuote && $kind === 'measurement')
                                                                 <div class="ow-dim-range">
-                                                                    <input type="text" inputmode="decimal" autocomplete="off" placeholder="Min" aria-label="{{ $dimLabel }} min" wire:model.live.debounce.600ms="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.{{ $dim }}" class="ow-input" x-on:input="$el.value = $el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1')">
+                                                                    <input type="text" inputmode="decimal" autocomplete="off" placeholder="Min" aria-label="{{ $dimLabel }} min" wire:model.blur="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.{{ $dim }}" class="ow-input" x-on:input="$el.value = $el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1')">
                                                                     <span aria-hidden="true">–</span>
-                                                                    <input type="text" inputmode="decimal" autocomplete="off" placeholder="Max" aria-label="{{ $dimLabel }} max" wire:model.live.debounce.600ms="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.{{ $dim }}_max" class="ow-input" x-on:input="$el.value = $el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1')">
+                                                                    <input type="text" inputmode="decimal" autocomplete="off" placeholder="Max" aria-label="{{ $dimLabel }} max" wire:model.blur="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.{{ $dim }}_max" class="ow-input" x-on:input="$el.value = $el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1')">
                                                                 </div>
                                                             @else
-                                                                <input type="text" inputmode="decimal" autocomplete="off" aria-label="{{ $dimLabel }}" wire:model.live.debounce.600ms="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.{{ $dim }}" class="ow-input" x-on:input="$el.value = $el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1')" @disabled($locked)>
+                                                                <input type="text" inputmode="decimal" autocomplete="off" aria-label="{{ $dimLabel }}" wire:model.blur="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.{{ $dim }}" class="ow-input" x-on:input="$el.value = $el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1')" @disabled($locked)>
                                                                 @error($ep.'pairs.'.$i.'.items.'.$j.'.'.$dim)<div class="ow-field-error">{{ $message }}</div>@enderror
                                                             @endif
                                                         </div>
@@ -1041,7 +1041,7 @@
                                                     @if (in_array('weight', $dims, true))
                                                     <label class="ow-dim">
                                                         <span>Weight (kg)</span>
-                                                        <input type="text" inputmode="decimal" autocomplete="off" wire:model.live.debounce.600ms="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.weight" class="ow-input" x-on:input="$el.value = $el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1')" @disabled($locked)>
+                                                        <input type="text" inputmode="decimal" autocomplete="off" wire:model.blur="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.weight" class="ow-input" x-on:input="$el.value = $el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1')" @disabled($locked)>
                                                     </label>
                                                     @endif
                                                 </div>
@@ -1054,7 +1054,7 @@
                                         @error($ep.'pairs.'.$i.'.items.'.$j.'.item_name')<div class="ow-field-error">{{ $message }}</div>@enderror
                                     </td>
                                     <td style="width:7rem">
-                                        <input type="number" min="1" step="1" inputmode="numeric" x-on:keydown="if (['.', ',', 'e', 'E', '-', '+'].includes($event.key)) $event.preventDefault()" wire:model.live.debounce.500ms="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.quantity" class="ow-input" @disabled(($item['line_type'] ?? 'uom') !== 'uom')>
+                                        <input type="number" min="1" step="1" inputmode="numeric" x-on:keydown="if (['.', ',', 'e', 'E', '-', '+'].includes($event.key)) $event.preventDefault()" wire:model.blur="orders.{{ $oi }}.pairs.{{ $i }}.items.{{ $j }}.quantity" class="ow-input" @disabled(($item['line_type'] ?? 'uom') !== 'uom')>
                                         @error($ep.'pairs.'.$i.'.items.'.$j.'.quantity')<div class="ow-field-error">{{ $message }}</div>@enderror
                                     </td>
                                     @unless ($isQuote)
@@ -1181,7 +1181,7 @@
                         @foreach (($pair['extra_charges'] ?? []) as $x => $charge)
                             <div style="display:flex;gap:.4rem;margin-bottom:.3rem;align-items:center" wire:key="ow-o{{ $oi }}-pair-{{ $i }}-extra-{{ $x }}">
                                 <input type="text" list="ow-extra-charge-names" maxlength="60" class="ow-input" style="flex:1 1 12rem" placeholder="Choose or type: Forklift, Manpower ..." aria-label="Extra charge {{ $x + 1 }}" wire:model.blur="orders.{{ $oi }}.pairs.{{ $i }}.extra_charges.{{ $x }}.name" @disabled($locked)>
-                                <span class="ow-note">RM</span><input type="number" min="0" step="0.01" class="ow-input" style="flex:0 0 8rem;text-align:right" placeholder="0.00" aria-label="Amount of extra charge {{ $x + 1 }}" wire:model.live.debounce.500ms="orders.{{ $oi }}.pairs.{{ $i }}.extra_charges.{{ $x }}.amount" @disabled($locked)>
+                                <span class="ow-note">RM</span><input type="number" min="0" step="0.01" class="ow-input" style="flex:0 0 8rem;text-align:right" placeholder="0.00" aria-label="Amount of extra charge {{ $x + 1 }}" wire:model.blur="orders.{{ $oi }}.pairs.{{ $i }}.extra_charges.{{ $x }}.amount" @disabled($locked)>
                                 @unless ($locked)<button type="button" class="ow-btn-link" wire:click="inOrder({{ $oi }}, 'removeExtraCharge', {{ $i }}, {{ $x }})">Remove</button>@endunless
                             </div>
                         @endforeach
@@ -1384,7 +1384,7 @@
                     <div class="ow-fgrid" style="margin-top:.85rem">
                         <div class="ow-field">
                             <label>Amount received (RM)</label>
-                            <input type="text" inputmode="decimal" autocomplete="off" wire:model.live.debounce.500ms="payment.amount_received" x-on:input="const v = $el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1'); if (v !== $el.value) $el.value = v" class="ow-input" placeholder="{{ number_format($payPlan['total'], 2, '.', '') }}">
+                            <input type="text" inputmode="decimal" autocomplete="off" wire:model.blur="payment.amount_received" x-on:input="const v = $el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1'); if (v !== $el.value) $el.value = v" class="ow-input" placeholder="{{ number_format($payPlan['total'], 2, '.', '') }}">
                             <div class="ow-note">Blank = the full amount (RM {{ number_format($payPlan['total'], 2) }}).</div>
                             @error('payment.amount_received')<div class="ow-field-error">{{ $message }}</div>@enderror
                         </div>
@@ -1401,7 +1401,7 @@
                                             <td><span class="ow-order-dot" style="--ow-order-color: {{ $order['color'] }}" aria-hidden="true"></span> Order {{ $order['number'] }} · {{ $order['summary']['customer'] ?? '—' }}</td>
                                             <td class="ow-num">RM {{ number_format($payDue, 2) }}</td>
                                             <td class="ow-num" style="width:11rem">
-                                                <input type="text" inputmode="decimal" autocomplete="off" wire:model.live.debounce.500ms="payment.allocations.{{ $payKey }}" x-on:input="const v = $el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1'); if (v !== $el.value) $el.value = v" class="ow-input ow-price-input" aria-label="Paying for order {{ $order['number'] }}">
+                                                <input type="text" inputmode="decimal" autocomplete="off" wire:model.blur="payment.allocations.{{ $payKey }}" x-on:input="const v = $el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1'); if (v !== $el.value) $el.value = v" class="ow-input ow-price-input" aria-label="Paying for order {{ $order['number'] }}">
                                                 @if ($payPlan['errors'][$payKey] ?? null)
                                                     <div class="ow-field-error">{{ $payPlan['errors'][$payKey] }}</div>
                                                 @elseif ($payAmt > 0 && $payAmt < $payDue - 0.004)

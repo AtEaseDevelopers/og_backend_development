@@ -299,6 +299,7 @@ class CreateOrder extends Page
     /** After the page is drawn: the working copies go back into $orders. */
     public function dehydrate(): void
     {
+        $this->splitPostcodeState();
         $this->stashActive();
         $this->fillItemKinds();
 
@@ -2146,11 +2147,13 @@ class CreateOrder extends Page
             $pair = &$this->pairs[$index];
 
             if ($m[2] === 'pickup_preset') {
+                $before = $pair['pickup_location'] ?? '';
+
                 if ($value === OrderFormOptions::NEW_ADDRESS) {
                     // "New address…": start from an empty line unless the text was already typed by hand
                     $customerId = filled($this->form['customer_id'] ?? null) ? (string) $this->form['customer_id'] : null;
 
-                    if (OrderFormOptions::pickupPresetFor($customerId, $pair['pickup_location'] ?? '') !== OrderFormOptions::NEW_ADDRESS) {
+                    if (OrderFormOptions::pickupPresetFor($customerId, $pair['pickup_location_full'] ?? $pair['pickup_location'] ?? '') !== OrderFormOptions::NEW_ADDRESS) {
                         $pair['pickup_location'] = '';
                     }
                 } else {
@@ -2158,14 +2161,21 @@ class CreateOrder extends Page
                     $pair['pickup_location'] = $address ? $this->formatAddress($address) : '';
                 }
 
+                // another address: its own postcode, city and state in the boxes, not the previous one's
+                if (($pair['pickup_location'] ?? '') !== $before) {
+                    unset($pair['pickup_postcode'], $pair['pickup_city'], $pair['pickup_state'], $pair['pickup_location_full']);
+                }
+
                 unset($pair);
                 $this->fromFollowsAddress($index);
             } elseif ($m[2] === 'drop_off_preset') {
+                $before = $pair['drop_off_location'] ?? '';
+
                 // same picker as the pickup location: a saved address, or "New address…" typed below it
                 if ($value === OrderFormOptions::NEW_ADDRESS) {
                     $customerId = filled($this->form['customer_id'] ?? null) ? (string) $this->form['customer_id'] : null;
 
-                    if (OrderFormOptions::pickupPresetFor($customerId, $pair['drop_off_location'] ?? '') !== OrderFormOptions::NEW_ADDRESS) {
+                    if (OrderFormOptions::pickupPresetFor($customerId, $pair['drop_off_location_full'] ?? $pair['drop_off_location'] ?? '') !== OrderFormOptions::NEW_ADDRESS) {
                         $pair['drop_off_location'] = '';
                     }
                 } else {
@@ -2176,6 +2186,10 @@ class CreateOrder extends Page
                     }
 
                     $pair['drop_off_location'] = $address ? $this->formatAddress($address) : '';
+                }
+
+                if (($pair['drop_off_location'] ?? '') !== $before) {
+                    unset($pair['drop_off_postcode'], $pair['drop_off_city'], $pair['drop_off_state'], $pair['drop_off_location_full']);
                 }
             } else {
                 $this->refreshPairPrices($index);
@@ -3750,14 +3764,127 @@ class CreateOrder extends Page
         return $address === '' ? $tail : rtrim($address, " ,\r\n\t").', '.$tail;
     }
 
+    /**
+     * The other way round (client, 23 Dec 2026: Edit opened with the Postcode, City and State boxes empty and the whole
+     * address in the address box): an address that ends with ", 43000 Kajang, Selangor" as [street, postcode, city,
+     * state]. Null when it does not end so, when nothing would be left of the street, or when joining the parts
+     * again would not give the same address.
+     *
+     * @return array{0: string, 1: string, 2: string, 3: string}|null
+     */
+    public static function addressApart(mixed $address): ?array
+    {
+        $address = trim((string) $address);
+
+        if (! preg_match('/^(.*[,\n])\s*(\d{5})(?!\d)(?:(?:[ \t]+|\s*,\s*)([^,\n]+?))?(?:\s*,\s*([^,\n]+?))?$/su', $address, $m)) {
+            return null;
+        }
+
+        $street = rtrim($m[1], " ,\r\n\t");
+        $city = trim((string) ($m[3] ?? ''));
+        $state = trim((string) ($m[4] ?? ''));
+        $known = fn (string $name) => in_array(\App\Support\MalaysiaStates::name($name), \App\Support\MalaysiaStates::ALL, true);
+
+        // "..., 43000 Selangor": the word after the postcode is the state
+        if ($state === '' && $city !== '' && $known($city)) {
+            [$city, $state] = ['', $city];
+        }
+
+        if ($street === '' || ($state !== '' && ! $known($state))) {
+            return null;
+        }
+
+        // an old spelling of the state ("Penang") reads as the list's ("Pulau Pinang")
+        $typed = $state;
+        $state = $state === '' ? '' : (string) \App\Support\MalaysiaStates::name($state);
+        $listed = $typed === '' ? $address : mb_substr($address, 0, mb_strlen($address) - mb_strlen($typed)).$state;
+
+        // commas and spaces aside ("JALAN DEMO,, 50450 KL"): the save writes the address back as it was
+        $plain = fn (string $text) => mb_strtolower(trim((string) preg_replace('/[\s,]+/u', ' ', $text)));
+
+        return $plain(static::addressWithPostcodeState($street, $m[2], $state, $city)) === $plain($listed)
+            ? [$street, $m[2], $city, $state]
+            : null;
+    }
+
+    /**
+     * Before the page is drawn: an address that ends with its postcode, city and state shows them in the boxes under
+     * it, and the street alone in the address box - on Create, on Edit and after a save that was refused. A box that
+     * says something else than the address is left alone. The address as it was is kept beside it ("…_full"), so a
+     * save that changes nothing writes the very same text back.
+     */
+    protected function splitPostcodeState(): void
+    {
+        $split = function (array &$row, string $key, string $prefix): void {
+            if (blank($row[$key] ?? null) || ! is_string($row[$key]) || ! ($parts = static::addressApart($row[$key]))) {
+                return;
+            }
+
+            [$street, $postcode, $city, $state] = $parts;
+            $boxes = ['postcode' => $postcode, 'city' => $city, 'state' => $state];
+
+            foreach ($boxes as $box => $part) {
+                $typed = trim((string) ($row[$prefix.$box] ?? ''));
+                $typed = $box === 'state' ? (string) (\App\Support\MalaysiaStates::name($typed) ?? '') : $typed;
+
+                if ($typed !== '' && $part !== '' && mb_strtolower($typed) !== mb_strtolower($part)) {
+                    return;
+                }
+            }
+
+            $row[$key.'_full'] = $row[$key];
+            $row[$key] = $street;
+
+            foreach ($boxes as $box => $part) {
+                if (blank($row[$prefix.$box] ?? null)) {
+                    $row[$prefix.$box] = $part;
+                }
+            }
+        };
+
+        $split($this->form, 'customer_address', 'customer_');
+
+        foreach ($this->pairs as &$pair) {
+            if (! is_array($pair)) {
+                continue;
+            }
+
+            if (($pair['service_type'] ?? '') !== ServiceType::Store->value) {
+                $split($pair, 'pickup_location', 'pickup_');
+            }
+
+            if (($pair['consignee_mode'] ?? '') !== 'store') {
+                $split($pair, 'drop_off_location', 'drop_off_');
+            }
+
+            foreach (['pickup_stops', 'dropoff_stops'] as $stops) {
+                foreach ((array) ($pair[$stops] ?? []) as $si => $stop) {
+                    if (is_array($stop)) {
+                        $split($stop, 'location', '');
+                        $pair[$stops][$si] = $stop;
+                    }
+                }
+            }
+        }
+        unset($pair);
+    }
+
     /** Every order on the page, and the working copy: the Postcode / State boxes joined into their address. */
     protected function mergePostcodeState(): void
     {
-        $merge = function (array &$form, array &$pairs): void {
-            if (filled($form['customer_postcode'] ?? null) || filled($form['customer_state'] ?? null) || filled($form['customer_city'] ?? null)) {
-                $form['customer_address'] = static::addressWithPostcodeState($form['customer_address'] ?? '', $form['customer_postcode'] ?? '', $form['customer_state'] ?? '', $form['customer_city'] ?? '');
+        $join = function (array &$row, string $key, string $prefix, bool $own = true): void {
+            if ($own && (filled($row[$prefix.'postcode'] ?? null) || filled($row[$prefix.'state'] ?? null) || filled($row[$prefix.'city'] ?? null))) {
+                $joined = static::addressWithPostcodeState($row[$key] ?? '', $row[$prefix.'postcode'] ?? '', $row[$prefix.'state'] ?? '', $row[$prefix.'city'] ?? '');
+                $full = $row[$key.'_full'] ?? null;
+                $now = array_map('mb_strtolower', [trim((string) ($row[$key] ?? '')), trim((string) ($row[$prefix.'postcode'] ?? '')), trim((string) ($row[$prefix.'city'] ?? '')), (string) (\App\Support\MalaysiaStates::name(is_string($row[$prefix.'state'] ?? null) ? $row[$prefix.'state'] : null) ?? '')]);
+                // nothing changed since the page took the address apart: the very same text again
+                $row[$key] = is_string($full) && array_map('mb_strtolower', static::addressApart($full) ?? []) === $now ? $full : $joined;
             }
-            unset($form['customer_postcode'], $form['customer_state'], $form['customer_city']);
+            unset($row[$prefix.'postcode'], $row[$prefix.'state'], $row[$prefix.'city'], $row[$key.'_full']);
+        };
+
+        $merge = function (array &$form, array &$pairs) use ($join): void {
+            $join($form, 'customer_address', 'customer_');
 
             foreach ($pairs as &$pair) {
                 if (! is_array($pair)) {
@@ -3765,19 +3892,15 @@ class CreateOrder extends Page
                 }
 
                 // not on a Store side: that address is the store's own
-                foreach (['pickup' => ['pickup_location', ($pair['service_type'] ?? '') !== ServiceType::Store->value], 'drop_off' => ['drop_off_location', ($pair['consignee_mode'] ?? '') !== 'store']] as $side => [$key, $own]) {
-                    if ($own && (filled($pair[$side.'_postcode'] ?? null) || filled($pair[$side.'_state'] ?? null) || filled($pair[$side.'_city'] ?? null))) {
-                        $pair[$key] = static::addressWithPostcodeState($pair[$key] ?? '', $pair[$side.'_postcode'] ?? '', $pair[$side.'_state'] ?? '', $pair[$side.'_city'] ?? '');
-                    }
-                    unset($pair[$side.'_postcode'], $pair[$side.'_state'], $pair[$side.'_city']);
-                }
+                $join($pair, 'pickup_location', 'pickup_', ($pair['service_type'] ?? '') !== ServiceType::Store->value);
+                $join($pair, 'drop_off_location', 'drop_off_', ($pair['consignee_mode'] ?? '') !== 'store');
 
                 foreach (['pickup_stops', 'dropoff_stops'] as $stops) {
                     foreach ((array) ($pair[$stops] ?? []) as $si => $stop) {
-                        if (is_array($stop) && (filled($stop['postcode'] ?? null) || filled($stop['state'] ?? null) || filled($stop['city'] ?? null))) {
-                            $pair[$stops][$si]['location'] = static::addressWithPostcodeState($stop['location'] ?? '', $stop['postcode'] ?? '', $stop['state'] ?? '', $stop['city'] ?? '');
+                        if (is_array($stop)) {
+                            $join($stop, 'location', '');
+                            $pair[$stops][$si] = $stop;
                         }
-                        unset($pair[$stops][$si]['postcode'], $pair[$stops][$si]['state'], $pair[$stops][$si]['city']);
                     }
                 }
             }

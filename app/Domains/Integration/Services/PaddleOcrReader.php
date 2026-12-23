@@ -21,7 +21,8 @@ class PaddleOcrReader
 {
     public static function enabled(): bool
     {
-        return filled(config('og.ocr.paddle_command'));
+        // Google Vision (GoogleVisionReader) reads in its place when its key is set
+        return filled(config('og.ocr.paddle_command')) || filled(config('og.ocr.google_vision_key'));
     }
 
     /**
