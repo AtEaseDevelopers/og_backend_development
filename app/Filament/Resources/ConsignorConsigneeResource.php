@@ -58,16 +58,18 @@ class ConsignorConsigneeResource extends Resource
     }
 
     /**
-     * The warning under the address of a consignor / consignee form (client, 23 Dec 2026): the saved records that
-     * look like what is keyed in the Name and Address boxes, shown once either box is left.
+     * The warning of a consignor / consignee form (client, 23 Dec 2026): the saved records that look like what is
+     * keyed in the Name and Address boxes, shown once either box is left. A yellow banner above the Name, not a
+     * field of its own (user, 23 Dec 2026).
      */
     public static function similarWarning(): Forms\Components\Placeholder
     {
         $found = fn (Forms\Get $get, ?ConsignorConsignee $record = null) => ConsignorConsignee::similarTo(CurrentCompany::id(), $get('name'), $get('address'), $record?->id);
 
         return Forms\Components\Placeholder::make('similar_records')
-            ->label('Similar record found')
-            ->content(fn (Forms\Get $get, $record = null) => new \Illuminate\Support\HtmlString('<div style="color:rgb(180 83 9);font-weight:600">'
+            ->hiddenLabel()
+            ->content(fn (Forms\Get $get, $record = null) => new \Illuminate\Support\HtmlString('<div role="alert" style="padding:.6rem .85rem;border:1px solid rgb(250 204 21);border-radius:.5rem;background:rgb(254 249 195);color:rgb(113 63 18);font-weight:600">'
+                .'<div>Similar record found:</div>'
                 .$found($get, $record instanceof ConsignorConsignee ? $record : null)->map(fn (ConsignorConsignee $party) => e($party->name.' — '.($party->fullAddress() ?: 'no address')))->implode('<br>')
                 .'<div style="font-weight:400">Check that this is not the same place before you save.</div></div>'))
             ->visible(fn (Forms\Get $get, $record = null) => $found($get, $record instanceof ConsignorConsignee ? $record : null)->isNotEmpty())
@@ -90,13 +92,13 @@ class ConsignorConsigneeResource extends Resource
                             .' · made from this customer; its details are its own and can be changed here (the customer is not changed).')
                         ->visible($fromCustomer)
                         ->columnSpanFull(),
+                    self::similarWarning(),
                     Forms\Components\TextInput::make('name')->label('Name')->required()->maxLength(255)->live(onBlur: true),
                     // no "Used as" (client, 16 Nov 2026): every record is offered as a consignor and as a consignee
                     Forms\Components\Hidden::make('type')->default('both')->dehydrateStateUsing(fn () => 'both'),
                     Forms\Components\TextInput::make('pic_name')->label('PIC name')->required()->maxLength(150),
                     Forms\Components\TextInput::make('phone')->label('Telephone number')->tel()->required()->maxLength(50),
                     Forms\Components\Textarea::make('address')->label('Address')->required()->rows(2)->columnSpanFull()->live(onBlur: true),
-                    self::similarWarning(),
                     // kept as fields; an order that picks this record gets them at the end of the address (client, 21 Dec 2026)
                     Forms\Components\TextInput::make('postcode')->label('Postcode')->maxLength(20),
                     Forms\Components\TextInput::make('city')->label('City')->maxLength(100),

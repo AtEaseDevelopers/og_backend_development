@@ -3212,14 +3212,14 @@ class CreateOrder extends Page
             ->modalSubmitActionLabel('Create and select')
             ->modalWidth(MaxWidth::ThreeExtraLarge)
             ->form([
+                // a saved record that looks the same is named, in a banner on top, before another is made (client, 23 Dec 2026)
+                \App\Filament\Resources\ConsignorConsigneeResource::similarWarning(),
                 \Filament\Forms\Components\TextInput::make('name')->label('Name')->required()->maxLength(255)->live(onBlur: true),
                 \Filament\Forms\Components\Grid::make(2)->schema([
                     \Filament\Forms\Components\TextInput::make('pic_name')->label('PIC name')->required()->maxLength(150),
                     \Filament\Forms\Components\TextInput::make('phone')->label('Telephone number')->tel()->required()->maxLength(50),
                 ]),
                 \Filament\Forms\Components\Textarea::make('address')->label('Address')->required()->rows(2)->live(onBlur: true),
-                // a saved record that looks the same is named before another is made (client, 23 Dec 2026)
-                \App\Filament\Resources\ConsignorConsigneeResource::similarWarning(),
                 \Filament\Forms\Components\Grid::make(3)->schema([
                     \Filament\Forms\Components\TextInput::make('postcode')->label('Postcode')->maxLength(20),
                     \Filament\Forms\Components\TextInput::make('city')->label('City')->maxLength(100),
