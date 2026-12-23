@@ -78,6 +78,29 @@ class GoogleVisionReaderTest extends TestCase
         rmdir($dir);
     }
 
+    public function test_a_column_of_figures_read_as_one_sideways_word_is_put_back_in_its_rows(): void
+    {
+        // the QTY column of a table: "15" and "20" read well, and a word "3526" running down the column - its 3 stands
+        // on a row nothing else was read on, its 5 and 2 where 15 and 20 are, its 6 is a guess
+        $letter = fn (string $text, int $y, float $sure) => ['text' => $text, 'confidence' => $sure, 'boundingBox' => ['vertices' => [['x' => 100, 'y' => $y], ['x' => 120, 'y' => $y], ['x' => 120, 'y' => $y + 20], ['x' => 100, 'y' => $y + 20]]]];
+        $page = ['width' => 1000, 'height' => 1400, 'blocks' => [['paragraphs' => [
+            ['words' => [$this->word('15', 100, 440, 25, 'LINE_BREAK')]],
+            ['words' => [$this->word('20', 100, 480, 25, 'LINE_BREAK')]],
+            ['words' => [[
+                'confidence' => 0.7,
+                'boundingBox' => ['vertices' => [['x' => 100, 'y' => 400], ['x' => 120, 'y' => 400], ['x' => 120, 'y' => 560], ['x' => 100, 'y' => 560]]],
+                'symbols' => [$letter('3', 400, 0.87), $letter('5', 440, 0.6), $letter('2', 480, 0.85), $letter('6', 540, 0.4)],
+            ]]],
+        ]]]];
+
+        $lines = GoogleVisionReader::lines($page, 1000, 1400);
+
+        $this->assertSame(['15', '20', '3'], array_column($lines, 'text'));
+        // on its own row, and counted as printed text by the layout rules
+        $this->assertSame([0.1, 0.2857, 0.12, 0.3], $lines[2]['box']);
+        $this->assertGreaterThan(0.9, $lines[2]['score']);
+    }
+
     public function test_a_refusal_from_google_is_told_to_the_user(): void
     {
         config(['og.ocr.paddle_command' => null, 'og.ocr.google_vision_key' => 'bad-key']);

@@ -18,7 +18,8 @@ use Throwable;
  */
 class GoogleVisionReader extends PaddleOcrReader
 {
-    private const MAX_SIDE = 2400;
+    // a page at 300 dots an inch: at 150 the small figures of a table column were read as one sideways word
+    private const MAX_SIDE = 3600;
 
     public static function active(): bool
     {
@@ -117,6 +118,7 @@ class GoogleVisionReader extends PaddleOcrReader
     public static function lines(array $page, int $width, int $height): array
     {
         $lines = [];
+        $upright = [];
         $line = null;
         $close = function () use (&$lines, &$line): void {
             if ($line !== null && trim($line['text']) !== '') {
@@ -141,6 +143,24 @@ class GoogleVisionReader extends PaddleOcrReader
                         continue;
                     }
 
+                    // a narrow column of figures (the QTY of a table) is sometimes read as one word written downwards,
+                    // far taller than wide: each of its letters is taken on its own, where it stands
+                    if (count((array) $word['symbols']) >= 2 && ($box[3] - $box[1]) * $height > 2.2 * ($box[2] - $box[0]) * $width) {
+                        $close();
+
+                        foreach ((array) $word['symbols'] as $symbol) {
+                            $at = static::box((array) ($symbol['boundingBox'] ?? []), $width, $height);
+
+                            // a letter Google is fairly sure of only (a guess is left out); it then counts as printed
+                            // text for the layout rules, whose line between print and handwriting is PaddleOCR's 0.90
+                            if ($at !== null && trim((string) ($symbol['text'] ?? '')) !== '' && (float) ($symbol['confidence'] ?? 0) >= 0.8) {
+                                $upright[] = ['text' => trim((string) $symbol['text']), 'score' => max(0.91, round((float) $symbol['confidence'], 3)), 'box' => array_map(fn ($v) => round(max(0, min(1, $v)), 4), $at)];
+                            }
+                        }
+
+                        continue;
+                    }
+
                     // a gap wider than two and a half times the height of the writing: another column
                     if ($line !== null && ($box[0] - $line['box'][2]) * $width > 2.5 * max(1, ($box[3] - $box[1]) * $height)) {
                         $close();
@@ -157,6 +177,23 @@ class GoogleVisionReader extends PaddleOcrReader
                 }
 
                 $close();
+            }
+        }
+
+        // ... kept only where nothing else was read at that place (the same figure is usually read a second time, well)
+        foreach ($upright as $letter) {
+            $middle = ($letter['box'][1] + $letter['box'][3]) / 2;
+            $taken = false;
+
+            foreach ($lines as $other) {
+                if ($middle >= $other['box'][1] && $middle <= $other['box'][3] && $letter['box'][0] < $other['box'][2] + 0.01 && $letter['box'][2] > $other['box'][0] - 0.01) {
+                    $taken = true;
+                    break;
+                }
+            }
+
+            if (! $taken) {
+                $lines[] = $letter;
             }
         }
 
@@ -212,10 +249,18 @@ class GoogleVisionReader extends PaddleOcrReader
         $in = escapeshellarg($input);
         $base = substr($picture, 0, -4);
 
-        foreach ([
-            'pdftoppm -jpeg -r 150 -f 1 -l 1 -singlefile '.$in.' '.escapeshellarg($base),
-            'gs -q -dNOPAUSE -dBATCH -dSAFER -sDEVICE=jpeg -r150 -dFirstPage=1 -dLastPage=1 -sOutputFile='.escapeshellarg($picture).' '.$in,
-        ] as $command) {
+        $commands = [
+            'pdftoppm -jpeg -r 300 -f 1 -l 1 -singlefile '.$in.' '.escapeshellarg($base),
+            'gs -q -dNOPAUSE -dBATCH -dSAFER -sDEVICE=jpeg -r300 -dFirstPage=1 -dLastPage=1 -sOutputFile='.escapeshellarg($picture).' '.$in,
+        ];
+        // the Python that runs PaddleOCR has PyMuPDF (tools/ocr/pdf_page.py): the server needs nothing more installed
+        $python = strtok(trim((string) config('og.ocr.paddle_command')), ' ');
+
+        if (is_string($python) && str_contains(strtolower(basename($python)), 'python')) {
+            $commands[] = $python.' '.escapeshellarg(base_path('tools/ocr/pdf_page.py')).' '.$in.' '.escapeshellarg($picture);
+        }
+
+        foreach ($commands as $command) {
             try {
                 Process::timeout(40)->run($command);
             } catch (Throwable) {
@@ -230,7 +275,7 @@ class GoogleVisionReader extends PaddleOcrReader
         if (class_exists(\Imagick::class)) {
             try {
                 $page = new \Imagick();
-                $page->setResolution(150, 150);
+                $page->setResolution(300, 300);
                 $page->readImage($input.'[0]');
                 $page->setImageBackgroundColor('white');
                 $page = $page->mergeImageLayers(\Imagick::LAYERMETHOD_FLATTEN);

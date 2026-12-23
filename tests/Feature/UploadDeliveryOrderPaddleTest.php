@@ -30,7 +30,8 @@ class UploadDeliveryOrderPaddleTest extends TestCase
         $this->seed();
         Permissions::flush();
         Storage::fake('local');
-        config(['og.ocr.paddle_command' => 'reader {script} {input} {output}']);
+        // PaddleOCR alone, whatever this computer's .env says about Google Vision
+        config(['og.ocr.paddle_command' => 'reader {script} {input} {output}', 'og.ocr.google_vision_key' => null]);
 
         // the reader itself is not run here: it answers with what PaddleOCR gives for a page, and for the box
         $reader = new class extends PaddleOcrReader
