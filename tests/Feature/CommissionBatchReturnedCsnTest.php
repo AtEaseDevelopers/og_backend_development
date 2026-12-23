@@ -111,7 +111,7 @@ class CommissionBatchReturnedCsnTest extends TestCase
             ->whereHas('lorry', fn ($q) => $q->whereNotNull('default_driver_id'))
             ->firstOrFail();
         $csn = ConsignmentNote::query()->findOrFail($do->consignment_note_id);
-        $csn->update(['do_number' => 'CUST-DO-77']);
+        $csn->update(['do_number' => 'DO-KL-SYSTEM-1', 'customer_do_number' => 'CUST-DO-77', 'other_do_numbers' => ['CUST-DO-78']]);
         $csn->lines()->create(['item_name' => 'Forklift', 'charge_type' => 'extra', 'quantity' => 1, 'unit_price' => 50, 'line_total' => 50]);
         $this->assertSame(50.0, $csn->fresh()->extraChargesTotal());
 
@@ -137,6 +137,6 @@ class CommissionBatchReturnedCsnTest extends TestCase
 
         // the job: its CSNs, with the customer's DO number
         \Livewire\Livewire::test(\App\Filament\Resources\CommissionBatchResource\Pages\JobSheetCommission::class, ['record' => $batch->getKey(), 'jobSheet' => $do->job_sheet_id])
-            ->assertSee($csn->number)->assertSee('Customer DO No.')->assertSee('CUST-DO-77');
+            ->assertSee($csn->number)->assertSee('Customer DO No.')->assertSee('CUST-DO-77, CUST-DO-78')->assertDontSee('DO-KL-SYSTEM-1');
     }
 }

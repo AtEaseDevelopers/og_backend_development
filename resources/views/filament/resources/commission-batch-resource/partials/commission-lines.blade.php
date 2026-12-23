@@ -22,8 +22,8 @@
                         <div class="cml-sub">{{ trim(($csn?->fromLocation?->name ?? '').' → '.($csn?->toLocation?->name ?? ''), ' →') }}</div>
                     </td>
                     <td>{{ $csn?->issued_at?->format('d/m/Y') ?? '—' }}</td>
-                    {{-- the customer's own DO number, never a number of the system (client, 23 Dec 2026) --}}
-                    <td>{{ $csn?->do_number ?: '—' }}</td>
+                    {{-- the customer's own DO number, the one keyed in the DO number box of the order (customer_do_number and the further ones), never the system's own do_number (client, 23 Dec 2026) --}}
+                    <td>{{ collect([$csn?->customer_do_number])->merge((array) ($csn?->other_do_numbers ?? []))->filter()->unique()->implode(', ') ?: '—' }}</td>
                     <td>
                         {{ $csn?->customer?->company_name ?: ($csn?->customer_name ?: '—') }}
                         @if ($csn?->consignee_name)<div class="cml-sub">{{ $csn->consignee_name }}</div>@endif

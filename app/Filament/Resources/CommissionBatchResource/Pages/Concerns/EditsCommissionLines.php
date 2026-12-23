@@ -41,7 +41,7 @@ trait EditsCommissionLines
                 'lorry:id,registration_no',
                 'deliveryOrder:id,number,job_sheet_id,consignment_note_id,parent_do_id,subsheet_id',
                 'deliveryOrder.jobSheet:id,number,operating_date,driver_id,lorry_id',
-                'consignmentNote:id,number,customer_id,customer_name,consignee_name,do_number,issued_at,total_amount,tax_amount,rounding_amount,from_location_id,to_location_id',
+                'consignmentNote:id,number,customer_id,customer_name,consignee_name,do_number,customer_do_number,other_do_numbers,issued_at,total_amount,tax_amount,rounding_amount,from_location_id,to_location_id',
                 'consignmentNote.lines:id,consignment_note_id,charge_type,line_total',
                 'consignmentNote.customer:id,company_name',
                 'consignmentNote.fromLocation:id,name',
