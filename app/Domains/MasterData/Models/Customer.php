@@ -52,7 +52,10 @@ class Customer extends Model
             if ($customer->exists && $customer->isDirty('address') && filled($customer->address_street)
                 && trim((string) $customer->address) !== static::addressLine($customer->address_street, $customer->postcode, $customer->city, $customer->state)) {
                 $customer->address_street = null;
-                $customer->city = null;
+                // a City keyed on Master Data in the same save stays (client, 23 Dec 2026)
+                if (! $customer->isDirty('city')) {
+                    $customer->city = null;
+                }
                 // a State chosen on Master Data in the same save stays
                 if (! $customer->isDirty('state')) {
                     $customer->state = null;

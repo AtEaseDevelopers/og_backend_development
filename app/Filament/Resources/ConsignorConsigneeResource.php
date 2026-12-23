@@ -99,6 +99,7 @@ class ConsignorConsigneeResource extends Resource
                     self::similarWarning(),
                     // kept as fields; an order that picks this record gets them at the end of the address (client, 21 Dec 2026)
                     Forms\Components\TextInput::make('postcode')->label('Postcode')->maxLength(20),
+                    Forms\Components\TextInput::make('city')->label('City')->maxLength(100),
                     \Filament\Forms\Components\Select::make('state')->label('State')->options(array_combine(\App\Support\MalaysiaStates::ALL, \App\Support\MalaysiaStates::ALL))->formatStateUsing(fn ($state) => \App\Support\MalaysiaStates::name($state))->native(false),
                     Forms\Components\Select::make('location_id')
                         ->label('Area (price list location)')

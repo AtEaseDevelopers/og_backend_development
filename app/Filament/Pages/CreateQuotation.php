@@ -715,6 +715,7 @@ class CreateQuotation extends CreateOrder
 
         if ($lead) {
             $this->form['customer_address'] = (string) ($lead->billing_address ?: $lead->address);
+            $this->form['customer_city'] = (string) $lead->city;
             $this->form['customer_pic_name'] = (string) $lead->pic_name;
             $this->form['customer_pic_phone'] = (string) $lead->contact;
             $this->syncConsignorPic($previousPic);

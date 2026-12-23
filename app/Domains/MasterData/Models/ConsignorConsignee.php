@@ -19,7 +19,7 @@ class ConsignorConsignee extends Model
 
     public const TYPES = ['consignor' => 'Consignor', 'consignee' => 'Consignee', 'both' => 'Consignor & consignee'];
 
-    protected $fillable = ['company_id', 'customer_id', 'name', 'type', 'address', 'postcode', 'state', 'pic_name', 'phone', 'location_id', 'is_active'];
+    protected $fillable = ['company_id', 'customer_id', 'name', 'type', 'address', 'postcode', 'city', 'state', 'pic_name', 'phone', 'location_id', 'is_active'];
 
     protected function casts(): array
     {
@@ -72,7 +72,7 @@ class ConsignorConsignee extends Model
         return self::query()
             ->when($companyId, fn ($q) => $q->where('company_id', $companyId))
             ->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))
-            ->get(['id', 'name', 'address', 'postcode', 'state'])
+            ->get(['id', 'name', 'address', 'postcode', 'city', 'state'])
             ->filter(fn (self $party) => $alike($name, $plain($party->name), 4, 85.0) || $alike($address, $plain($party->address), 10, 90.0))
             ->take(3)
             ->values();
@@ -80,7 +80,7 @@ class ConsignorConsignee extends Model
 
     public function fullAddress(): string
     {
-        return \App\Filament\Pages\CreateOrder::addressWithPostcodeState($this->address, $this->postcode, $this->state);
+        return \App\Filament\Pages\CreateOrder::addressWithPostcodeState($this->address, $this->postcode, $this->state, $this->city);
     }
 
     public function isFromCustomer(): bool
@@ -109,6 +109,7 @@ class ConsignorConsignee extends Model
             'name' => $customer->company_name,
             'address' => filled($address) ? $address : null,
             'postcode' => $customer->postcode,
+            'city' => $customer->city,
             'state' => $customer->state,
             'pic_name' => filled($customer->attention) ? $customer->attention : $pic?->name,
             'phone' => filled($customer->phone) ? $customer->phone : $pic?->phone,

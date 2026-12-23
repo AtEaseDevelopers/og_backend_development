@@ -65,6 +65,7 @@
             <div class="csn-field-stack">
                 <div class="csn-field"><div class="csn-value font-semibold">{{ $display($consignor['name'] ?? null) }}</div></div>
                 <div class="csn-field"><div class="csn-label"><x-filament::icon icon="heroicon-m-map-pin" class="csn-ico" />Address</div><div class="csn-value whitespace-pre-line">{{ $display($consignor['address'] ?? null) }}</div></div>
+                <div class="csn-field"><div class="csn-label"><x-filament::icon icon="heroicon-m-map-pin" class="csn-ico" />City</div><div class="csn-value">{{ $display(\App\Support\OrderListingData::cityLabel($consignor['address'] ?? null)) }}</div></div>
                 <div class="csn-field"><div class="csn-label"><x-filament::icon icon="heroicon-m-phone" class="csn-ico" />Phone</div><div class="csn-value">{{ $display($consignor['phone'] ?? null) }}</div></div>
             </div>
         </div>
@@ -73,6 +74,7 @@
             <div class="csn-field-stack">
                 <div class="csn-field"><div class="csn-value font-semibold">{{ $display($consignee['name'] ?? null) }}</div></div>
                 <div class="csn-field"><div class="csn-label"><x-filament::icon icon="heroicon-m-map-pin" class="csn-ico" />Address</div><div class="csn-value whitespace-pre-line">{{ $display($consignee['address'] ?? null) }}</div></div>
+                <div class="csn-field"><div class="csn-label"><x-filament::icon icon="heroicon-m-map-pin" class="csn-ico" />City</div><div class="csn-value">{{ $display(\App\Support\OrderListingData::cityLabel($consignee['address'] ?? null) ?: ($consignee['city'] ?? null)) }}</div></div>
                 <div class="csn-field"><div class="csn-label"><x-filament::icon icon="heroicon-m-phone" class="csn-ico" />PIC · phone</div><div class="csn-value">{{ $display(trim(($consignee['pic'] ?? '').(filled($consignee['phone'] ?? null) ? ' · '.$consignee['phone'] : ''), ' ·')) }}</div></div>
             </div>
         </div>

@@ -96,6 +96,7 @@ class AcceptQuote
             'phone' => $lead->contact,
             'email' => $lead->email,
             'address' => $lead->billing_address ?: $lead->address,
+            'city' => $lead->city,
             'is_credit' => false,
             'status' => 'active',
         ]);

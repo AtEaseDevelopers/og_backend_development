@@ -14,7 +14,7 @@ class Lead extends Model
 {
     use BelongsToCompany;
 
-    protected $fillable = ['company_id', 'name', 'pic_name', 'contact', 'email', 'billing_address', 'address', 'customer_id', 'is_active'];
+    protected $fillable = ['company_id', 'name', 'pic_name', 'contact', 'email', 'billing_address', 'address', 'city', 'customer_id', 'is_active'];
 
     protected function casts(): array
     {

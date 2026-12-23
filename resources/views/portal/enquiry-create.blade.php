@@ -286,10 +286,9 @@
             @endif
             <label>Delivery address *</label><textarea data-name="address" rows="2" required></textarea>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 1rem">
-                {{-- no City box and the State as a drop-down (user, 19 Dec 2026); the city of a saved address or
-                     consignee is still carried, unseen, for the price of the area --}}
-                <input type="hidden" data-name="city">
+                {{-- the State as a drop-down (user, 19 Dec 2026); the City box is back (client, 23 Dec 2026) --}}
                 <div><label>Postcode</label><input data-name="postcode"></div>
+                <div><label>City</label><input data-name="city" onchange="schedulePrices(this.closest('.og-order'))"></div>
                 <div><label>State</label>
                     <select data-name="state" class="og-state" onchange="schedulePrices(this.closest('.og-order'))">
                         <option value="">— Select state —</option>

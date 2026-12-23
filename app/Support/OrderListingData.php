@@ -594,6 +594,24 @@ class OrderListingData
     |--------------------------------------------------------------------------
     */
 
+    /**
+     * The City of an address line for a "City" label (client, 23 Dec 2026): the town written after the 5-digit
+     * postcode ("..., 43000 Kajang, Selangor" → "Kajang"). No guess: an address without one has no label, and a state
+     * after the postcode ("43000 Selangor") is not a city.
+     */
+    public static function cityLabel(?string $address): ?string
+    {
+        if (! preg_match('/\b\d{5}[ ,]+([^,\n·]+)/u', (string) $address, $m)) {
+            return null;
+        }
+
+        $city = trim($m[1]);
+        $state = \App\Support\MalaysiaStates::name($city);
+        $isState = $state !== null && in_array($state, \App\Support\MalaysiaStates::ALL, true) && ! in_array($state, ['Kuala Lumpur', 'Labuan', 'Putrajaya'], true);
+
+        return $city === '' || $isState ? null : $city;
+    }
+
     /** "No. 8, Jalan X, 47100 Puchong, Selangor" → "Puchong"; "15 Jalan Ampang, 50450 Kuala Lumpur" → "Kuala Lumpur". */
     public function cityFromAddress(?string $address): ?string
     {

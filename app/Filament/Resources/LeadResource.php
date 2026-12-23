@@ -69,6 +69,7 @@ class LeadResource extends Resource
             Forms\Components\TextInput::make('email')->email()->maxLength(255),
             Forms\Components\Textarea::make('billing_address')->label('Billing address')->rows(2)->columnSpanFull(),
             Forms\Components\Textarea::make('address')->rows(2)->columnSpanFull(),
+            Forms\Components\TextInput::make('city')->label('City')->maxLength(100),
             // an inactive lead is no longer offered on Create quotation (client, 16 Nov 2026)
             Forms\Components\Toggle::make('is_active')->label('Active')->default(true),
         ];
@@ -86,6 +87,7 @@ class LeadResource extends Resource
                 Tables\Columns\TextColumn::make('contact')->label('Contact number')->searchable(['contact', 'email'])->placeholder('—')
                     ->description(fn ($record) => $record->email),
                 Tables\Columns\TextColumn::make('billing_address')->label('Billing address')->limit(50)->wrap()->placeholder('—'),
+                Tables\Columns\TextColumn::make('city')->label('City')->placeholder('—')->toggleable(),
                 Tables\Columns\TextColumn::make('customer.code')->label('Customer')->placeholder('Not a customer yet')->toggleable(),
                 Tables\Columns\TextColumn::make('created_at')->label('Added')->date('d/m/Y')->sortable(),
                 Tables\Columns\IconColumn::make('is_active')->label('Active')->boolean(),

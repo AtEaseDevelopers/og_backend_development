@@ -212,12 +212,12 @@
                             </div>
                             <div class="ow-stop">
                                 <span class="ow-stop-badge">A</span>
-                                <div><div class="ow-stop-title">{{ $f['pickup']['title'] }}</div><div class="ow-stop-sub">{{ $f['pickup']['sub'] }}</div></div>
+                                <div><div class="ow-stop-title">{{ $f['pickup']['title'] }}</div><div class="ow-stop-sub">{{ $f['pickup']['sub'] }}</div>@if ($city = \App\Support\OrderListingData::cityLabel($f['pickup']['sub']))<div class="ow-stop-sub">City: {{ $city }}</div>@endif</div>
                             </div>
                             @foreach ($f['destinations'] as $i => $dest)
                                 <div class="ow-stop">
                                     <span class="ow-stop-badge">{{ chr(66 + $i) }}</span>
-                                    <div><div class="ow-stop-title">{{ $dest['title'] }}</div><div class="ow-stop-sub">{{ $dest['sub'] }}</div></div>
+                                    <div><div class="ow-stop-title">{{ $dest['title'] }}</div><div class="ow-stop-sub">{{ $dest['sub'] }}</div>@if ($city = \App\Support\OrderListingData::cityLabel($dest['sub']))<div class="ow-stop-sub">City: {{ $city }}</div>@endif</div>
                                 </div>
                             @endforeach
                             <div style="margin-top:.85rem;border-top:1px solid var(--ow-line);padding-top:.6rem">
@@ -379,12 +379,12 @@
                                 </div>
                                 <div class="ow-stop">
                                     <span class="ow-stop-badge">A</span>
-                                    <div><div class="ow-stop-title">{{ $co['pickup']['title'] }}</div><div class="ow-stop-sub">{{ $co['pickup']['sub'] }}</div></div>
+                                    <div><div class="ow-stop-title">{{ $co['pickup']['title'] }}</div><div class="ow-stop-sub">{{ $co['pickup']['sub'] }}</div>@if ($city = \App\Support\OrderListingData::cityLabel($co['pickup']['sub']))<div class="ow-stop-sub">City: {{ $city }}</div>@endif</div>
                                 </div>
                                 @foreach ($co['dropoffs'] as $i => $drop)
                                     <div class="ow-stop">
                                         <span class="ow-stop-badge">{{ chr(66 + $i) }}</span>
-                                        <div><div class="ow-stop-title">{{ $drop['title'] }}</div><div class="ow-stop-sub">{{ $drop['sub'] }}</div></div>
+                                        <div><div class="ow-stop-title">{{ $drop['title'] }}</div><div class="ow-stop-sub">{{ $drop['sub'] }}</div>@if ($city = \App\Support\OrderListingData::cityLabel($drop['sub']))<div class="ow-stop-sub">City: {{ $city }}</div>@endif</div>
                                     </div>
                                 @endforeach
                             </div>

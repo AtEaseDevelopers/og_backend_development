@@ -241,8 +241,10 @@ class CustomerForm
             Forms\Components\Grid::make(2)->schema([
                 Forms\Components\Group::make([
                     Forms\Components\Textarea::make('address')->label('Billing address')->rows(5),
-                    Forms\Components\Grid::make(2)->schema([
+                    Forms\Components\Grid::make(3)->schema([
                         Forms\Components\TextInput::make('postcode')->label('Postcode')->maxLength(20),
+                        // the City between them (client, 23 Dec 2026)
+                        Forms\Components\TextInput::make('city')->label('City')->maxLength(100),
                         // the State beside the Postcode (client, 21 Dec 2026); an order gets both at the end of the billing address
                         Forms\Components\Select::make('state')->label('State')->options(array_combine(\App\Support\MalaysiaStates::ALL, \App\Support\MalaysiaStates::ALL))->formatStateUsing(fn ($state) => \App\Support\MalaysiaStates::name($state))->native(false),
                     ]),

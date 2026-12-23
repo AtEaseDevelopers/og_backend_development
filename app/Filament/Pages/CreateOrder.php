@@ -1643,6 +1643,7 @@ class CreateOrder extends Page
             'pickup_location' => $consignor['pickup_location'] ?? '',
             // the Postcode and State boxes under an address show what Master Data keeps for it (client, 21 Dec 2026)
             'pickup_postcode' => $consignor['pickup_postcode'] ?? '',
+            'pickup_city' => $consignor['pickup_city'] ?? '',
             'pickup_state' => $consignor['pickup_state'] ?? '',
             'consignee_name' => '',
             'to_location_id' => '',
@@ -1808,6 +1809,7 @@ class CreateOrder extends Page
             // the customer's person in charge and contact number (and the consignors' that still had the old ones)
             // its Postcode and State boxes: the customer's own in Master Data (client, 21 Dec 2026)
             $this->form['customer_postcode'] = (string) ($consignor['customer_postcode'] ?? '');
+            $this->form['customer_city'] = (string) ($consignor['customer_city'] ?? '');
             $this->form['customer_state'] = (string) ($consignor['customer_state'] ?? '');
             $this->form['customer_pic_name'] = (string) ($consignor['attention'] ?? '');
             $this->form['customer_pic_phone'] = (string) ($consignor['customer_pic_phone'] ?? '');
@@ -1834,6 +1836,7 @@ class CreateOrder extends Page
                     $pair['pickup_preset'] = $consignor['pickup_location_preset'] ?? '';
                     $pair['pickup_location'] = $consignor['pickup_location'] ?? '';
                     $pair['pickup_postcode'] = $consignor['pickup_postcode'] ?? '';
+                    $pair['pickup_city'] = $consignor['pickup_city'] ?? '';
                     $pair['pickup_state'] = $consignor['pickup_state'] ?? '';
                 } else {
                     $pair['pickup_from_location_id'] = $consignor['from_location_id'] ?? '';
@@ -1844,6 +1847,7 @@ class CreateOrder extends Page
                     $pair['pickup_preset'] = $consignor['pickup_location_preset'] ?? '';
                     $pair['pickup_location'] = $consignor['pickup_location'] ?? '';
                     $pair['pickup_postcode'] = $consignor['pickup_postcode'] ?? '';
+                    $pair['pickup_city'] = $consignor['pickup_city'] ?? '';
                     $pair['pickup_state'] = $consignor['pickup_state'] ?? '';
                 }
             }
@@ -2045,6 +2049,7 @@ class CreateOrder extends Page
                     'location' => $party->fullAddress(),
                     // its Postcode and State boxes: the consignee's own in Master Data (client, 21 Dec 2026)
                     'postcode' => trim((string) $party->postcode),
+                    'city' => trim((string) $party->city),
                     'state' => (string) (\App\Support\MalaysiaStates::name($party->state) ?? ''),
                     // its To, found as Consignee 1's: the area named in the address, else the consignee's saved area
                     'location_id' => (string) (OrderFormOptions::areaIdFromAddress($party->address, CurrentCompany::branch()?->code, destination: true)
@@ -2088,6 +2093,7 @@ class CreateOrder extends Page
                     $pair['pickup_location'] = $party->fullAddress();
                     // its Postcode and State boxes: the consignor's own in Master Data (client, 21 Dec 2026)
                     $pair['pickup_postcode'] = trim((string) $party->postcode);
+                    $pair['pickup_city'] = trim((string) $party->city);
                     $pair['pickup_state'] = (string) (\App\Support\MalaysiaStates::name($party->state) ?? '');
                 }
 
@@ -2116,6 +2122,7 @@ class CreateOrder extends Page
                 $pair['drop_off_preset'] = OrderFormOptions::NEW_ADDRESS;
                 $pair['drop_off_location'] = $party->fullAddress();
                 $pair['drop_off_postcode'] = trim((string) $party->postcode);
+                $pair['drop_off_city'] = trim((string) $party->city);
                 $pair['drop_off_state'] = (string) (\App\Support\MalaysiaStates::name($party->state) ?? '');
             }
 
@@ -3213,8 +3220,9 @@ class CreateOrder extends Page
                 \Filament\Forms\Components\Textarea::make('address')->label('Address')->required()->rows(2)->live(onBlur: true),
                 // a saved record that looks the same is named before another is made (client, 23 Dec 2026)
                 \App\Filament\Resources\ConsignorConsigneeResource::similarWarning(),
-                \Filament\Forms\Components\Grid::make(2)->schema([
+                \Filament\Forms\Components\Grid::make(3)->schema([
                     \Filament\Forms\Components\TextInput::make('postcode')->label('Postcode')->maxLength(20),
+                    \Filament\Forms\Components\TextInput::make('city')->label('City')->maxLength(100),
                     \Filament\Forms\Components\Select::make('state')->label('State')->options(array_combine(\App\Support\MalaysiaStates::ALL, \App\Support\MalaysiaStates::ALL))->formatStateUsing(fn ($state) => \App\Support\MalaysiaStates::name($state))->native(false),
                 ]),
                 \Filament\Forms\Components\Select::make('location_id')
@@ -3239,6 +3247,7 @@ class CreateOrder extends Page
                     'phone' => $data['phone'] ?? null,
                     'address' => $data['address'] ?? null,
                     'postcode' => $data['postcode'] ?? null,
+                    'city' => $data['city'] ?? null,
                     'state' => $data['state'] ?? null,
                     'location_id' => $data['location_id'] ?? null,
                     'is_active' => true,
@@ -3724,14 +3733,15 @@ class CreateOrder extends Page
      * Postcode and State keyed under an address box (user, 19 Dec 2026) go to the end of that address,
      * "..., 43000 Selangor", as the customer portal's order form does; the boxes are then empty again.
      */
-    public static function addressWithPostcodeState(mixed $address, mixed $postcode, mixed $state): string
+    public static function addressWithPostcodeState(mixed $address, mixed $postcode, mixed $state, mixed $city = null): string
     {
         $address = trim((string) $address);
         // a part the address names already is not written again ("..., 43000 Kajang, Selangor")
-        $tail = trim(implode(' ', array_filter(
-            [trim((string) $postcode), (string) (\App\Support\MalaysiaStates::name(is_string($state) ? $state : null) ?? '')],
-            fn (string $part) => $part !== '' && ! str_contains(mb_strtolower($address), mb_strtolower($part)),
-        )));
+        $fresh = fn (string $part) => $part !== '' && ! str_contains(mb_strtolower($address), mb_strtolower($part));
+        // the City after the Postcode (client, 23 Dec 2026): "43000 Kajang", then ", Selangor"
+        $town = implode(' ', array_filter([trim((string) $postcode), trim((string) $city, " \t\n\r,")], $fresh));
+        $stateName = (string) (\App\Support\MalaysiaStates::name(is_string($state) ? $state : null) ?? '');
+        $tail = trim(implode(filled($city) ? ', ' : ' ', array_filter([$town, $fresh($stateName) ? $stateName : ''])));
 
         if ($tail === '' || ($address !== '' && str_ends_with(mb_strtolower($address), mb_strtolower($tail)))) {
             return $address;
@@ -3744,10 +3754,10 @@ class CreateOrder extends Page
     protected function mergePostcodeState(): void
     {
         $merge = function (array &$form, array &$pairs): void {
-            if (filled($form['customer_postcode'] ?? null) || filled($form['customer_state'] ?? null)) {
-                $form['customer_address'] = static::addressWithPostcodeState($form['customer_address'] ?? '', $form['customer_postcode'] ?? '', $form['customer_state'] ?? '');
+            if (filled($form['customer_postcode'] ?? null) || filled($form['customer_state'] ?? null) || filled($form['customer_city'] ?? null)) {
+                $form['customer_address'] = static::addressWithPostcodeState($form['customer_address'] ?? '', $form['customer_postcode'] ?? '', $form['customer_state'] ?? '', $form['customer_city'] ?? '');
             }
-            unset($form['customer_postcode'], $form['customer_state']);
+            unset($form['customer_postcode'], $form['customer_state'], $form['customer_city']);
 
             foreach ($pairs as &$pair) {
                 if (! is_array($pair)) {
@@ -3756,18 +3766,18 @@ class CreateOrder extends Page
 
                 // not on a Store side: that address is the store's own
                 foreach (['pickup' => ['pickup_location', ($pair['service_type'] ?? '') !== ServiceType::Store->value], 'drop_off' => ['drop_off_location', ($pair['consignee_mode'] ?? '') !== 'store']] as $side => [$key, $own]) {
-                    if ($own && (filled($pair[$side.'_postcode'] ?? null) || filled($pair[$side.'_state'] ?? null))) {
-                        $pair[$key] = static::addressWithPostcodeState($pair[$key] ?? '', $pair[$side.'_postcode'] ?? '', $pair[$side.'_state'] ?? '');
+                    if ($own && (filled($pair[$side.'_postcode'] ?? null) || filled($pair[$side.'_state'] ?? null) || filled($pair[$side.'_city'] ?? null))) {
+                        $pair[$key] = static::addressWithPostcodeState($pair[$key] ?? '', $pair[$side.'_postcode'] ?? '', $pair[$side.'_state'] ?? '', $pair[$side.'_city'] ?? '');
                     }
-                    unset($pair[$side.'_postcode'], $pair[$side.'_state']);
+                    unset($pair[$side.'_postcode'], $pair[$side.'_state'], $pair[$side.'_city']);
                 }
 
                 foreach (['pickup_stops', 'dropoff_stops'] as $stops) {
                     foreach ((array) ($pair[$stops] ?? []) as $si => $stop) {
-                        if (is_array($stop) && (filled($stop['postcode'] ?? null) || filled($stop['state'] ?? null))) {
-                            $pair[$stops][$si]['location'] = static::addressWithPostcodeState($stop['location'] ?? '', $stop['postcode'] ?? '', $stop['state'] ?? '');
+                        if (is_array($stop) && (filled($stop['postcode'] ?? null) || filled($stop['state'] ?? null) || filled($stop['city'] ?? null))) {
+                            $pair[$stops][$si]['location'] = static::addressWithPostcodeState($stop['location'] ?? '', $stop['postcode'] ?? '', $stop['state'] ?? '', $stop['city'] ?? '');
                         }
-                        unset($pair[$stops][$si]['postcode'], $pair[$stops][$si]['state']);
+                        unset($pair[$stops][$si]['postcode'], $pair[$stops][$si]['state'], $pair[$stops][$si]['city']);
                     }
                 }
             }
