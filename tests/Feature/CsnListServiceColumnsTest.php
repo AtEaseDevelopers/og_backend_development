@@ -45,7 +45,7 @@ class CsnListServiceColumnsTest extends TestCase
         // Store and Pick Up: the client's columns, in the client's order, and no other (6 Dec 2026)
         $views = [
             'store' => ['issued_at', ['number', 'issued_at', 'customer_name', 'consignor_name', 'consignee_name', 'route', 'items_summary', 'quotation.number', 'status', 'store_return_status', 'store_payment_status', 'total_amount', 'remarks']],
-            'pickup' => ['pickup_date', ['sa_prefix', 'number', 'customer_name', 'route', 'items_summary', 'total_amount', 'remarks']],
+            'pickup' => ['pickup_date', ['sa_prefix', 'number', 'customer_name', 'route', 'items_summary', 'status', 'delivery_status', 'total_amount', 'remarks']],
         ];
 
         foreach ($views as $service => [$date, $columns]) {

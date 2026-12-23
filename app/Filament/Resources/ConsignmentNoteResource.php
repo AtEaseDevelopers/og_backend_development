@@ -171,11 +171,12 @@ class ConsignmentNoteResource extends Resource
     /**
      * The columns of the list when it is filtered by Store or by Pick Up, in the client's order (6 Dec 2026): only
      * these, the others are off the list in that view. All shows the list as it was. Store (client, via user
-     * 14 Dec 2026): Customer Name, Order, Total and Remark added.
+     * 14 Dec 2026): Customer Name, Order, Total and Remark added. Pick Up (client, 23 Dec 2026): Status and Delivery
+     * added, to see which are cancelled.
      */
     public const VIEW_COLUMNS = [
         'store' => ['number', 'issued_at', 'customer_name', 'consignor_name', 'consignee_name', 'route', 'items_summary', 'quotation.number', 'status', 'store_return_status', 'store_payment_status', 'total_amount', 'remarks'],
-        'pickup' => ['sa_prefix', 'number', 'customer_name', 'route', 'items_summary', 'total_amount', 'remarks'],
+        'pickup' => ['sa_prefix', 'number', 'customer_name', 'route', 'items_summary', 'status', 'delivery_status', 'total_amount', 'remarks'],
     ];
 
     /** The columns of a view only (VIEW_COLUMNS); the Store view's own two columns are not on the others. */
