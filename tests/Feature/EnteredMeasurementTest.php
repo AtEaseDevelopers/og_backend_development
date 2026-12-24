@@ -102,6 +102,14 @@ class EnteredMeasurementTest extends TestCase
         $this->assertSame('Carton · 12 kg', ItemLabel::name(self::BAND, $band->code, null, 12));
         // a product that is not a size band keeps its name
         $this->assertSame('10 FT Lorry', ItemLabel::name('10 FT Lorry', '10_FT_LORRY', null, null));
+
+        // a size that fits no band: Create order names the line by its product and size, and keeps the size beside
+        // it - shown once, not twice (client, 24 Dec 2026)
+        $named = 'Pallet · L 396.24 × W 91.44 × H 60.96 cm · 265 kg';
+        $this->assertSame($named, ItemLabel::name($named, '', 'L 396.24 × W 91.44 × H 60.96 cm', 265));
+        $this->assertSame('Bundle · L 100 – 150 × W 100 × H 20 cm · 100 kg', ItemLabel::name('Bundle · L 100 – 150 × W 100 × H 20 cm · 100 kg', '', 'L 100–150 × W 100 × H 20 cm', 100));
+        // goods named without a size keep the size entered behind the name
+        $this->assertSame('Test Carton · L 40 × W 30 × H 20 cm · 12 kg', ItemLabel::name('Test Carton', '', 'L 40 × W 30 × H 20 cm', 12));
     }
 
     public function test_a_portal_order_carries_the_size_the_customer_entered(): void

@@ -25,8 +25,22 @@ class ItemLabel
         $kg = is_numeric($weight) && (float) $weight > 0 ? static::number((float) $weight).' kg' : null;
 
         if (! $band) {
+            if ($dimensions === '') {
+                return $itemName;
+            }
+
+            // a size that fits no band (Create order): the line is named by its product and size already, "Pallet ·
+            // L 396.24 × W 91.44 × H 60.96 cm · 265 kg" - the size and weight are not written a second time behind
+            // it (client, 24 Dec 2026: keyed in once, shown twice). Spaces aside: "L 100 – 150" / "L 100–150".
+            $tight = fn (string $text) => mb_strtolower((string) preg_replace('/\s+/u', '', $text));
+            $holds = fn (?string $part) => $part !== null && str_contains($tight($itemName), $tight($part));
+
             // not a size band: its name, with the size entered for it (a portal order's goods)
-            return $dimensions !== '' ? implode(' · ', array_filter([$itemName, $dimensions, $kg])) : $itemName;
+            return implode(' · ', array_filter([
+                $itemName,
+                $holds($dimensions) ? null : $dimensions,
+                $holds($dimensions) && $holds('·'.$kg) ? null : $kg,
+            ]));
         }
 
         return implode(' · ', array_filter([$band['base'], $dimensions !== '' ? $dimensions : null, $kg]));
