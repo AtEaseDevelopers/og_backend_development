@@ -129,6 +129,56 @@ class OrderExtraChargesTest extends TestCase
         $this->assertArrayNotHasKey('subtotal_label', $plain['totals']);
     }
 
+    /**
+     * The CSN print (client via user, 24 Dec 2026): a forklift is an additional charge, not a thing that is carried.
+     * It does not print as an item row with a quantity and a unit; it prints once as "Additional charges: Forklift".
+     */
+    public function test_the_csn_print_lists_an_extra_charge_as_an_additional_charge_not_as_an_item(): void
+    {
+        $this->seed();
+        Permissions::flush();
+
+        $kl = Branch::query()->where('code', 'KL')->firstOrFail();
+        $company = Company::query()->where('branch_id', $kl->id)->firstOrFail();
+        $admin = User::query()->where('is_hq', true)->firstOrFail();
+        $customer = Customer::query()->where('company_id', $company->id)->firstOrFail();
+
+        $this->actingAs($admin, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setTenant($company);
+
+        $print = function (array $charges) use ($customer, $admin, $kl, $company) {
+            $records = app(CreateAdminOrder::class)->execute(['customer_id' => $customer->id, 'salesperson_id' => $admin->id, 'pairs' => [[
+                'order_type' => 'cash', 'consignor_name' => 'A', 'consignee_name' => 'ACME INDUSTRIES', 'drop_off_location' => 'Testville', 'service_type' => 'pickup',
+                'to_location_id' => Location::query()->firstOrFail()->id,
+                'items' => [['item_name' => 'Test Pallet', 'uom' => 'Pallet', 'quantity' => 2, 'unit_price' => 40]],
+                'extra_charges' => $charges,
+            ]]], $admin, $kl, $company)['orders'];
+            app(\App\Domains\Billing\Actions\RecordOrderCreationPayment::class)->execute($records, ['method' => 'cash', 'payment_date' => now()->toDateString()], $admin);
+            $csn = \App\Domains\Consignment\Models\ConsignmentNote::query()->where('quotation_id', $records->first()->id)->firstOrFail();
+            $document = app(\App\Support\CsnDocumentData::class)->fromConsignmentNote($csn->fresh());
+
+            return [$document, view('documents.consignment-note', array_merge($document, ['forPdf' => true]))->render(), $csn];
+        };
+
+        [$document, $html, $csn] = $print([['name' => 'Forklift', 'amount' => 50], ['name' => 'Manpower', 'amount' => 30]]);
+
+        // the CSN still carries the charges (the bill prints them apart), the print's item rows do not
+        $this->assertSame(['Forklift', 'Manpower'], $csn->lines->where('charge_type', 'extra')->pluck('item_name')->values()->all());
+        $this->assertCount(1, $document['lines']);
+        $this->assertStringContainsString('Test Pallet', $document['lines'][0]['description']);
+        $this->assertSame(['Forklift', 'Manpower'], $document['additional_charges']);
+        $this->assertStringContainsString('Additional charges: Forklift, Manpower', $html);
+        $this->assertSame(1, substr_count($html, 'Forklift'));
+        // one item row and the charges line: no row numbered 2
+        $this->assertSame(1, preg_match_all('/<td class="csn-doc-no">\s*\d+\s*<\/td>/', $html));
+
+        // an order with no extra charge prints no such line
+        [$plain, $plainHtml] = $print([]);
+        $this->assertSame([], $plain['additional_charges']);
+        $this->assertStringNotContainsString('Additional charges', $plainHtml);
+    }
+
     /** Create order: "+ Add extra charge" adds a row, its amount joins the total, Remove takes it off. */
     public function test_create_order_adds_and_removes_an_extra_charge_row(): void
     {

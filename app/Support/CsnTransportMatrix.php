@@ -22,6 +22,8 @@ class CsnTransportMatrix
             'item_name' => $line->item_name,
             // as the documents show it: with the size entered, not the size band (client, 29 Nov 2026)
             'label' => \App\Support\ItemLabel::of($line),
+            // 'extra' for an additional charge of the order (forklift, manpower): the print does not list it as an item
+            'charge_type' => $line->charge_type,
             'quantity' => (float) $line->quantity,
             'uom' => $line->uom,
             'prices' => [
@@ -100,6 +102,7 @@ class CsnTransportMatrix
                 return [
                     'item_name' => $row['item_name'],
                     'label' => $row['label'] ?? $row['item_name'],
+                    'charge_type' => $row['charge_type'] ?? null,
                     'uom' => $row['uom'] ?? null,
                     'quantity' => $qty,
                     'unit_price' => $unitPrice,

@@ -25,6 +25,13 @@
                 <td class="csn-doc-uom">—</td>
             </tr>
         @endforelse
+        {{-- the order's additional charges (forklift, manpower): one line under the items, no number, quantity or
+             unit, on the last page of the CSN (client via user, 24 Dec 2026) --}}
+        @if (! empty($additionalCharges))
+            <tr>
+                <td class="csn-doc-desc" colspan="4">Additional charges: {{ implode(', ', $additionalCharges) }}</td>
+            </tr>
+        @endif
     </tbody>
 </table>
 

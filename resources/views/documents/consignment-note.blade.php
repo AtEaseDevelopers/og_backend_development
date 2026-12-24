@@ -7,6 +7,7 @@
     $consignors = $consignors ?? [];
     $route = $route ?? [];
     $lines = $lines ?? [];
+    $additionalCharges = $additional_charges ?? [];
     $footer = $footer ?? [];
     $forPdf = $forPdf ?? false;
     $documentTitle = $document_title ?? 'Consignment Note';
@@ -72,7 +73,7 @@
      that page's items in the table --}}
 @php $allLines = $lines; $pages = array_chunk($allLines, 5) ?: [[]]; @endphp
 @foreach ($pages as $pageIndex => $pageLines)
-@php $lines = $pageLines; $itemOffset = $pageIndex * 5; @endphp
+@php $lines = $pageLines; $itemOffset = $pageIndex * 5; $pageCharges = $loop->last ? $additionalCharges : []; @endphp
 <div @class(['csn-document', 'csn-document--pdf' => $forPdf, 'csn-document--no-pricing', 'csn-document--side' => $layout === 'side']) @if ($pageIndex > 0) style="page-break-before: always" @endif>
     {{-- Letterhead as the order form's --}}
     <table class="lh-meta"><tr><td style="vertical-align:top">
@@ -113,7 +114,7 @@
     </table>
 
     @if ($layout === 'stack')
-        @include('documents.consignment-note-items', ['lines' => $lines, 'footer' => $footer, 'itemOffset' => $itemOffset])
+        @include('documents.consignment-note-items', ['lines' => $lines, 'footer' => $footer, 'itemOffset' => $itemOffset, 'additionalCharges' => $pageCharges])
     @endif
 
     @if ($layout === 'stack')
@@ -175,7 +176,7 @@
             @endforeach
         </table>
 
-        @include('documents.consignment-note-items', ['lines' => $lines, 'footer' => $footer, 'itemOffset' => $itemOffset])
+        @include('documents.consignment-note-items', ['lines' => $lines, 'footer' => $footer, 'itemOffset' => $itemOffset, 'additionalCharges' => $pageCharges])
     @endif
 </div>
 @endforeach

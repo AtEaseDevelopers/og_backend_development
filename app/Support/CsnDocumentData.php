@@ -168,8 +168,15 @@ class CsnDocumentData
         $companyName = $company?->name ?: $branch?->company_name ?: 'O&G Transport';
         $regNo = $company?->brn ?: $branch?->company_no;
 
-        $lines = collect($fields['lines'] ?? [])
+        // an additional charge of the order (forklift, manpower) is not a thing that is carried: it prints on its own
+        // line "Additional charges: Forklift", not as an item with a quantity (client via user, 24 Dec 2026)
+        [$charges, $goods] = collect($fields['lines'] ?? [])
             ->filter(fn (array $line) => filled($line['item_name'] ?? null))
+            ->partition(fn (array $line) => ($line['charge_type'] ?? null) === 'extra');
+        $additionalCharges = $charges->map(fn (array $line) => trim((string) $line['item_name']))->unique()->values()->all();
+        $chargesTotal = (float) $charges->sum(fn (array $line) => (float) ($line['line_total'] ?? 0));
+
+        $lines = $goods
             ->map(function (array $line) {
                 $qty = (float) ($line['quantity'] ?? 0);
 
@@ -199,7 +206,7 @@ class CsnDocumentData
 
         $totalMyr = (float) ($fields['total_amount'] ?? 0);
         if ($totalMyr <= 0) {
-            $totalMyr = collect($lines)->sum(fn (array $line) => $this->parseAmount($line['total_myr']));
+            $totalMyr = collect($lines)->sum(fn (array $line) => $this->parseAmount($line['total_myr'])) + $chargesTotal;
         }
 
         $dropOffAddress = $this->addressBlock(
@@ -274,6 +281,7 @@ class CsnDocumentData
                 'to' => $fields['to_location'] ?? '—',
             ],
             'lines' => $lines,
+            'additional_charges' => $additionalCharges,
             'drop_off' => [
                 'address' => $dropOffAddress ?: '—',
                 'contact' => $this->dropOffContact(
