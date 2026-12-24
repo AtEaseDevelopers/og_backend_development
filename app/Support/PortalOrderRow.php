@@ -71,12 +71,40 @@ class PortalOrderRow
             // the row's menu (user, 24 Dec 2026: three dots, then View details and Track delivery together): the
             // order page first - under its own name when the order waits for the customer (Review quote, Payment
             // details) - then each consignment's delivery page
+            // No "View details" any more (user, 24 Dec 2026): the order page opens only where the customer has
+            // something to do there - Review quote, Payment details; the documents are lines of the menu themselves,
+            // each opening its PDF in a new tab
             'actions' => [
-                ['label' => $url === $show && $action !== 'Track delivery' ? $action : 'View details', 'url' => $show, 'new_tab' => false],
-                ...$live->values()->map(fn ($csn) => ['label' => $live->count() === 1 ? 'Track delivery' : 'Track '.$csn->number, 'url' => route('portal.csns.show', $csn), 'new_tab' => false])->all(),
+                ...(in_array($group, ['quote', 'payment'], true) ? [['label' => $action === 'View details' ? 'Payment details' : $action, 'url' => $show, 'new_tab' => false]] : []),
+                ...$live->values()->map(fn ($csn) => ['label' => 'Track delivery', 'tag' => $live->count() === 1 ? null : (string) $csn->number, 'url' => route('portal.csns.show', $csn), 'new_tab' => false])->all(),
+                ...static::documents($q),
             ],
             'old' => PortalBadge::isOld($q->status),
         ];
+    }
+
+    /**
+     * The order's documents as lines of the row's menu: the proforma invoice, then each invoice / cash bill that is
+     * issued (a draft is not shown). Each opens in a new tab, shown in the browser.
+     *
+     * @return list<array{label: string, tag: ?string, url: string, new_tab: bool}>
+     */
+    protected static function documents(Quotation $q): array
+    {
+        $links = [];
+
+        if ($proforma = $q->proformaInvoice) {
+            $links[] = ['label' => 'Proforma invoice', 'tag' => null, 'url' => route('portal.documents.proforma', [$proforma, 'preview' => 1]), 'new_tab' => true];
+        }
+
+        $invoices = $q->invoices->filter(fn ($invoice) => static::value($invoice->status) !== 'draft')->values();
+
+        foreach ($invoices as $invoice) {
+            $links[] = ['label' => $invoice->isCashBill() ? 'Cash bill' : 'Invoice', 'tag' => $invoices->count() > 1 ? (string) $invoice->number : null,
+                'url' => route('portal.documents.invoice', [$invoice, 'preview' => 1]), 'new_tab' => true];
+        }
+
+        return $links;
     }
 
     /** An order form not priced yet: no order record of its own. @return array<string, mixed> */

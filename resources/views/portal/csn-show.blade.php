@@ -20,8 +20,9 @@
     <h3>Consignment</h3>
     <div class="grid-info">
         <div><span class="muted">From</span><br>{{ $csn->consignor_name ?: ($csn->sourceBranch?->name ?? '—') }}<br><span class="muted">{{ $csn->consignor_address }}</span></div>
-        <div><span class="muted">Consignee</span><br>{{ $csn->consignee_name ?: '—' }}@if ($csn->consignee_phone)<br><span class="muted">{{ $csn->consignee_phone }}</span>@endif</div>
-        <div><span class="muted">Deliver to</span><br>{{ collect([$csn->delivery_address, $csn->delivery_postcode, $csn->delivery_city, $csn->delivery_state])->filter()->implode(', ') ?: '—' }}</div>
+        {{-- the consignee with its address, as From shows the consignor with its address (client, 24 Dec 2026) --}}
+        @php $deliverTo = collect([$csn->delivery_address, $csn->delivery_postcode, $csn->delivery_city, $csn->delivery_state])->filter()->implode(', '); @endphp
+        <div><span class="muted">Deliver to</span><br>{{ $csn->consignee_name ?: '—' }}@if ($deliverTo !== '')<br><span class="muted">{{ $deliverTo }}</span>@endif @if ($csn->consignee_phone)<br><span class="muted">{{ $csn->consignee_phone }}</span>@endif</div>
         <div><span class="muted">Payment term</span><br>{!! \App\Support\PortalBadge::orderType($csn->order_type) !!}</div>
         @if ($csn->invoice)
             <div><span class="muted">Invoice</span><br><a href="{{ route('portal.documents.invoice', $csn->invoice) }}">{{ $csn->invoice->number }}</a></div>

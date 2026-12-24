@@ -13,6 +13,32 @@ use App\Enums\OrderType;
  */
 class PortalCredit
 {
+    /**
+     * The customer's credit account, as the Overview shows it (user, 24 Dec 2026: the same on every order, so shown
+     * once there): limit, outstanding, available, credit term, overdue invoices.
+     *
+     * @return array<string, mixed>|null null when the customer is not a credit customer
+     */
+    public static function forCustomer(?\App\Domains\MasterData\Models\Customer $customer): ?array
+    {
+        if (! $customer || ! $customer->is_credit) {
+            return null;
+        }
+
+        $outstanding = \App\Domains\Quotation\Actions\EvaluateCreditEligibility::outstanding($customer);
+        $limit = (float) $customer->credit_limit;
+
+        return [
+            'limit' => $limit,
+            'outstanding' => $outstanding,
+            'available' => $limit > 0 ? round($limit - $outstanding, 2) : null,
+            'term_days' => (int) $customer->credit_term_days,
+            'overdue_invoices' => Invoice::query()->where('customer_id', $customer->id)
+                ->whereIn('status', [InvoiceStatus::Confirmed->value, InvoiceStatus::Outstanding->value, InvoiceStatus::PartiallyPaid->value])
+                ->whereDate('due_date', '<', today())->count(),
+        ];
+    }
+
     /** @return array<string, mixed>|null null when the order is not Credit / Term */
     public static function for(Quotation $quotation): ?array
     {

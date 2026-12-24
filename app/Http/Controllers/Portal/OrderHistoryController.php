@@ -37,7 +37,7 @@ class OrderHistoryController extends Controller
         $tab = array_key_exists((string) ($filters['tab'] ?? ''), PortalOrderRow::GROUPS) ? (string) $filters['tab'] : '';
 
         $quotations = Quotation::query()
-            ->with(['branch', 'fromLocation:id,name', 'toLocation:id,name', 'paymentSubmissions', 'onlinePayments', 'creditApprovalRequests', 'consignmentNotes:id,quotation_id,number,status', 'portalEnquiry:id,order_number'])
+            ->with(['branch', 'fromLocation:id,name', 'toLocation:id,name', 'paymentSubmissions', 'onlinePayments', 'creditApprovalRequests', 'consignmentNotes:id,quotation_id,number,status', 'invoices', 'proformaInvoice', 'portalEnquiry:id,order_number'])
             ->where('customer_id', $customer->id)
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w
                 ->where('number', 'like', "%{$search}%")

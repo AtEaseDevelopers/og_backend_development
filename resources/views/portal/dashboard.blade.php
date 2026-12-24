@@ -65,6 +65,20 @@
     @endif
 </div>
 
+{{-- the credit account, as each order's page showed it (user, 24 Dec 2026): the same for every order, so once here --}}
+@if ($credit ?? null)
+    <div class="card">
+        <h3 style="margin-top:0">Credit account</h3>
+        <div class="grid-info">
+            <div><span class="muted">Credit limit</span><br><strong>{{ $credit['limit'] > 0 ? 'RM '.number_format($credit['limit'], 2) : 'Not set' }}</strong></div>
+            <div><span class="muted">Outstanding</span><br><strong>RM {{ number_format($credit['outstanding'], 2) }}</strong></div>
+            @if ($credit['available'] !== null)<div><span class="muted">Available</span><br><strong style="{{ $credit['available'] < 0 ? 'color:#b91c1c' : '' }}">RM {{ number_format($credit['available'], 2) }}</strong></div>@endif
+            <div><span class="muted">Credit term</span><br><strong>{{ $credit['term_days'] ? $credit['term_days'].' days' : '—' }}</strong></div>
+            <div><span class="muted">Overdue invoices</span><br><strong style="{{ $credit['overdue_invoices'] ? 'color:#b91c1c' : '' }}">{{ $credit['overdue_invoices'] }}</strong></div>
+        </div>
+    </div>
+@endif
+
 @php
     $rows = collect($quotations)->map(fn ($q) => \App\Support\PortalOrderRow::forQuotation($q))
         ->concat(collect($submitted ?? [])->map(fn ($e) => \App\Support\PortalOrderRow::forEnquiry($e)))

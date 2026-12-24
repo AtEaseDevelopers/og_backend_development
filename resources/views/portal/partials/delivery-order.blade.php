@@ -8,10 +8,11 @@
             @else
                 <strong>{{ $do['number'] }}</strong> <span class="muted">· {{ $do['kind'] }}</span>
             @endif
-            <div class="muted" style="font-size:.85rem">
-                @if ($do['lorry'])Lorry {{ $do['lorry'] }}@endif
-                @if ($do['driver']) · Driver {{ $do['driver'] }}@if ($do['driver_phone'] ?? null) · <a href="tel:{{ preg_replace('/[^0-9+]/', '', $do['driver_phone']) }}">{{ $do['driver_phone'] }}</a>@endif @endif
-                @if ($do['attendant'] ?? null) · Attendant {{ $do['attendant'] }}@if ($do['attendant_phone'] ?? null) · <a href="tel:{{ preg_replace('/[^0-9+]/', '', $do['attendant_phone']) }}">{{ $do['attendant_phone'] }}</a>@endif @endif
+            {{-- the lorry, the driver and the numbers to call: larger and dark, the words before them grey (client, 24 Dec 2026) --}}
+            <div style="font-size:1.05rem;font-weight:600;margin-top:.35rem;line-height:1.6">
+                @if ($do['lorry'])<span class="muted" style="font-weight:400">Lorry</span> {{ $do['lorry'] }}@endif
+                @if ($do['driver']) <span class="muted" style="font-weight:400">· Driver</span> {{ $do['driver'] }}@if ($do['driver_phone'] ?? null) · <a href="tel:{{ preg_replace('/[^0-9+]/', '', $do['driver_phone']) }}">{{ $do['driver_phone'] }}</a>@endif @endif
+                @if ($do['attendant'] ?? null) <span class="muted" style="font-weight:400">· Attendant</span> {{ $do['attendant'] }}@if ($do['attendant_phone'] ?? null) · <a href="tel:{{ preg_replace('/[^0-9+]/', '', $do['attendant_phone']) }}">{{ $do['attendant_phone'] }}</a>@endif @endif
             </div>
         </div>
         {!! \App\Support\PortalBadge::html(['label' => $do['status'], 'tone' => $do['tone']]) !!}

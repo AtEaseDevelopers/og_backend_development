@@ -23,12 +23,13 @@ class DashboardController extends Controller
         if (! config('og.portal_full_menu')) {
             return view('portal.dashboard', [
                 'customer' => $customer,
+            'credit' => \App\Support\PortalCredit::forCustomer($customer),
                 'enquiries' => PortalEnquiry::query()->where('customer_id', $customer->id)->latest()->limit(20)->get(),
             ]);
         }
 
         $quotations = Quotation::query()
-            ->with(['branch', 'fromLocation:id,name', 'toLocation:id,name', 'paymentSubmissions', 'onlinePayments', 'creditApprovalRequests', 'consignmentNotes:id,quotation_id,number,status', 'portalEnquiry:id,order_number'])
+            ->with(['branch', 'fromLocation:id,name', 'toLocation:id,name', 'paymentSubmissions', 'onlinePayments', 'creditApprovalRequests', 'consignmentNotes:id,quotation_id,number,status', 'invoices', 'proformaInvoice', 'portalEnquiry:id,order_number'])
             ->where('customer_id', $customer->id)
             ->latest()
             ->limit(10)
@@ -37,7 +38,7 @@ class DashboardController extends Controller
         // "Needs your attention" and "Payment to complete" of the Overview (the client's portal design, user 3 Dec
         // 2026): the orders with a quotation to review or a cash payment to make - worked out as the lists do
         $open = Quotation::query()
-            ->with(['branch', 'paymentSubmissions', 'onlinePayments', 'creditApprovalRequests', 'consignmentNotes:id,quotation_id,number,status', 'portalEnquiry:id,order_number'])
+            ->with(['branch', 'paymentSubmissions', 'onlinePayments', 'creditApprovalRequests', 'consignmentNotes:id,quotation_id,number,status', 'invoices', 'proformaInvoice', 'portalEnquiry:id,order_number'])
             ->where('customer_id', $customer->id)
             ->whereIn('status', [QuotationStatus::Sent->value, QuotationStatus::PendingReview->value, QuotationStatus::Accepted->value, QuotationStatus::Confirmed->value, QuotationStatus::Converted->value])
             ->latest()
@@ -56,6 +57,7 @@ class DashboardController extends Controller
 
         return view('portal.dashboard', [
             'customer' => $customer,
+            'credit' => \App\Support\PortalCredit::forCustomer($customer),
             'quotations' => $quotations,
             // orders just submitted, not priced yet: no order record of their own, listed in Recent orders too
             // (user, 1 Dec 2026: a new order showed only in the list at the bottom of the page)

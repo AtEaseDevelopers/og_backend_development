@@ -79,7 +79,10 @@ class DocumentController extends Controller
         $this->authorizeCustomerRecord($invoice->customer_id);
         abort_if($invoice->status === InvoiceStatus::Draft->value, 404);
 
-        return DocumentPdf::invoice($invoice)->download(($invoice->number ?: 'invoice').'.pdf');
+        // from a list's menu (user, 24 Dec 2026): shown in a new tab of the browser, not saved at once
+        return request()->boolean('preview')
+            ? DocumentPdf::invoice($invoice)->stream(($invoice->number ?: 'invoice').'.pdf')
+            : DocumentPdf::invoice($invoice)->download(($invoice->number ?: 'invoice').'.pdf');
     }
 
     /** The validated e-invoice from LHDN when stored, else the invoice carrying its UUID. */
@@ -109,7 +112,9 @@ class DocumentController extends Controller
     {
         $this->authorizeCustomerRecord($proforma->customer_id);
 
-        return DocumentPdf::proforma($proforma)->download(($proforma->number ?: 'proforma').'.pdf');
+        return request()->boolean('preview')
+            ? DocumentPdf::proforma($proforma)->stream(($proforma->number ?: 'proforma').'.pdf')
+            : DocumentPdf::proforma($proforma)->download(($proforma->number ?: 'proforma').'.pdf');
     }
 
     public function statement(Request $request, StatementData $data): View

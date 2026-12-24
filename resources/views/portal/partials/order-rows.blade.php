@@ -12,6 +12,9 @@
     .row-menu-list { position: fixed; z-index: 60; min-width: 11rem; padding: .3rem; background: #fff; border: 1px solid var(--line); border-radius: .6rem; box-shadow: 0 10px 25px rgba(15,23,42,.14); text-align: left; }
     .row-menu-list a { display: block; padding: .5rem .7rem; border-radius: .4rem; color: var(--ink); font-weight: 600; font-size: .85rem; text-decoration: none; white-space: nowrap; }
     .row-menu-list a:hover { background: rgba(15,23,42,.06); }
+    /* which consignment, when an order has several (user, 24 Dec 2026): its number as a tag beside "Track delivery" */
+    .row-menu-list a { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+    .row-menu-tag { padding: .1rem .5rem; border-radius: 999px; background: #dbeafe; color: #1e40af; font-size: .72rem; font-weight: 700; letter-spacing: .01em; }
 </style>
 <script>
     // one menu open at a time; a click elsewhere or Escape closes it
@@ -68,14 +71,19 @@
             <td style="text-align:right;white-space:nowrap">{!! $row['amount'] ? e($row['amount']) : '<span class="muted">Not priced yet</span>' !!}</td>
             {{-- three dots, then the row's links in a small menu (user, 24 Dec 2026) --}}
             <td class="row-menu-cell">
+                @php $links = $row['actions'] ?? [$row['action']]; @endphp
+                @if ($links === [])
+                    <span class="muted">—</span>
+                @else
                 <details class="row-menu">
                     <summary aria-label="Actions for {{ $row['number'] }}" title="Actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg></summary>
                     <div class="row-menu-list">
-                        @foreach ($row['actions'] ?? [$row['action']] as $link)
-                            <a href="{{ $link['url'] }}" @if ($link['new_tab']) target="_blank" rel="noopener" @endif>{{ $link['label'] }}</a>
+                        @foreach ($links as $link)
+                            <a href="{{ $link['url'] }}" @if ($link['new_tab']) target="_blank" rel="noopener" @endif>{{ $link['label'] }}@if (filled($link['tag'] ?? null))<span class="row-menu-tag">{{ $link['tag'] }}</span>@endif</a>
                         @endforeach
                     </div>
                 </details>
+                @endif
             </td>
         </tr>
     @empty
