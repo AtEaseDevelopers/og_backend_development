@@ -153,13 +153,14 @@ class Customer extends Model
         // a box typed with a comma at its end ("12 Jalan Demo,") is not followed by a second one
         $clean = fn (?string $part) => trim((string) $part, " \t\n\r,");
         $line = $clean($street);
-        $has = fn (?string $part) => $clean($part) !== '' && $line !== '' && mb_stripos($line, $clean($part)) !== false;
+        // named = standing as a piece of its own, not inside another name ("Taman Johor Jaya" is not the state Johor)
+        $has = fn (?string $part, string $kind) => \App\Support\AddressNames::has($line, $clean($part), $kind);
         $town = trim(implode(' ', array_filter([
-            ! $has($postcode) ? $clean($postcode) : null,
-            ! $has($city) ? $clean($city) : null,
+            ! $has($postcode, \App\Support\AddressNames::POSTCODE) ? $clean($postcode) : null,
+            ! $has($city, \App\Support\AddressNames::CITY) ? $clean($city) : null,
         ])));
 
-        return implode(', ', array_filter([$line, $town, ! $has($state) ? $clean($state) : null], fn ($part) => $part !== '' && $part !== null));
+        return implode(', ', array_filter([$line, $town, ! $has($state, \App\Support\AddressNames::STATE) ? $clean($state) : null], fn ($part) => $part !== '' && $part !== null));
     }
 
     /** The boxes of the billing address: as saved, else the whole line in the street box with the customer's postcode. */

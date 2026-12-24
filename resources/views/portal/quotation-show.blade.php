@@ -150,7 +150,7 @@
 
 @if ($proforma)
     <div class="card">
-        <div class="page-head"><h3 style="margin:0">Proforma invoice {{ $proforma->number }}</h3><a href="{{ route('portal.documents.proforma', $proforma) }}">Download PDF</a></div>
+        <div class="page-head"><h3 style="margin:0">Proforma invoice {{ $proforma->number }}</h3><a href="{{ route('portal.documents.proforma', $proforma) }}" target="_blank" rel="noopener">Download PDF</a></div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.5rem 1rem">
             <div><span class="muted">Total</span><br><strong>RM {{ number_format($proforma->total_amount, 2) }}</strong></div>
             <div><span class="muted">Paid</span><br><strong>RM {{ number_format($quotation->paid_amount, 2) }}</strong></div>
@@ -272,7 +272,7 @@
         <h3 style="margin-top:0">Billing &amp; delivery</h3>
         @foreach ($quotation->invoices as $invoice)
             <p style="margin:.25rem 0">{{ $invoice->isCashBill() ? 'Cash Bill' : 'Invoice' }} <strong>{{ $invoice->number }}</strong> · RM {{ number_format($invoice->total_amount, 2) }} · {{ ucfirst(str_replace('_', ' ', $invoice->status)) }}
-                @if ($invoice->status !== 'draft') · <a href="{{ route('portal.documents.invoice', $invoice) }}">Download</a>@endif</p>
+                @if ($invoice->status !== 'draft') · <a href="{{ route('portal.documents.invoice', $invoice) }}" target="_blank" rel="noopener">Download</a>@endif</p>
         @endforeach
         @foreach ($quotation->consignmentNotes as $csn)
             <p style="margin:.25rem 0">CSN <strong>{{ $csn->number }}</strong> {!! \App\Support\PortalBadge::csn($csn->status) !!}

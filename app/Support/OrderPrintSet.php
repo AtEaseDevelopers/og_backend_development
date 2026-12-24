@@ -223,6 +223,8 @@ class OrderPrintSet
      */
     public static function pdf(array $documents): string
     {
+        static::room();
+
         $merged = new Fpdi;
         $merged->SetAutoPageBreak(false);
         $rendered = [];
@@ -231,6 +233,8 @@ class OrderPrintSet
             $document = $entry['document'];
             $key = $document::class.'#'.$document->getKey().'#'.($entry['copy'] ?? '');
             $rendered[$key] ??= static::render($document, $entry['copy'] ?? null);
+            // what the last document needed to be drawn is given back before the next one
+            gc_collect_cycles();
 
             $pages = $merged->setSourceFile(StreamReader::createByString($rendered[$key]));
 
@@ -243,6 +247,30 @@ class OrderPrintSet
         }
 
         return $merged->Output('S');
+    }
+
+    /**
+     * Many documents in one file take more memory and time than a page of the system (client, 24 Dec 2026: the set of
+     * 11 orders stopped at the server's 128 MB): this request may use up to 512 MB and 5 minutes, where the server
+     * lets a request ask for more. A limit that is higher already, or none, is left alone.
+     */
+    private static function room(): void
+    {
+        $limit = trim((string) ini_get('memory_limit'));
+        $bytes = match (true) {
+            $limit === '' || $limit === '-1' => null,
+            default => (int) $limit * match (strtolower(substr($limit, -1))) {
+                'g' => 1024 ** 3, 'm' => 1024 ** 2, 'k' => 1024, default => 1,
+            },
+        };
+
+        if ($bytes !== null && $bytes < 512 * 1024 ** 2) {
+            @ini_set('memory_limit', '512M');
+        }
+
+        if (function_exists('set_time_limit')) {
+            @set_time_limit(300);
+        }
     }
 
     private static function render(Invoice|ProformaInvoice|ConsignmentNote $document, ?string $copy = null): string

@@ -7,7 +7,7 @@
     <div>
         <h1 style="margin-bottom:.25rem">{{ $csn->number }}</h1>
         <p class="muted" style="margin:0">{!! \App\Support\PortalBadge::csn($csn->status) !!}
-            @if ($csn->quotation) · Order <a href="{{ route('portal.quotations.show', $csn->quotation_id) }}">{{ $csn->quotation->orderNumber() }}</a>@endif {{-- the order form no., as on the admin CSN (user, 19 Dec 2026: it showed the quotation no.) --}}
+            @if ($csn->quotation) · Order <strong>{{ $csn->quotation->orderNumber() }}</strong>@endif {{-- shown only, no link: there is no "View details" page to open any more (user, 24 Dec 2026) --}} {{-- the order form no., as on the admin CSN (user, 19 Dec 2026: it showed the quotation no.) --}}
             @if ($csn->customer_do_number) · Your DO {{ $csn->customer_do_number }}@endif
         </p>
     </div>
@@ -25,7 +25,7 @@
         <div><span class="muted">Deliver to</span><br>{{ $csn->consignee_name ?: '—' }}@if ($deliverTo !== '')<br><span class="muted">{{ $deliverTo }}</span>@endif @if ($csn->consignee_phone)<br><span class="muted">{{ $csn->consignee_phone }}</span>@endif</div>
         <div><span class="muted">Payment term</span><br>{!! \App\Support\PortalBadge::orderType($csn->order_type) !!}</div>
         @if ($csn->invoice)
-            <div><span class="muted">Invoice</span><br><a href="{{ route('portal.documents.invoice', $csn->invoice) }}">{{ $csn->invoice->number }}</a></div>
+            <div><span class="muted">Invoice</span><br><a href="{{ route('portal.documents.invoice', $csn->invoice) }}" target="_blank" rel="noopener">{{ $csn->invoice->number }}</a></div>
         @endif
     </div>
     @if ($csn->lines->isNotEmpty())

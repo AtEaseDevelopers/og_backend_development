@@ -3802,12 +3802,16 @@ class CreateOrder extends Page
     public static function addressWithPostcodeState(mixed $address, mixed $postcode, mixed $state, mixed $city = null): string
     {
         $address = trim((string) $address);
-        // a part the address names already is not written again ("..., 43000 Kajang, Selangor")
-        $fresh = fn (string $part) => $part !== '' && ! str_contains(mb_strtolower($address), mb_strtolower($part));
+        // a part the address names already is not written again ("..., 43000 Kajang, Selangor"). Named = standing as
+        // a piece of its own (client, 24 Dec 2026): "Taman Johor Jaya" does not name the state Johor - the State box
+        // went empty after a save, the state was left out of the address
+        $fresh = fn (string $part, string $kind) => $part !== '' && ! \App\Support\AddressNames::has($address, $part, $kind);
         // the City after the Postcode (client, 23 Dec 2026): "43000 Kajang", then ", Selangor"
-        $town = implode(' ', array_filter([trim((string) $postcode), trim((string) $city, " \t\n\r,")], $fresh));
+        $postcode = trim((string) $postcode);
+        $town = trim((string) $city, " \t\n\r,");
+        $town = implode(' ', array_filter([$fresh($postcode, \App\Support\AddressNames::POSTCODE) ? $postcode : '', $fresh($town, \App\Support\AddressNames::CITY) ? $town : '']));
         $stateName = (string) (\App\Support\MalaysiaStates::name(is_string($state) ? $state : null) ?? '');
-        $tail = trim(implode(filled($city) ? ', ' : ' ', array_filter([$town, $fresh($stateName) ? $stateName : ''])));
+        $tail = trim(implode(filled($city) ? ', ' : ' ', array_filter([$town, $fresh($stateName, \App\Support\AddressNames::STATE) ? $stateName : ''])));
 
         if ($tail === '' || ($address !== '' && str_ends_with(mb_strtolower($address), mb_strtolower($tail)))) {
             return $address;

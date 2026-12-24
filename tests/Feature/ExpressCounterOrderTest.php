@@ -72,6 +72,12 @@ class ExpressCounterOrderTest extends TestCase
         $csnPages = $pages(\App\Http\Controllers\Admin\ConsignmentNotePdfController::build($term->first()->fresh()->consignmentNotes()->first())->output());
         $this->assertSame(2 * $csnPages, $pages(\App\Support\OrderPrintSet::pdf(\App\Support\OrderPrintSet::documents($term->map->fresh()))));
 
+        // a document carries only the letters it prints, not the whole font (client, 24 Dec 2026: the set of 11 orders
+        // ran out of the server's memory - each page was 870 KB): a page of the set stays far under 200 KB
+        $this->assertTrue((bool) config('dompdf.options.enable_font_subsetting'));
+        $set = \App\Support\OrderPrintSet::pdf(\App\Support\OrderPrintSet::documents($term->map->fresh()));
+        $this->assertLessThan(200 * 1024, strlen($set) / max(1, $pages($set)));
+
         // the address the click's tab opens: both orders in one file
         $this->actingAs($staff, 'web');
         \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('admin'));

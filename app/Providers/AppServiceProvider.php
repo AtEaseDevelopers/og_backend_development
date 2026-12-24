@@ -31,6 +31,15 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         /*
+         * Every PDF carries only the letters it prints, not the whole font (client, 24 Dec 2026: 11 orders saved
+         * together, their documents in one PDF - "Allowed memory size of 134217728 bytes exhausted"). With the whole
+         * DejaVu Sans in it a one-page document was 870 KB, so 20 of them needed about 150 MB to put together; cut
+         * down it is 27 KB and looks the same. Set here, not in a published config file, so the package's other
+         * options stay its own.
+         */
+        config(['dompdf.options.enable_font_subsetting' => true]);
+
+        /*
          * UI convention: positive actions (Create / Save / Submit / Confirm) sit on the RIGHT,
          * Cancel / Close to their left. With end alignment Filament renders the action row
          * reversed, so [Save, Cancel] shows as "Cancel  Save" at the right edge.

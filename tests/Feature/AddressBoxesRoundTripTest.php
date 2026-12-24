@@ -44,7 +44,23 @@ class AddressBoxesRoundTripTest extends TestCase
             // no city written: the word after the postcode is the state
             '12 Jalan Besi, 43000 Selangor' => ['12 Jalan Besi', '43000', '', 'Selangor'],
             '15 Jalan Ampang, 50450 Kuala Lumpur' => ['15 Jalan Ampang', '50450', '', 'Kuala Lumpur'],
+            // the state's or the city's name inside another name of the street (client, 24 Dec 2026: the State box
+            // went empty after a save - "Taman Johor Jaya" was taken as naming the state Johor, which was left out)
+            '8 Jalan Contoh, Taman Johor Jaya, 81100 Johor Bahru, Johor' => ['8 Jalan Contoh, Taman Johor Jaya', '81100', 'Johor Bahru', 'Johor'],
+            '12 Jalan Kajang Utama, 43000 Kajang, Selangor' => ['12 Jalan Kajang Utama', '43000', 'Kajang', 'Selangor'],
+            'Lot 5, Jalan Kuala Selangor, 45000 Kuala Selangor, Selangor' => ['Lot 5, Jalan Kuala Selangor', '45000', 'Kuala Selangor', 'Selangor'],
+            // a street named after its town: it stayed whole before, now it is taken apart like any other
+            'Lot 5, Jalan Kajang, 43000 Kajang, Selangor' => ['Lot 5, Jalan Kajang', '43000', 'Kajang', 'Selangor'],
         ];
+
+        // the city is in the address, the state is not: the state is added ("Johor Bahru" does not name Johor)
+        $this->assertSame('12 Jalan Demo, 81100 Johor Bahru, Johor', CreateOrder::addressWithPostcodeState('12 Jalan Demo, 81100 Johor Bahru', '81100', 'Johor', 'Johor Bahru'));
+        // an address that names all three is left as it is, also with the state's older spelling
+        $this->assertSame('12 Jalan Besi, 43000 Kajang, Selangor', CreateOrder::addressWithPostcodeState('12 Jalan Besi, 43000 Kajang, Selangor', '43000', 'Selangor', 'Kajang'));
+        $this->assertSame('3 Jalan Demo, 10000 George Town, Penang', CreateOrder::addressWithPostcodeState('3 Jalan Demo, 10000 George Town, Penang', '10000', 'Pulau Pinang', 'George Town'));
+        $this->assertSame('12 Jalan Demo, 43000 Kajang Selangor', CreateOrder::addressWithPostcodeState('12 Jalan Demo, 43000 Kajang Selangor', '43000', 'Selangor', 'Kajang'));
+        // the customer's one-line address of the portal's Company profile follows the same rule
+        $this->assertSame('8 Jalan Contoh, Taman Johor Jaya, 81100 Johor Bahru, Johor', Customer::addressLine('8 Jalan Contoh, Taman Johor Jaya', '81100', 'Johor Bahru', 'Johor'));
 
         // a comma too many, or a line break before the postcode: still taken apart
         $this->assertSame(['12 Jalan Demo', '50450', 'KL', 'Kuala Lumpur'], CreateOrder::addressApart('12 Jalan Demo,, 50450 KL, Kuala Lumpur'));
@@ -64,7 +80,6 @@ class AddressBoxesRoundTripTest extends TestCase
         foreach ([
             '12 Jalan Besi', '12 Jalan Besi, Selangor', 'Lot 12345 Jalan Besi', '43000 Kajang, Selangor',
             '12 Jalan Besi, 43000 Kajang, Somewhere', '', null,
-            'Lot 5, Jalan Kajang, 43000 Kajang, Selangor',
         ] as $address) {
             $this->assertNull(CreateOrder::addressApart($address), (string) $address);
         }

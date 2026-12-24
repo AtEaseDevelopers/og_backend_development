@@ -79,10 +79,9 @@ class DocumentController extends Controller
         $this->authorizeCustomerRecord($invoice->customer_id);
         abort_if($invoice->status === InvoiceStatus::Draft->value, 404);
 
-        // from a list's menu (user, 24 Dec 2026): shown in a new tab of the browser, not saved at once
-        return request()->boolean('preview')
-            ? DocumentPdf::invoice($invoice)->stream(($invoice->number ?: 'invoice').'.pdf')
-            : DocumentPdf::invoice($invoice)->download(($invoice->number ?: 'invoice').'.pdf');
+        // every PDF of the portal is shown in the browser, in a new tab, not saved at once (user, 24 Dec 2026); the
+        // browser's own button saves it
+        return DocumentPdf::invoice($invoice)->stream(($invoice->number ?: 'invoice').'.pdf');
     }
 
     /** The validated e-invoice from LHDN when stored, else the invoice carrying its UUID. */
@@ -94,27 +93,25 @@ class DocumentController extends Controller
 
         foreach (['local', 'public'] as $disk) {
             if ($submission->validated_pdf_path && Storage::disk($disk)->exists($submission->validated_pdf_path)) {
-                return Storage::disk($disk)->download($submission->validated_pdf_path, 'e-invoice-'.$invoice->number.'.pdf');
+                return Storage::disk($disk)->response($submission->validated_pdf_path, 'e-invoice-'.$invoice->number.'.pdf', ['Content-Type' => 'application/pdf']);
             }
         }
 
-        return DocumentPdf::invoice($invoice)->download('e-invoice-'.$invoice->number.'.pdf');
+        return DocumentPdf::invoice($invoice)->stream('e-invoice-'.$invoice->number.'.pdf');
     }
 
     public function receipt(Receipt $receipt): Response
     {
         $this->authorizeCustomerRecord($receipt->customer_id);
 
-        return DocumentPdf::receipt($receipt)->download(($receipt->number ?: 'receipt').'.pdf');
+        return DocumentPdf::receipt($receipt)->stream(($receipt->number ?: 'receipt').'.pdf');
     }
 
     public function proforma(ProformaInvoice $proforma): Response
     {
         $this->authorizeCustomerRecord($proforma->customer_id);
 
-        return request()->boolean('preview')
-            ? DocumentPdf::proforma($proforma)->stream(($proforma->number ?: 'proforma').'.pdf')
-            : DocumentPdf::proforma($proforma)->download(($proforma->number ?: 'proforma').'.pdf');
+        return DocumentPdf::proforma($proforma)->stream(($proforma->number ?: 'proforma').'.pdf');
     }
 
     public function statement(Request $request, StatementData $data): View
@@ -138,7 +135,7 @@ class DocumentController extends Controller
         $statement = $data->build($customer, $from, $to);
 
         return DocumentPdf::statement($customer, $statement)
-            ->download('statement-'.$customer->code.'-'.$statement['to']->format('Y-m').'.pdf');
+            ->stream('statement-'.$customer->code.'-'.$statement['to']->format('Y-m').'.pdf');
     }
 
     /** A month (Y-m) or a from / to date range; defaults to the current month. @return array{0: string, 1: string} */

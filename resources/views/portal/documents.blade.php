@@ -25,7 +25,7 @@
                     <td>{{ $receipt->created_at->format('d/m/Y') }}</td>
                     <td>{{ $receipt->payment?->invoice?->number ?? $receipt->payment?->quotation?->number ?? '—' }}</td>
                     <td style="text-align:right">RM {{ number_format((float) $receipt->amount, 2) }}</td>
-                    <td style="text-align:right"><a class="row-action" href="{{ route('portal.documents.receipt', $receipt) }}">View PDF</a></td>
+                    <td style="text-align:right"><a class="row-action" href="{{ route('portal.documents.receipt', $receipt) }}" target="_blank" rel="noopener">View PDF</a></td>
                 </tr>
             @empty
                 <tr><td colspan="5" class="muted">No receipts in this period.</td></tr>
@@ -41,7 +41,7 @@
                     <td>@if ($proforma->quotation)<a href="{{ route('portal.quotations.show', $proforma->quotation_id) }}">{{ $proforma->quotation->number }}</a>@else — @endif</td>
                     <td style="text-align:right">RM {{ number_format((float) $proforma->total_amount, 2) }}</td>
                     <td style="text-align:right">RM {{ number_format((float) $proforma->paid_amount, 2) }}</td>
-                    <td style="text-align:right"><a class="row-action" href="{{ route('portal.documents.proforma', $proforma) }}">View PDF</a></td>
+                    <td style="text-align:right"><a class="row-action" href="{{ route('portal.documents.proforma', $proforma) }}" target="_blank" rel="noopener">View PDF</a></td>
                 </tr>
             @empty
                 <tr><td colspan="6" class="muted">No proforma invoices in this period.</td></tr>
@@ -58,7 +58,7 @@
                     <td style="font-family:monospace;font-size:.85rem;word-break:break-all">{{ $einvoice->uuid ?: '—' }}</td>
                     <td>{!! \App\Support\PortalBadge::einvoice($einvoice->status) !!}</td>
                     <td style="text-align:right;white-space:nowrap">
-                        @if ($einvoice->uuid)<a href="{{ route('portal.documents.einvoice', $invoice) }}">Download e-invoice</a>@endif
+                        @if ($einvoice->uuid)<a href="{{ route('portal.documents.einvoice', $invoice) }}" target="_blank" rel="noopener">Download e-invoice</a>@endif
                         @if ($einvoice->buyer_token)<br><a href="{{ route('einvoice.buyer.show', $einvoice->buyer_token) }}" target="_blank" rel="noopener">Update buyer info</a>@endif
                     </td>
                 </tr>
@@ -81,8 +81,8 @@
                     {{-- what is still owed stands out; nothing owed is green --}}
                     <td style="text-align:right;font-weight:700;color:{{ $balance > 0 ? '#b91c1c' : '#15803d' }}">RM {{ number_format($balance, 2) }}</td>
                     <td style="text-align:right;white-space:nowrap">
-                        <a class="row-action" href="{{ route('portal.documents.invoice', $invoice) }}">View PDF</a>
-                        @if ($invoice->einvoiceSubmission?->uuid)<br><a href="{{ route('portal.documents.einvoice', $invoice) }}">E-invoice</a>@endif
+                        <a class="row-action" href="{{ route('portal.documents.invoice', $invoice) }}" target="_blank" rel="noopener">View PDF</a>
+                        @if ($invoice->einvoiceSubmission?->uuid)<br><a href="{{ route('portal.documents.einvoice', $invoice) }}" target="_blank" rel="noopener">E-invoice</a>@endif
                     </td>
                 </tr>
             @empty

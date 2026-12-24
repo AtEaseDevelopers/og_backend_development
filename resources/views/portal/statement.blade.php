@@ -13,7 +13,7 @@
             @if ((float) $customer->credit_limit > 0) · Credit limit RM {{ number_format((float) $customer->credit_limit, 2) }}@endif
         </p>
     </div>
-    <a class="btn secondary" href="{{ route('portal.statement.pdf', request()->only('month', 'from', 'to')) }}">View statement PDF</a>
+    <a class="btn secondary" href="{{ route('portal.statement.pdf', request()->only('month', 'from', 'to')) }}" target="_blank" rel="noopener">View statement PDF</a>
 </div>
 
 <div class="card">
@@ -45,7 +45,7 @@
                     <td>{{ $inv['due_date'] ? \Illuminate\Support\Carbon::parse($inv['due_date'])->format('d/m/Y') : '—' }}</td>
                     <td>{!! $inv['days_overdue'] ? \App\Support\PortalBadge::tag($inv['days_overdue'].' days overdue', 'red') : \App\Support\PortalBadge::tag('Not due yet', 'green') !!}</td>
                     <td style="text-align:right;font-weight:700">RM {{ number_format($inv['balance'], 2) }}</td>
-                    <td style="text-align:right"><a href="{{ route('portal.documents.invoice', $inv['id']) }}">PDF</a></td>
+                    <td style="text-align:right"><a href="{{ route('portal.documents.invoice', $inv['id']) }}" target="_blank" rel="noopener">PDF</a></td>
                 </tr>
             @endforeach
             </tbody>

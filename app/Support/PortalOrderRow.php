@@ -94,14 +94,14 @@ class PortalOrderRow
         $links = [];
 
         if ($proforma = $q->proformaInvoice) {
-            $links[] = ['label' => 'Proforma invoice', 'tag' => null, 'url' => route('portal.documents.proforma', [$proforma, 'preview' => 1]), 'new_tab' => true];
+            $links[] = ['label' => 'Proforma invoice', 'tag' => null, 'url' => route('portal.documents.proforma', $proforma), 'new_tab' => true];
         }
 
         $invoices = $q->invoices->filter(fn ($invoice) => static::value($invoice->status) !== 'draft')->values();
 
         foreach ($invoices as $invoice) {
             $links[] = ['label' => $invoice->isCashBill() ? 'Cash bill' : 'Invoice', 'tag' => $invoices->count() > 1 ? (string) $invoice->number : null,
-                'url' => route('portal.documents.invoice', [$invoice, 'preview' => 1]), 'new_tab' => true];
+                'url' => route('portal.documents.invoice', $invoice), 'new_tab' => true];
         }
 
         return $links;
