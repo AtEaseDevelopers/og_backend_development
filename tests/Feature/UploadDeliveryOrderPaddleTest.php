@@ -85,12 +85,45 @@ class UploadDeliveryOrderPaddleTest extends TestCase
             ->call('pollReading')
             ->assertSet('readingId', null)
             ->assertSet('reviewId', $upload->id)
+            // neither company is in Master Data: asked first (client, 24 Dec 2026); "no" goes on without adding them
+            ->assertNoRedirect()
+            ->assertSee('Not in Master Data yet')
+            ->assertSet('newParties.0.role', 'consignor')->assertSet('newParties.0.name', 'ACME INDUSTRIES SDN BHD')
+            ->assertSet('newParties.1.role', 'consignee')->assertSet('newParties.1.name', 'ZED RECEIVER ENTERPRISE')
+            ->call('answerNewParties', false)
+            ->assertSet('newParties', [])
             ->assertRedirect(CreateOrder::getUrl(['from_do' => $upload->id]))
             ->assertSet('review.customer_name', 'ACME INDUSTRIES SDN BHD')
             ->assertSet('review.consignee_name', 'ZED RECEIVER ENTERPRISE')
             ->assertSet('review.address', '12 Jalan Contoh, 81100 Johor Bahru')
             ->assertSet('review.do_number', 'DO-5521')
             ->assertSet('review.quantity', '12');
+
+        $this->assertFalse(\App\Domains\MasterData\Models\ConsignorConsignee::query()->where('name', 'like', 'ZED RECEIVER%')->exists());
+
+        // "yes": both are added to Master Data → Consignor / Consignee, and Create order picks them
+        $yes = OcrUpload::query()->create(array_merge($upload->only(['company_id', 'branch_id', 'uploaded_by', 'file_path', 'original_filename']), ['status' => 'pending_review', 'extracted_data' => $upload->extracted_data]));
+        Livewire::test(ListOcrUploads::class)
+            ->set('reviewId', $yes->id)
+            ->set('review', ['customer_name' => 'BETA SUPPLIES SDN BHD', 'consignee_name' => 'ZEBRA HARDWARE TRADING', 'consignee_phone' => '0123456789', 'address' => '9 Jalan Demo, 81800 Testville, Johor', 'do_number' => 'DO-77', 'quantity' => '2', 'note' => ''])
+            ->set('newParties', [
+                ['role' => 'consignor', 'name' => 'BETA SUPPLIES SDN BHD', 'address' => '', 'phone' => ''],
+                ['role' => 'consignee', 'name' => 'ZEBRA HARDWARE TRADING', 'address' => '9 Jalan Demo, 81800 Testville, Johor', 'phone' => '0123456789'],
+            ])
+            ->call('answerNewParties', true)
+            ->assertRedirect(CreateOrder::getUrl(['from_do' => $yes->id]));
+
+        $consignor = \App\Domains\MasterData\Models\ConsignorConsignee::query()->where('name', 'BETA SUPPLIES SDN BHD')->firstOrFail();
+        $consignee = \App\Domains\MasterData\Models\ConsignorConsignee::query()->where('name', 'ZEBRA HARDWARE TRADING')->firstOrFail();
+        $this->assertSame(['consignor', 'consignee'], [$consignor->type, $consignee->type]);
+        $this->assertSame(['9 Jalan Demo', '81800', 'Testville', 'Johor', '0123456789'], [$consignee->address, $consignee->postcode, $consignee->city, $consignee->state, $consignee->phone]);
+
+        Livewire::withQueryParams(['from_do' => $yes->id])->test(CreateOrder::class)
+            ->assertSet('orders.0.pairs.0.consignor_party_id', (string) $consignor->id)
+            ->assertSet('orders.0.pairs.0.consignee_party_id', (string) $consignee->id)
+            ->assertSet('orders.0.pairs.0.consignee_name', 'ZEBRA HARDWARE TRADING')
+            ->assertSet('orders.0.pairs.0.drop_off_location', '9 Jalan Demo')
+            ->assertSet('orders.0.pairs.0.drop_off_postcode', '81800');
 
         // "Read inside the box": the piece cut out by the browser is read, its text and quantity fill the boxes
         $pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';

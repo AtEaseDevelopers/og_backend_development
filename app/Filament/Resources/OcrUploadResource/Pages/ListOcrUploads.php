@@ -50,6 +50,9 @@ class ListOcrUploads extends ListRecords
      */
     public array $reviewItems = [];
 
+    /** The consignor / consignee read off the Delivery Order that Master Data does not have: asked about before Create order opens. */
+    public array $newParties = [];
+
     /** @var list<float> left, top, width, height of the box as fractions of the page */
     public array $reviewArea = [0.15, 0.45, 0.7, 0.22];
 
@@ -216,8 +219,13 @@ class ListOcrUploads extends ListRecords
             $this->reviewItems = ($data['items_from'] ?? '') === 'table' ? static::itemRows((array) $data['lines']) : [];
 
             // no check screen any more (client, 24 Dec 2026): Create order opens at once, filled with what was read,
-            // and is where it is checked
-            $this->openOrderFromReview();
+            // and is where it is checked. A consignor or consignee that is not in Master Data is asked about first
+            // (client, 24 Dec 2026): add it there, or go on without
+            $this->newParties = $this->partiesNotSaved();
+
+            if ($this->newParties === []) {
+                $this->openOrderFromReview();
+            }
         } catch (Throwable $exception) {
             $upload->update(['status' => 'failed', 'review_notes' => $exception->getMessage()]);
             $this->readingId = null;
@@ -280,6 +288,64 @@ class ListOcrUploads extends ListRecords
         }
     }
 
+    /**
+     * The consignor (the company of the letterhead) and the consignee read off the Delivery Order that Master Data
+     * does not have: no customer and no saved consignor / consignee of that name.
+     *
+     * @return list<array{role: string, name: string, address: string, phone: string}>
+     */
+    protected function partiesNotSaved(): array
+    {
+        $consignor = trim((string) ($this->review['customer_name'] ?? ''));
+        $consignee = trim((string) ($this->review['consignee_name'] ?? ''));
+        $known = fn (string $name) => \App\Filament\Pages\CreateOrder::customerByName($name) || \App\Filament\Pages\CreateOrder::savedPartyByName($name);
+        $new = [];
+
+        if ($consignor !== '' && ! $known($consignor)) {
+            $new[] = ['role' => 'consignor', 'name' => $consignor, 'address' => '', 'phone' => ''];
+        }
+
+        if ($consignee !== '' && mb_strtolower($consignee) !== mb_strtolower($consignor) && ! \App\Filament\Pages\CreateOrder::savedPartyByName($consignee)) {
+            $new[] = ['role' => 'consignee', 'name' => $consignee, 'address' => trim((string) ($this->review['address'] ?? '')), 'phone' => trim((string) ($this->review['consignee_phone'] ?? ''))];
+        }
+
+        return $new;
+    }
+
+    /**
+     * The answer to "add to Master Data?": yes adds each as a consignor / consignee (the consignee with the address
+     * read, its postcode, city and state apart, and its telephone), then Create order opens and picks them; no opens
+     * Create order with the names and the address as read.
+     */
+    public function answerNewParties(bool $create): void
+    {
+        if ($create && $this->findUpload($this->reviewId)) {
+            foreach ($this->newParties as $party) {
+                // someone added it meanwhile: not a second time
+                if (\App\Filament\Pages\CreateOrder::savedPartyByName((string) $party['name'])) {
+                    continue;
+                }
+
+                $apart = $party['address'] !== '' ? \App\Filament\Pages\CreateOrder::addressApart($party['address']) : null;
+
+                \App\Domains\MasterData\Models\ConsignorConsignee::query()->create([
+                    'company_id' => CurrentCompany::id(),
+                    'name' => mb_substr((string) $party['name'], 0, 255),
+                    'type' => $party['role'],
+                    'address' => ($apart[0] ?? $party['address']) ?: null,
+                    'postcode' => ($apart[1] ?? '') ?: null,
+                    'city' => ($apart[2] ?? '') ?: null,
+                    'state' => ($apart[3] ?? '') ?: null,
+                    'phone' => $party['phone'] !== '' ? mb_substr((string) $party['phone'], 0, 50) : null,
+                    'is_active' => true,
+                ]);
+            }
+        }
+
+        $this->newParties = [];
+        $this->openOrderFromReview();
+    }
+
     /** "Open Create order": what is in the boxes now (read, or corrected by the user) fills the order. */
     public function openOrderFromReview(): void
     {
@@ -339,6 +405,7 @@ class ListOcrUploads extends ListRecords
     /** "Upload another": back to the upload box. */
     public function cancelReview(): void
     {
+        $this->newParties = [];
         $this->reviewItems = [];
         $this->reviewId = $this->readingId = null;
     }

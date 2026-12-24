@@ -51,6 +51,25 @@
                 <div class="ocr-bar-note"><span x-text="percent + '%'"></span> · <span x-text="left > 0 ? 'about ' + left + ' seconds left' : 'almost done, still reading'"></span></div>
             </div>
         </section>
+    @elseif ($reviewId && $newParties !== [])
+        {{-- a consignor / consignee that Master Data does not have (client, 24 Dec 2026): asked before Create order opens --}}
+        <section class="ocr-upload-card" style="width:100%">
+            <h2 class="ocr-card-title">Not in Master Data yet</h2>
+            <p class="ocr-card-note">The Delivery Order names {{ count($newParties) === 1 ? 'a '.$newParties[0]['role'] : 'a consignor and a consignee' }} that Master Data does not have. Add {{ count($newParties) === 1 ? 'it' : 'them' }} to Master Data → Consignor / Consignee?</p>
+            @foreach ($newParties as $party)
+                <div style="margin:.6rem 0;padding:.7rem .9rem;border:1px solid rgb(226 232 240);border-radius:.6rem">
+                    <div style="font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:rgb(100 116 139)">New {{ $party['role'] }}</div>
+                    <div style="font-weight:700">{{ $party['name'] }}</div>
+                    @if ($party['address'] !== '')<div style="font-size:.85rem;color:rgb(100 116 139)">{{ $party['address'] }}</div>@endif
+                    @if ($party['phone'] !== '')<div style="font-size:.85rem;color:rgb(100 116 139)">{{ $party['phone'] }}</div>@endif
+                </div>
+            @endforeach
+            <div style="display:flex;gap:.5rem;justify-content:flex-end;flex-wrap:wrap;margin-top:1rem">
+                <button type="button" wire:click="cancelReview" class="ocr-btn ocr-btn-outline">Upload another</button>
+                <button type="button" wire:click="answerNewParties(false)" wire:loading.attr="disabled" class="ocr-btn ocr-btn-outline">No, continue without adding</button>
+                <button type="button" wire:click="answerNewParties(true)" wire:loading.attr="disabled" class="ocr-btn ocr-btn-primary">Yes, add and continue</button>
+            </div>
+        </section>
     @elseif ($reviewId)
         <section class="ocr-upload-card" style="width:100%">
             <h2 class="ocr-card-title">Check what was read</h2>

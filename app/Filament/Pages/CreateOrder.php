@@ -437,12 +437,7 @@ class CreateOrder extends Page
 
         $missing = [];
         $name = trim((string) ($data['customer_name'] ?? ''));
-        $customer = $name === '' ? null : Customer::query()
-            ->when(CurrentCompany::id(), fn ($q, $id) => $q->where('company_id', $id))
-            ->where(fn ($q) => $q->whereRaw('LOWER(company_name) = ?', [mb_strtolower($name)])
-                ->orWhere('company_name', 'like', '%'.mb_substr($name, 0, 20).'%'))
-            ->orderByRaw('LOWER(company_name) = ? DESC', [mb_strtolower($name)])
-            ->first();
+        $customer = static::customerByName($name);
 
         if ($customer) {
             $this->updatingForm((string) $customer->id, 'customer_id');
@@ -454,12 +449,7 @@ class CreateOrder extends Page
 
         // the consignor and the consignee of Master Data, found by name (client, 24 Dec 2026): picked as if chosen in
         // their fields, so the PIC, telephone, address and area follow the saved record
-        $party = fn (string $text) => $text === '' ? null : ConsignorConsignee::query()
-            ->when(CurrentCompany::id(), fn ($q, $id) => $q->where('company_id', $id))
-            ->where('is_active', true)
-            ->where(fn ($q) => $q->whereRaw('LOWER(name) = ?', [mb_strtolower($text)])->orWhere('name', 'like', '%'.mb_substr($text, 0, 20).'%'))
-            ->orderByRaw('LOWER(name) = ? DESC', [mb_strtolower($text)])
-            ->first();
+        $party = fn (string $text) => static::savedPartyByName($text);
 
         // the consignor is the company that issued the DO: the customer's own when the customer was found, else a
         // saved consignor of that name
@@ -537,6 +527,32 @@ class CreateOrder extends Page
 
         unset($pair);
         $this->fromDeliveryOrder = ['file' => (string) $upload->original_filename, 'missing' => $missing];
+    }
+
+    /** The customer of this company with the name read off a Delivery Order: the same name, else one that holds its first 20 letters. */
+    public static function customerByName(string $name): ?Customer
+    {
+        $name = trim($name);
+
+        return $name === '' ? null : Customer::query()
+            ->when(CurrentCompany::id(), fn ($q, $id) => $q->where('company_id', $id))
+            ->where(fn ($q) => $q->whereRaw('LOWER(company_name) = ?', [mb_strtolower($name)])
+                ->orWhere('company_name', 'like', '%'.mb_substr($name, 0, 20).'%'))
+            ->orderByRaw('LOWER(company_name) = ? DESC', [mb_strtolower($name)])
+            ->first();
+    }
+
+    /** The saved consignor / consignee of Master Data with that name, found the same way. */
+    public static function savedPartyByName(string $name): ?ConsignorConsignee
+    {
+        $name = trim($name);
+
+        return $name === '' ? null : ConsignorConsignee::query()
+            ->when(CurrentCompany::id(), fn ($q, $id) => $q->where('company_id', $id))
+            ->where('is_active', true)
+            ->where(fn ($q) => $q->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->orWhere('name', 'like', '%'.mb_substr($name, 0, 20).'%'))
+            ->orderByRaw('LOWER(name) = ? DESC', [mb_strtolower($name)])
+            ->first();
     }
 
     /** The product types of the price list (Master Data → Measurements, Items and Chartered Lorry). @return array<string, string> */
