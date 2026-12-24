@@ -284,16 +284,24 @@ class UserResource extends Resource
             // has no "Register Link" button at the top of the page; and a button that copies a salesperson's own link
             Tables\Columns\ToggleColumn::make('register_link_enabled')
                 ->label(new \Illuminate\Support\HtmlString('Allow<br>register link'))
+                // a short message says it was saved (user, 24 Dec 2026)
+                ->afterStateUpdated(fn (User $record, $state) => \Filament\Notifications\Notification::make()
+                    ->title($record->name.': register link '.($state ? 'allowed' : 'not allowed'))->success()->send())
                 ->visible(fn () => (bool) auth()->user()?->isSuperadmin()),
             // offered in the Salesperson selection fields or not (user, 19 Dec 2026). The switch works for every user,
             // whatever the role (user, 24 Dec 2026: it was locked for the roles that are not salespersons)
             Tables\Columns\ToggleColumn::make('in_salesperson_list')
                 ->label(new \Illuminate\Support\HtmlString('Show in<br>salesperson list'))
+                ->afterStateUpdated(fn (User $record, $state) => \Filament\Notifications\Notification::make()
+                    ->title($record->name.': '.($state ? 'shown in' : 'hidden from').' the salesperson list')->success()->send())
                 ->visible(fn () => (bool) auth()->user()?->isSuperadmin()),
             Tables\Columns\ViewColumn::make('register_link')
                 ->label(new \Illuminate\Support\HtmlString('Register<br>link'))
                 ->view('filament.tables.columns.user-register-link'),
         ])
+            // the drivers are not listed: they have their own page, Drivers (user, 24 Dec 2026). Only the list leaves
+            // them out; a driver's account still opens by its address
+            ->modifyQueryUsing(fn (Builder $query) => $query->whereDoesntHave('roles', fn (Builder $q) => $q->where('name', 'driver')))
             // the Role filter is a dropdown beside the search box (ListUsers), not a filter card
             ->actions([
             // View beside Edit on every Master Data list (user, 16 Nov 2026): the record in a window, read-only
