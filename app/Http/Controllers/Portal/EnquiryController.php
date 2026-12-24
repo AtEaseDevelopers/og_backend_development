@@ -74,7 +74,7 @@ class EnquiryController extends Controller
             'savedConsignees' => $this->savedConsignees($customer),
             'customerDefaults' => [
                 'name' => (string) ($customer?->company_name ?? ''),
-                'address' => (string) ($customer?->address ?? ''),
+                'address' => (string) ($customer?->fullAddress() ?? ''),
                 // its boxes, when the Company profile has them (street, city, postcode, state); else the whole line
                 // in the street box and the customer's postcode
                 'address_parts' => $customer?->billingAddressParts() ?? ['street' => '', 'city' => '', 'postcode' => '', 'state' => ''],
@@ -173,7 +173,7 @@ class EnquiryController extends Controller
             $block = is_array($block) ? $block : [];
             $pic = $customer?->pics?->firstWhere('is_default', true) ?? $customer?->pics?->first();
             $block['customer_name'] = $block['customer_name'] ?? $customer?->company_name;
-            $block['customer_address'] = $block['customer_address'] ?? $customer?->address;
+            $block['customer_address'] = $block['customer_address'] ?? $customer?->fullAddress();
             $block['customer_pic_name'] = $block['customer_pic_name'] ?? ($pic?->name ?? $customer?->attention);
             $block['customer_pic_phone'] = $block['customer_pic_phone'] ?? ($pic?->phone ?? $customer?->phone ?? $customer?->mobile);
             $block['branch_id'] = $block['branch_id'] ?? PortalSelection::branch()?->id ?? $customer?->branch_id;

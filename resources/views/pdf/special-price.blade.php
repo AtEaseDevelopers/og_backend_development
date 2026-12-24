@@ -43,7 +43,7 @@
                 <table>
                     <tr><td class="k">Customer</td><td><strong>{{ $customer->company_name }}</strong></td></tr>
                     <tr><td class="k">Debtor code</td><td>{{ $customer->code }}</td></tr>
-                    @if ($customer->address)<tr><td class="k">Address</td><td>{!! nl2br(e($customer->address)) !!}</td></tr>@endif
+                    @if ($customer->address)<tr><td class="k">Address</td><td>{!! nl2br(e($customer->fullAddress())) !!}</td></tr>@endif
                 </table>
             </td>
             <td>

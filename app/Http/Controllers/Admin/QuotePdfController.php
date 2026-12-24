@@ -93,7 +93,7 @@ class QuotePdfController
             'contact' => (filled($form['contact_person_id'] ?? null) ? User::query()->find($form['contact_person_id']) : null) ?? $record->creator,
             'party' => [
                 'name' => $customer?->company_name ?? $lead?->name ?? ($own ? ($company?->name ?? $record->branch?->company_name) : null) ?? '—',
-                'address' => filled($form['customer_address'] ?? null) ? $form['customer_address'] : ($customer?->address ?? $lead?->billing_address ?? $lead?->address ?? ($own ? ($company?->address ?? $record->branch?->address) : null)),
+                'address' => filled($form['customer_address'] ?? null) ? $form['customer_address'] : (($customer?->fullAddress() ?: null) ?? $lead?->billing_address ?? $lead?->address ?? ($own ? ($company?->address ?? $record->branch?->address) : null)),
                 'email' => $customer?->email ?? $lead?->email ?? ($own ? ($company?->email ?? $record->branch?->email) : null),
                 'phone' => filled($form['customer_pic_phone'] ?? null) ? $form['customer_pic_phone'] : ($customer?->phone ?? $lead?->contact ?? ($own ? ($company?->phone ?? $record->branch?->phone) : null)),
                 'code' => $customer?->code,

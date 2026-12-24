@@ -141,7 +141,7 @@ class CreateOrderFromEnquiry
                     'csn_assignments' => is_array($pair['csn_assignments'] ?? null) ? array_values($pair['csn_assignments']) : null,
                     'from_location_id' => $pair['from_location_id'] ?? ($consignor['from_location_id'] ?? null),
                     'consignor_brn' => $pair['consignor_brn'] ?? ($consignor['consignor_brn'] ?? $enquiry->customer?->brn),
-                    'customer_address' => $pair['customer_address'] ?? ($consignor['customer_address'] ?? $enquiry->customer?->address),
+                    'customer_address' => $pair['customer_address'] ?? ($consignor['customer_address'] ?? $enquiry->customer?->fullAddress()),
                     'pickup_location' => $pair['pickup_location'] ?? $enquiry->pickup_address,
                     // an explicit block (admin entry / Edit order) keeps a blank consignee blank: the price column (To
                     // location) is the destination's name, not the consignee's

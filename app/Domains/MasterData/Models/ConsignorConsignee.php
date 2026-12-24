@@ -102,21 +102,23 @@ class ConsignorConsignee extends Model
         $pic = $customer->pics()->orderByDesc('is_default')->orderBy('id')->first(['name', 'phone']);
 
         // the consignor / consignee is separate from the customer (user, 26 Oct 2026): made from it once, then its
-        // name, PIC, telephone and address are its own; the customer only fills what is still empty
+        // name, PIC and telephone are its own; the customer only fills what is still empty
         $party->company_id ??= $customer->company_id;
 
         foreach ([
             'name' => $customer->company_name,
-            'address' => filled($address) ? $address : null,
-            'postcode' => $customer->postcode,
-            'city' => $customer->city,
-            'state' => $customer->state,
             'pic_name' => filled($customer->attention) ? $customer->attention : $pic?->name,
             'phone' => filled($customer->phone) ? $customer->phone : $pic?->phone,
         ] as $field => $fromCustomer) {
             if (blank($party->{$field}) && filled($fromCustomer)) {
                 $party->{$field} = $fromCustomer;
             }
+        }
+
+        // the address follows the customer's (client, 24 Dec 2026): changed on the customer, or still empty here, it is
+        // taken whole - address, postcode, city and state together, never the line of one and the postcode of the other
+        if (filled($address) && (blank($party->address) || $customer->wasChanged(['address', 'postcode', 'city', 'state']))) {
+            $party->fill(['address' => $address, 'postcode' => $customer->postcode, 'city' => $customer->city, 'state' => $customer->state]);
         }
 
         if (! $party->exists) {

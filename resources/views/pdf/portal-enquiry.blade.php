@@ -26,7 +26,7 @@
     $payload = $payload ?? [];
     $customer = $enquiry->customer;
     $customerName = $payload['customer_name'] ?? $customer?->company_name ?? '—';
-    $billing = $payload['customer_address'] ?? $customer?->address;
+    $billing = $payload['customer_address'] ?? $customer?->fullAddress();
     $pic = $payload['customer_pic_name'] ?? $customer?->attention;
     $phone = $payload['customer_pic_phone'] ?? $customer?->phone;
     $items = collect($payload['items'] ?? [])->filter(fn ($item) => is_array($item) && filled($item['item_name'] ?? null))->values();

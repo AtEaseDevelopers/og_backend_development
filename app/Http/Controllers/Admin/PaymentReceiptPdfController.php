@@ -96,7 +96,7 @@ class PaymentReceiptPdfController extends Controller
             'bill_to' => [
                 'name' => $customer?->company_name ?: '—',
                 'reg_no' => $customer?->brn,
-                'address' => $customer?->address ?: '—',
+                'address' => $customer?->fullAddress() ?: '—',
                 'attention' => $first->quotation?->attention ?: $customer?->attention,
                 'phone' => $first->quotation?->customer_pic_phone ?: $customer?->phone,
                 'email' => $customer?->email,

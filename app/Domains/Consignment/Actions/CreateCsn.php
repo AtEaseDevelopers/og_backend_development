@@ -46,7 +46,7 @@ class CreateCsn
                 'customer_name' => $customer->company_name,
                 'customer_brn' => $customer->brn,
                 'customer_tin' => $customer->tin,
-                'consignor_address' => $data['consignor_address'] ?? $customer->address,
+                'consignor_address' => $data['consignor_address'] ?? $customer->fullAddress(),
                 'subtotal' => $subtotal,
                 'total_amount' => $subtotal + (float) ($data['tax_amount'] ?? 0),
                 'qr_token' => (string) Str::uuid(),

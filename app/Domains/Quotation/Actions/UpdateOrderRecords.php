@@ -169,7 +169,7 @@ class UpdateOrderRecords
             : (collect($enquiry?->payload['destinations'] ?? [])->first(fn ($d) => is_array($d))['customer_address'] ?? null);
         $customer = $enquiry?->customer ?? $first?->customer;
 
-        return trim((string) (filled($stored) ? $stored : ($customer?->address ?? '')));
+        return trim((string) (filled($stored) ? $stored : ($customer?->fullAddress() ?? '')));
     }
 
     /** Instructions recovered from the record notes ("Customer instructions: …" line). */

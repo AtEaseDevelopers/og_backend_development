@@ -125,7 +125,7 @@ class CreateQuotation extends CreateOrder
                 'Quotation type' => Quote::TYPES[$quote->type] ?? null,
                 'Quotation date' => $quote->quote_date?->format('d/m/Y'),
                 'Customer / lead' => $quote->customer ? trim(($quote->customer->code ? $quote->customer->code.' — ' : '').$quote->customer->company_name) : ($quote->partyName() ?? null),
-                'Billing address' => trim((string) ($form['customer_address'] ?? '')) ?: $quote->customer?->address,
+                'Billing address' => trim((string) ($form['customer_address'] ?? '')) ?: $quote->customer?->fullAddress(),
                 'PIC name' => trim((string) ($form['customer_pic_name'] ?? '')) ?: null,
                 'Contact number' => trim((string) ($form['customer_pic_phone'] ?? '')) ?: null,
                 'Contact person' => $contact ?? $quote->creator?->name,
@@ -239,7 +239,8 @@ class CreateQuotation extends CreateOrder
             'party' => 'customer:'.$customer->id,
             'customer_id' => (string) $customer->id,
             'lead_id' => '',
-            'customer_address' => trim((string) $customer->address),
+            // the billing address and its Postcode, City and State boxes, as picking the customer fills them
+            ...array_intersect_key(\App\Support\OrderFormOptions::consignorStateForCustomer((string) $customer->id, false), array_flip(['customer_address', 'customer_postcode', 'customer_city', 'customer_state'])),
             'customer_pic_name' => trim((string) ($customer->attention ?? '')),
             'customer_pic_phone' => trim((string) ($customer->phone ?? '')),
         ]);

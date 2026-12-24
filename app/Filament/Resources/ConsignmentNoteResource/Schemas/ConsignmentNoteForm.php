@@ -195,7 +195,7 @@ class ConsignmentNoteForm
                     ->label('Customer address')
                     ->content(function (Get $get) {
                         if ($customerId = $get('customer_id')) {
-                            return Customer::query()->find($customerId)?->address ?: '—';
+                            return Customer::query()->find($customerId)?->fullAddress() ?: '—';
                         }
 
                         return '—';
@@ -686,7 +686,7 @@ class ConsignmentNoteForm
         $set('customer_tin', $customer->tin);
         $set('customer_phone', $customer->phone);
         $set('consignor_name', $customer->company_name);
-        $set('consignor_address', $customer->address);
+        $set('consignor_address', $customer->fullAddress());
         $set('consignor_phone', $customer->phone);
         $set('tax_code', $customer->tax_type ?: 'SST');
         $set('tax_code_name', 'Sales & Services Tax');

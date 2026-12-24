@@ -163,6 +163,16 @@ class Customer extends Model
     }
 
     /** The boxes of the billing address: as saved, else the whole line in the street box with the customer's postcode. */
+    /**
+     * The billing address as Master Data keeps it, in one line: the address with its Postcode, City and State at the
+     * end when it does not name them already. Every form and document that falls back on the customer's address uses
+     * this, never the bare address line (client, 24 Dec 2026).
+     */
+    public function fullAddress(): string
+    {
+        return \App\Filament\Pages\CreateOrder::addressWithPostcodeState($this->address, $this->postcode, $this->state, $this->city);
+    }
+
     public function billingAddressParts(): array
     {
         return filled($this->address_street)

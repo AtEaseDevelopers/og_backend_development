@@ -118,7 +118,7 @@ class ConvertQuotationToCsns
                     // Older records without an order form never had one: the customer, as before.
                     'consignor_name' => $quotation->consignor_name ?: ($quotation->portal_enquiry_id ? '' : $quotation->customer->company_name),
                     // a Store record's pickup location is the store (branch) address
-                    'consignor_address' => $quotation->pickup_location ?: ($quotation->customer_address ?: $quotation->customer->address),
+                    'consignor_address' => $quotation->pickup_location ?: ($quotation->customer_address ?: $quotation->customer->fullAddress()),
                     // the consignor's person in charge has no CSN column: only the contact number is carried
                     'consignor_phone' => $quotation->consignor_pic_phone,
                     'consignee_name' => $unitConsignee ? ($unitConsignee['name'] ?: $quotation->consignee_name) : ($single && filled($quotation->consignee_name) ? $quotation->consignee_name : $destination->consignee_name),

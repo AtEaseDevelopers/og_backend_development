@@ -50,7 +50,7 @@
                     @if ($customer?->code)<tr><td class="label">A/C no.</td><td>{{ $customer->code }}</td></tr>@endif
                     @if ($customer?->brn)<tr><td class="label">Co. Reg.</td><td>{{ $customer->brn }}</td></tr>@endif
                     @if ($customer?->tin)<tr><td class="label">TIN</td><td>{{ $customer->tin }}</td></tr>@endif
-                    @if ($customer?->address)<tr><td class="label">Address</td><td>{!! nl2br(e($customer->address)) !!}</td></tr>@endif
+                    @if ($customer?->address)<tr><td class="label">Address</td><td>{!! nl2br(e($customer->fullAddress())) !!}</td></tr>@endif
                 </table>
             </td>
             <td>

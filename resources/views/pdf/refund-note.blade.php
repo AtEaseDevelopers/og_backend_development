@@ -54,7 +54,7 @@
                 <table>
                     <tr><td class="label">Refund to</td><td><strong>{{ $customer?->company_name ?? '—' }}</strong></td></tr>
                     @if ($customer?->code)<tr><td class="label">A/C no.</td><td>{{ $customer->code }}</td></tr>@endif
-                    @if ($customer?->address)<tr><td class="label">Address</td><td>{!! nl2br(e($customer->address)) !!}</td></tr>@endif
+                    @if ($customer?->address)<tr><td class="label">Address</td><td>{!! nl2br(e($customer->fullAddress())) !!}</td></tr>@endif
                     @if ($note->bank_account)<tr><td class="label">Refund bank account</td><td>{{ $note->bank_account }}</td></tr>@endif
                 </table>
             </td>

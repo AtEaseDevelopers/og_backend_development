@@ -57,7 +57,7 @@ class GoodsReturnPdfController
             'bill_to' => [
                 'name' => $customer?->company_name ?: $csn?->customer_name ?: '—',
                 'reg_no' => $customer?->brn,
-                'address' => $customer?->address ?: '—',
+                'address' => $customer?->fullAddress() ?: '—',
                 'attention' => $customer?->attention ?: $pic?->name,
                 'phone' => $customer?->phone ?: $pic?->phone,
                 'email' => $customer?->email,

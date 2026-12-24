@@ -58,7 +58,7 @@ class CsnDocumentData
                 'customer_name' => $csn->customer_name ?: $csn->customer?->company_name,
                 'customer_code' => $csn->customer?->code,
                 'customer_brn' => $csn->customer_brn ?: $csn->customer?->brn,
-                'customer_address' => $csn->customer?->address,
+                'customer_address' => $csn->customer?->fullAddress(),
                 'customer_contact' => $this->dropOffContact($csn->customer?->attention, $csn->customer_phone ?: $csn->customer?->phone),
                 'customer_pic' => $csn->customer?->attention,
                 'customer_phone' => $csn->customer_phone ?: $csn->customer?->phone,

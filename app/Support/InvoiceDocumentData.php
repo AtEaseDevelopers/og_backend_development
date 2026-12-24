@@ -96,7 +96,7 @@ class InvoiceDocumentData
             'bill_to' => [
                 'name' => $customer?->company_name ?: '—',
                 'reg_no' => $customer?->brn,
-                'address' => $customer?->address ?: '—',
+                'address' => $customer?->fullAddress() ?: '—',
                 'attention' => $invoice->quotation?->attention ?: $customer?->attention,
                 'phone' => $invoice->quotation?->customer_pic_phone ?: $customer?->phone,
                 'email' => $customer?->email,

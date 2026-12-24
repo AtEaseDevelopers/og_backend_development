@@ -86,7 +86,7 @@ class PortalAccessApprovals extends Page implements HasTable
                 Tables\Columns\IconColumn::make('user.email_verified_at')->label('Email verified')->boolean()
                     ->getStateUsing(fn (CustomerPortalLink $r) => (bool) $r->user?->email_verified_at),
                 Tables\Columns\TextColumn::make('customer.company_name')->label('Company')->searchable()
-                    ->description(fn (CustomerPortalLink $r) => trim(($r->customer?->address ?? '').($r->customer?->phone ? ' · '.$r->customer->phone : ''))),
+                    ->description(fn (CustomerPortalLink $r) => trim(($r->customer?->fullAddress() ?? '').($r->customer?->phone ? ' · '.$r->customer->phone : ''))),
                 Tables\Columns\TextColumn::make('customer.brn')->label('BRN')->searchable(),
                 Tables\Columns\TextColumn::make('customer.branch.name')->label('Branch')->placeholder('Not set')
                     ->description(fn (CustomerPortalLink $r) => $r->customer?->salesperson?->name),

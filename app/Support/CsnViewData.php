@@ -270,7 +270,7 @@ class CsnViewData
             'customer_name' => $csn->customer_name ?: $csn->customer?->company_name,
             'tax_description' => $csn->tax_code_name,
             // the order's billing address, else the customer's
-            'customer_address' => $order?->customer_address ?: $csn->customer?->address,
+            'customer_address' => $order?->customer_address ?: $csn->customer?->fullAddress(),
             // the consignor & consignee's instructions on the order
             'remarks' => $csn->remarks ?: (UpdateOrderRecords::instructionsFromNotes($order?->notes) ?: null),
         ];

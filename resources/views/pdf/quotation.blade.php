@@ -113,7 +113,7 @@
         $consignorMode = $isStore ? 'Customer Drop Off' : 'Pick Up';
         $consigneeMode = $consigneeStore ? 'Self Collection' : 'Deliver';
         // a Customer Drop Off keeps the consignor's own address (user, 3 Nov 2026); the store is named on its own line
-        $consignorAddress = $quotation->pickup_location ?: ($quotation->customer_address ?: $customer?->address);
+        $consignorAddress = $quotation->pickup_location ?: ($quotation->customer_address ?: $customer?->fullAddress());
         $dropOffStore = $isStore ? trim((string) (method_exists($store, 'label') ? $store?->label() : ($store?->name ?? ''))) : '';
         $consigneeAddress = $consigneeStore
             ? trim($consigneeStore->label().($consigneeStore->address ? "\n".$consigneeStore->address : ''))
@@ -194,7 +194,7 @@
     @include('pdf.partials.cancellation-box')
     <table class="two-info"><tbody><tr>
         <td>
-            @include('pdf.partials.bill-to', ['addressWidth' => 34, 'code' => $customer?->code, 'name' => $customer?->company_name, 'reg_no' => $customer?->brn, 'address' => $quotation->customer_address ?: $customer?->address, 'pic' => $quotation->attention ?: $customer?->attention, 'phone' => $quotation->customer_pic_phone ?: $customer?->phone, 'email' => $customer?->email])
+            @include('pdf.partials.bill-to', ['addressWidth' => 34, 'code' => $customer?->code, 'name' => $customer?->company_name, 'reg_no' => $customer?->brn, 'address' => $quotation->customer_address ?: $customer?->fullAddress(), 'pic' => $quotation->attention ?: $customer?->attention, 'phone' => $quotation->customer_pic_phone ?: $customer?->phone, 'email' => $customer?->email])
         </td>
         <td>
             <table class="box">

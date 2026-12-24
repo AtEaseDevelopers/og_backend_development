@@ -37,7 +37,7 @@
                 <table>
                     <tr><td class="label">Received from</td><td><strong>{{ $customer?->company_name ?? '—' }}</strong></td></tr>
                     @if ($customer?->brn)<tr><td class="label">BRN</td><td>{{ $customer->brn }}</td></tr>@endif
-                    @if ($customer?->address)<tr><td class="label">Address</td><td>{!! nl2br(e($customer->address)) !!}</td></tr>@endif
+                    @if ($customer?->address)<tr><td class="label">Address</td><td>{!! nl2br(e($customer->fullAddress())) !!}</td></tr>@endif
                 </table>
             </td>
             <td>

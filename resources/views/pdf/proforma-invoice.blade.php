@@ -70,7 +70,7 @@
             <td style="width:58%;padding-right:12px">
                     @php $customer = $proforma->customer; @endphp
                     {{-- the standard billing block (client, 7 Nov 2026) --}}
-                    @include('pdf.partials.bill-to', ['heading' => false, 'code' => $customer?->code, 'name' => $customer?->company_name, 'reg_no' => $customer?->brn, 'address' => $quotation?->customer_address ?: $customer?->address, 'pic' => $quotation?->attention ?: $customer?->attention, 'phone' => $quotation?->customer_pic_phone ?: $customer?->phone, 'email' => $customer?->email])
+                    @include('pdf.partials.bill-to', ['heading' => false, 'code' => $customer?->code, 'name' => $customer?->company_name, 'reg_no' => $customer?->brn, 'address' => $quotation?->customer_address ?: $customer?->fullAddress(), 'pic' => $quotation?->attention ?: $customer?->attention, 'phone' => $quotation?->customer_pic_phone ?: $customer?->phone, 'email' => $customer?->email])
                 {{-- the D/O, the areas and the consignee are in the table now (client, 16 Nov 2026) --}}
             </td>
             <td>
