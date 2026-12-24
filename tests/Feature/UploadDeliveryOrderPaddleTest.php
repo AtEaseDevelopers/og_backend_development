@@ -81,11 +81,11 @@ class UploadDeliveryOrderPaddleTest extends TestCase
         $upload = OcrUpload::query()->latest('id')->firstOrFail();
         $this->assertCount(1, $reader->started);
         $page->assertSet('readingId', $upload->id)
-            // the result is there: the page shows it to check
+            // the result is there: Create order opens at once, filled with it (client, 24 Dec 2026: no check screen)
             ->call('pollReading')
             ->assertSet('readingId', null)
             ->assertSet('reviewId', $upload->id)
-            ->assertSee('Check what was read')
+            ->assertRedirect(CreateOrder::getUrl(['from_do' => $upload->id]))
             ->assertSet('review.customer_name', 'ACME INDUSTRIES SDN BHD')
             ->assertSet('review.consignee_name', 'ZED RECEIVER ENTERPRISE')
             ->assertSet('review.address', '12 Jalan Contoh, 81100 Johor Bahru')

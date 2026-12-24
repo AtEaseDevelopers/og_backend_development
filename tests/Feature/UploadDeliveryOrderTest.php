@@ -70,4 +70,38 @@ class UploadDeliveryOrderTest extends TestCase
             ->assertSet('orders.0.pairs.0.items.0.quantity', 12)
             ->assertSet('orders.0.pairs.0.items.1.item_name', 'Carton Box');
     }
+
+    /** A consignee saved in Master Data is picked by its name on the DO: its PIC, telephone and address fill the block (client, 24 Dec 2026). */
+    public function test_a_saved_consignee_is_picked_from_the_delivery_order(): void
+    {
+        $this->seed();
+        Permissions::flush();
+
+        $kl = Branch::query()->where('code', 'KL')->firstOrFail();
+        $company = Company::query()->where('branch_id', $kl->id)->firstOrFail();
+        $staff = User::query()->where('is_hq', true)->firstOrFail();
+        $saved = \App\Domains\MasterData\Models\ConsignorConsignee::query()->create([
+            'company_id' => $company->id, 'name' => 'Zebra Hardware Sdn Bhd', 'type' => 'consignee', 'is_active' => true,
+            'address' => '9 Jalan Demo', 'postcode' => '81800', 'city' => 'Testville', 'state' => 'Johor', 'pic_name' => 'Person A', 'phone' => '0123456789',
+        ]);
+        $upload = OcrUpload::query()->create([
+            'company_id' => $company->id, 'branch_id' => $kl->id, 'uploaded_by' => $staff->id, 'file_path' => 'ocr-uploads/x.pdf',
+            'original_filename' => 'acme-do.pdf', 'status' => 'pending_review',
+            'extracted_data' => app(QuotationOcrParser::class)->parse(self::DO_TEXT, 'ocr-uploads/x.pdf'),
+        ]);
+
+        $this->actingAs($staff, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setTenant($company);
+
+        Livewire::withQueryParams(['from_do' => $upload->id])->test(CreateOrder::class)
+            ->assertSet('orders.0.pairs.0.consignee_party_id', (string) $saved->id)
+            ->assertSet('orders.0.pairs.0.consignee_name', 'Zebra Hardware Sdn Bhd')
+            ->assertSet('orders.0.pairs.0.consignee_pic_name', 'Person A')
+            ->assertSet('orders.0.pairs.0.consignee_pic_phone', '0123456789')
+            // the saved consignee's own address, not the one read off the DO
+            ->assertSet('orders.0.pairs.0.drop_off_location', '9 Jalan Demo')->assertSet('orders.0.pairs.0.drop_off_postcode', '81800')
+            ->assertSet('orders.0.pairs.0.drop_off_city', 'Testville')->assertSet('orders.0.pairs.0.drop_off_state', 'Johor')
+            ->assertSet('orders.0.pairs.0.customer_do_number', 'DO-24017');
+    }
 }

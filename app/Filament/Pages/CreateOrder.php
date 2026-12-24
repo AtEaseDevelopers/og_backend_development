@@ -452,21 +452,49 @@ class CreateOrder extends Page
             $missing[] = 'customer'.($name !== '' ? ' ("'.$name.'" is not a customer)' : '');
         }
 
-        $pair = &$this->pairs[0];
+        // the consignor and the consignee of Master Data, found by name (client, 24 Dec 2026): picked as if chosen in
+        // their fields, so the PIC, telephone, address and area follow the saved record
+        $party = fn (string $text) => $text === '' ? null : ConsignorConsignee::query()
+            ->when(CurrentCompany::id(), fn ($q, $id) => $q->where('company_id', $id))
+            ->where('is_active', true)
+            ->where(fn ($q) => $q->whereRaw('LOWER(name) = ?', [mb_strtolower($text)])->orWhere('name', 'like', '%'.mb_substr($text, 0, 20).'%'))
+            ->orderByRaw('LOWER(name) = ? DESC', [mb_strtolower($text)])
+            ->first();
+
+        // the consignor is the company that issued the DO: the customer's own when the customer was found, else a
+        // saved consignor of that name
+        if (! $customer && ($consignor = $party($name))) {
+            $this->pairs[0]['consignor_party_id'] = (string) $consignor->id;
+            $this->updatedPairs((string) $consignor->id, '0.consignor_party_id');
+        }
+
         $consignee = trim((string) ($data['consignee_name'] ?? ''));
         $address = trim((string) (($data['deliver_to_address'] ?? null) ?: ($data['delivery_address'] ?? '')));
+        $saved = mb_strtolower($consignee) !== mb_strtolower($name) ? $party($consignee) : null;
 
-        if ($consignee !== '' && mb_strtolower($consignee) !== mb_strtolower($name)) {
+        if ($saved) {
+            $this->pairs[0]['consignee_party_id'] = (string) $saved->id;
+            $this->updatedPairs((string) $saved->id, '0.consignee_party_id');
+        }
+
+        $pair = &$this->pairs[0];
+
+        if ($saved) {
+            // a saved consignee with an address: its own address stays, the one read off the DO is not used
+            $address = filled($saved->address) ? '' : $address;
+        } elseif ($consignee !== '' && mb_strtolower($consignee) !== mb_strtolower($name)) {
             $pair['consignee_name'] = $consignee;
         } else {
             $missing[] = 'consignee';
         }
 
-        if (filled($data['consignee_phone'] ?? null)) {
+        if (filled($data['consignee_phone'] ?? null) && blank($pair['consignee_pic_phone'] ?? null)) {
             $pair['consignee_pic_phone'] = (string) $data['consignee_phone'];
         }
 
-        if ($address !== '') {
+        if ($saved && filled($saved->address)) {
+            // nothing: the block has the saved consignee's address and area
+        } elseif ($address !== '') {
             $pair['drop_off_preset'] = OrderFormOptions::NEW_ADDRESS;
             $pair['drop_off_location'] = $address;
             $area = OrderFormOptions::areaIdFromAddress($address, CurrentCompany::branch()?->code, destination: true);
@@ -3150,6 +3178,11 @@ class CreateOrder extends Page
                     \Filament\Forms\Components\TextInput::make('phone')->label('Contact number')->tel()->maxLength(50),
                     \Filament\Forms\Components\TextInput::make('email')->label('Email')->email()->maxLength(255),
                     \Filament\Forms\Components\Textarea::make('address')->label('Billing address')->rows(2)->columnSpanFull(),
+                    // the same three boxes as Master Data → Customers (client, 24 Dec 2026)
+                    \Filament\Forms\Components\TextInput::make('postcode')->label('Postcode')->maxLength(20),
+                    \Filament\Forms\Components\TextInput::make('city')->label('City')->maxLength(100),
+                    \Filament\Forms\Components\Select::make('state')->label('State')
+                        ->options(array_combine(\App\Support\MalaysiaStates::ALL, \App\Support\MalaysiaStates::ALL))->native(false)->searchable(),
                 ]),
             ])
             ->modalSubmitActionLabel('Create customer')
@@ -3169,6 +3202,9 @@ class CreateOrder extends Page
                     'phone' => $text('phone'),
                     'email' => $text('email'),
                     'address' => $text('address'),
+                    'postcode' => $text('postcode'),
+                    'city' => $text('city'),
+                    'state' => $text('state'),
                     'einvoice_buyer_name' => $name,
                     'default_order_type' => $type->value,
                     'is_credit' => $type === OrderType::Term,

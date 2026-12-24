@@ -214,6 +214,10 @@ class ListOcrUploads extends ListRecords
             ];
             $this->reviewArea = array_map('floatval', (array) ($data['areas']['note'] ?? $this->reviewArea));
             $this->reviewItems = ($data['items_from'] ?? '') === 'table' ? static::itemRows((array) $data['lines']) : [];
+
+            // no check screen any more (client, 24 Dec 2026): Create order opens at once, filled with what was read,
+            // and is where it is checked
+            $this->openOrderFromReview();
         } catch (Throwable $exception) {
             $upload->update(['status' => 'failed', 'review_notes' => $exception->getMessage()]);
             $this->readingId = null;

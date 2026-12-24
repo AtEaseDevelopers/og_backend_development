@@ -204,4 +204,31 @@ class AddressBoxesRoundTripTest extends TestCase
         $new = Livewire::test(CreateQuotation::class)->set($f.'party', 'customer:'.$customer->id);
         $this->assertSame(['8 Jalan Demo', '43000', 'Kajang', 'Selangor'], $shown($new));
     }
+
+    /** "+ New customer" on the order page has the Postcode, City and State boxes of Master Data (client, 24 Dec 2026). */
+    public function test_a_new_customer_made_on_the_order_page_keeps_postcode_city_and_state(): void
+    {
+        $this->seed();
+        $company = Company::query()->where('code', 'KL')->firstOrFail();
+        $this->actingAs(User::query()->where('is_hq', true)->firstOrFail(), 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setTenant($company);
+
+        $page = Livewire::test(CreateOrder::class)
+            ->callAction('createCustomer', data: [
+                'company_name' => 'ACME INDUSTRIES', 'customer_type' => 'cod', 'address' => '12 Jalan Demo',
+                'postcode' => '50450', 'city' => 'Testville', 'state' => 'Kuala Lumpur',
+            ], arguments: ['order' => 0])
+            ->assertHasNoActionErrors();
+
+        $customer = Customer::query()->where('company_name', 'ACME INDUSTRIES')->latest('id')->firstOrFail();
+        $this->assertSame(['12 Jalan Demo', '50450', 'Testville', 'Kuala Lumpur'], [$customer->address, $customer->postcode, $customer->city, $customer->state]);
+
+        // picked for the order: the billing address boxes follow
+        $page->assertSet('orders.0.form.customer_id', (string) $customer->id)
+            ->assertSet('orders.0.form.customer_address', '12 Jalan Demo')
+            ->assertSet('orders.0.form.customer_postcode', '50450')
+            ->assertSet('orders.0.form.customer_city', 'Testville')
+            ->assertSet('orders.0.form.customer_state', 'Kuala Lumpur');
+    }
 }

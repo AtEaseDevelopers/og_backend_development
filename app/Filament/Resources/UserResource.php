@@ -285,11 +285,10 @@ class UserResource extends Resource
             Tables\Columns\ToggleColumn::make('register_link_enabled')
                 ->label(new \Illuminate\Support\HtmlString('Allow<br>register link'))
                 ->visible(fn () => (bool) auth()->user()?->isSuperadmin()),
-            // offered in the Salesperson selection fields or not (user, 19 Dec 2026): for the users who can be an
-            // order's salesperson; the others have no switch
+            // offered in the Salesperson selection fields or not (user, 19 Dec 2026). The switch works for every user,
+            // whatever the role (user, 24 Dec 2026: it was locked for the roles that are not salespersons)
             Tables\Columns\ToggleColumn::make('in_salesperson_list')
                 ->label(new \Illuminate\Support\HtmlString('Show in<br>salesperson list'))
-                ->disabled(fn (User $record) => ! $record->roles->pluck('name')->intersect(\App\Support\Permissions::actingAs(User::ORDER_HANDLER_ROLES))->isNotEmpty())
                 ->visible(fn () => (bool) auth()->user()?->isSuperadmin()),
             Tables\Columns\ViewColumn::make('register_link')
                 ->label(new \Illuminate\Support\HtmlString('Register<br>link'))
