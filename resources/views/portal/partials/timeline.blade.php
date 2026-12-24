@@ -13,6 +13,10 @@
         'failed' => '<path stroke-linecap="round" stroke-linejoin="round" d="M12 8v5M12 16.5h.01M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
     ];
     $history = collect($timeline)->filter(fn ($step) => $step['done'])->reverse()->values();
+    // Progress shows four stages only (client, 24 Dec 2026): Order confirmed, Lorry assigned, On the way, Delivered.
+    // "Consignment ready" stays in Tracking details; the stage it is on now is the last of the four that is reached.
+    $stages = collect($timeline)->reject(fn ($step) => $step['key'] === 'issued')->values();
+    $now = $stages->keys()->last(fn ($n) => $stages[$n]['done']);
 @endphp
 <style>
     .og-steps { display: flex; align-items: flex-start; margin: .25rem 0 0; padding: 0; list-style: none; }
@@ -22,6 +26,11 @@
     .og-step:first-child::before { display: none; }
     .og-step.is-done::before { background: #16a34a; }
     .og-step.is-failed::before { background: #dc2626; }
+    /* an arrow on the line, halfway between two steps, pointing to the next one (client, 24 Dec 2026) */
+    .og-step::after { content: ''; position: absolute; top: calc(1.35rem + 1.5px - 8px); left: -6px; border: 8px solid transparent; border-right: 0; border-left: 12px solid #98a2b3; z-index: 1; }
+    .og-step:first-child::after { display: none; }
+    .og-step.is-done::after { border-left-color: #16a34a; }
+    .og-step.is-failed::after { border-left-color: #dc2626; }
     .og-step-dot { position: relative; z-index: 1; width: 2.75rem; height: 2.75rem; margin: 0 auto .5rem; border-radius: 999px; border: 3px solid var(--line); background: #fff; color: #98a2b3; display: grid; place-items: center; }
     .og-step-dot svg { width: 1.3rem; height: 1.3rem; }
     .og-step.is-done .og-step-dot { border-color: #16a34a; color: #16a34a; }
@@ -39,6 +48,10 @@
         .og-step { display: grid; grid-template-columns: 2.75rem 1fr; gap: 0 .75rem; text-align: left; padding: 0; align-items: center; }
         .og-step-dot { margin: 0; grid-row: span 3; }
         .og-step::before { top: auto; bottom: 100%; left: 1.3rem; right: auto; width: 3px; height: 1rem; }
+        /* the arrow points down, onto the step */
+        .og-step::after { top: auto; bottom: 100%; left: calc(1.3rem + 1.5px - 7px); border: 7px solid transparent; border-bottom: 0; border-top: 10px solid #98a2b3; }
+        .og-step.is-done::after { border-left-color: transparent; border-top-color: #16a34a; }
+        .og-step.is-failed::after { border-left-color: transparent; border-top-color: #dc2626; }
     }
     /* Tracking details as a parcel tracker shows them (user, 19 Dec 2026): the date and time on the left, a dot on a
        line down the middle, what happened on the right; the newest on top */
@@ -64,7 +77,8 @@
 <div class="card">
     <h3>Progress</h3>
     <ol class="og-steps">
-        @foreach ($timeline as $step)
+        @foreach ($stages as $step)
+            @php $step['current'] = $loop->index === $now; @endphp
             <li @class(['og-step', 'is-done' => $step['done'], 'is-current' => $step['current'], 'is-failed' => $step['failed']])>
                 <div class="og-step-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">{!! $icons[$step['key']] ?? $icons['order'] !!}</svg></div>
                 <div class="og-step-label">{{ $step['label'] }}</div>
