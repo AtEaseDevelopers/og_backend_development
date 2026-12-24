@@ -309,10 +309,13 @@ class CsnDocumentData
             $street = '';
         }
 
-        $tail = collect([$postcode, $city, $state])
+        // a part the street line names already is not printed again. Named = standing as a piece of its own (client,
+        // 24 Dec 2026): "Taman Johor Jaya" does not name the state Johor - it was looked for anywhere in the line, so
+        // the state was left off the print
+        $tail = collect([AddressNames::POSTCODE => $postcode, AddressNames::CITY => $city, AddressNames::STATE => $state])
             ->map(fn ($v) => trim((string) $v))
             ->filter()
-            ->reject(fn ($v) => $street !== '' && str_contains(mb_strtolower($street), mb_strtolower($v)))
+            ->reject(fn ($v, $kind) => $street !== '' && AddressNames::has($street, $v, $kind))
             ->unique(fn ($v) => mb_strtolower($v))
             ->implode(', ');
 

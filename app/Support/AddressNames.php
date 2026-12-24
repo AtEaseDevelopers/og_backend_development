@@ -65,4 +65,35 @@ class AddressNames
 
         return false;
     }
+
+    /**
+     * An address saved while the state was looked for anywhere in the line (before 24 Dec 2026), with its state put
+     * back: "8 Jalan Contoh, Taman Johor Jaya, 81100 Johor Bahru" - "..., 81100 Johor Bahru, Johor". Null when the
+     * address lost nothing. Only what that rule could have dropped is put back:
+     *
+     *   - the address ends with its postcode (and city) and names no state, and
+     *   - the street holds the name of the postcode's own state inside another name (that is why it was left out).
+     *
+     * An address whose state was never keyed in, or whose street names another state than its postcode's, is left.
+     */
+    public static function withLostState(?string $address): ?string
+    {
+        $address = trim((string) $address);
+        $parts = \App\Filament\Pages\CreateOrder::addressApart($address);
+
+        if ($parts === null || $parts[3] !== '') {
+            return null;
+        }
+
+        [$street, $postcode, $city] = $parts;
+        $state = MalaysiaStates::ofPostcode($postcode);
+
+        if ($state === null || mb_stripos($street, $state) === false) {
+            return null;
+        }
+
+        $fixed = \App\Filament\Pages\CreateOrder::addressWithPostcodeState($street, $postcode, $state, $city);
+
+        return $fixed !== $address && (\App\Filament\Pages\CreateOrder::addressApart($fixed)[3] ?? '') === $state ? $fixed : null;
+    }
 }

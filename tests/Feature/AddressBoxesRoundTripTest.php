@@ -167,6 +167,66 @@ class AddressBoxesRoundTripTest extends TestCase
         $this->assertSame('8 Jalan Demo, 43100 Kajang, Selangor', $after[0]);
         $this->assertSame('12 Jalan Besi, 42000 Port Klang, Selangor', $after[2]);
         $this->assertSame($whole[3], $after[3]);
+
+        // an order saved while the state was looked for anywhere in the address (before 24 Dec 2026): the state was
+        // left out. og:fill-lost-states puts it back - on the order, inside its stops and on its CSN (client, 24 Dec
+        // 2026: "run a command to fill back the state, so the user opens the record and the state is there")
+        $lost = '8 Jalan Contoh, Taman Johor Jaya, 81100 Johor Bahru';
+        $stops = collect($order->fresh()->stops)->map(fn (array $stop) => ($stop['type'] ?? '') === 'dropoff' ? ['location' => $lost] + $stop : $stop)->all();
+        \Illuminate\Support\Facades\DB::table('quotations')->where('id', $order->id)->update(['drop_off_location' => $lost, 'stops' => json_encode($stops)]);
+        \Illuminate\Support\Facades\DB::table('consignment_notes')->where('quotation_id', $order->id)->update(['delivery_address' => $lost]);
+        $this->assertGreaterThan(0, \Illuminate\Support\Facades\DB::table('consignment_notes')->where('quotation_id', $order->id)->count());
+
+        // without --apply: listed only
+        $this->artisan('og:fill-lost-states')->expectsOutputToContain('Nothing was changed')->assertSuccessful();
+        $this->assertSame($lost, $order->fresh()->drop_off_location);
+
+        $this->artisan('og:fill-lost-states', ['--apply' => true])->expectsOutputToContain('Filled')->assertSuccessful();
+        $this->assertSame($lost.', Johor', $order->fresh()->drop_off_location);
+        $this->assertSame([$lost.', Johor'], collect($order->fresh()->stops)->where('type', 'dropoff')->pluck('location')->unique()->values()->all());
+        $this->assertSame([$lost.', Johor'], \Illuminate\Support\Facades\DB::table('consignment_notes')->where('quotation_id', $order->id)->pluck('delivery_address')->unique()->values()->all());
+        // the addresses that lost nothing are as they were
+        $this->assertSame('8 Jalan Demo, 43100 Kajang, Selangor', $order->fresh()->customer_address);
+
+        // Edit order opens with the State box filled
+        $edit = Livewire::test(EditOrder::class, ['type' => 'order', 'id' => $order->id])->assertOk();
+        $this->assertSame(['8 Jalan Contoh, Taman Johor Jaya', '81100', 'Johor Bahru', 'Johor'], [$edit->get($p.'drop_off_location'), $edit->get($p.'drop_off_postcode'), $edit->get($p.'drop_off_city'), $edit->get($p.'drop_off_state')]);
+
+        // a second run finds nothing more
+        $this->artisan('og:fill-lost-states', ['--apply' => true])->expectsOutputToContain('Nothing to fill')->assertSuccessful();
+    }
+
+    public function test_only_a_state_the_old_rule_dropped_is_put_back(): void
+    {
+        $back = fn (string $address) => \App\Support\AddressNames::withLostState($address);
+
+        // the street holds the name of the postcode's own state inside another name: that state was left out
+        $this->assertSame('8 Jalan Contoh, Taman Johor Jaya, 81100 Johor Bahru, Johor', $back('8 Jalan Contoh, Taman Johor Jaya, 81100 Johor Bahru'));
+        $this->assertSame('Lot 5, Jalan Kuala Selangor, 45000 Kuala Selangor, Selangor', $back('Lot 5, Jalan Kuala Selangor, 45000 Kuala Selangor'));
+        $this->assertSame('8 Jalan Johor Bahru, 81100 Johor', $back('8 Jalan Johor Bahru, 81100'));
+
+        foreach ([
+            '8 Jalan Contoh, Taman Johor Jaya, 81100 Johor Bahru, Johor', // the state is there
+            '12 Jalan Besi, 81100 Johor Bahru',                           // no state was keyed in: nothing was dropped
+            '12 Jalan Johor, 43000 Kajang',                               // the street names another state than the postcode's
+            '12 Jalan Perak, 81100 Johor Bahru',
+            '12 Jalan Kuala Lumpur, 50450 Kuala Lumpur',                  // read as the state already
+            'Taman Johor Jaya', '',                                       // no postcode
+        ] as $address) {
+            $this->assertNull($back($address), $address);
+        }
+
+        $states = ['81100' => 'Johor', '43000' => 'Selangor', '50450' => 'Kuala Lumpur', '10000' => 'Pulau Pinang', '75000' => 'Melaka', '88000' => 'Sabah', '93000' => 'Sarawak', '69000' => 'Pahang', '19000' => null, 'abc' => null];
+        foreach ($states as $postcode => $state) {
+            $this->assertSame($state, \App\Support\MalaysiaStates::ofPostcode((string) $postcode), (string) $postcode);
+        }
+
+        // the CSN print had the same loose rule: the state is printed when the street only holds its name in another name
+        $block = new \ReflectionMethod(\App\Support\CsnDocumentData::class, 'addressBlock');
+        $print = fn (...$parts) => $block->invoke(app(\App\Support\CsnDocumentData::class), ...$parts);
+        $this->assertSame("8 Jalan Contoh, Taman Johor Jaya\n81100, Johor Bahru, Johor", $print('8 Jalan Contoh, Taman Johor Jaya', '81100', 'Johor Bahru', 'Johor', 'ACME INDUSTRIES'));
+        // and nothing is printed twice when the address names its parts
+        $this->assertSame('12 Jalan Besi, 43000 Kajang, Selangor', $print('12 Jalan Besi, 43000 Kajang, Selangor', '43000', 'Kajang', 'Selangor', 'ACME INDUSTRIES'));
     }
 
     public function test_a_quotation_keeps_its_billing_address_boxes(): void

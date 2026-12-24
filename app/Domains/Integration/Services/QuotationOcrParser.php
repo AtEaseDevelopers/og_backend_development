@@ -216,6 +216,14 @@ class QuotationOcrParser
     {
         $states = ['Selangor', 'Johor', 'Penang', 'Kuala Lumpur', 'Melaka', 'Sabah', 'Sarawak', 'Perak', 'Negeri Sembilan'];
 
+        // the state standing as a piece of its own comes first (client, 24 Dec 2026): "Jalan Johor, 43000 Kajang,
+        // Selangor" is in Selangor - the first name found anywhere in the line was taken
+        foreach ($states as $state) {
+            if (\App\Support\AddressNames::has($address, $state, \App\Support\AddressNames::STATE)) {
+                return $state;
+            }
+        }
+
         foreach ($states as $state) {
             if (stripos($address, $state) !== false) {
                 return $state;
