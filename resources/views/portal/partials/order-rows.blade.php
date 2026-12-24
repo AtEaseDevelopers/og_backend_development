@@ -1,6 +1,41 @@
 {{-- The orders of a list (Overview, My Orders) as the client's design shows them (user, 3 Dec 2026): the order with the
      customer's own reference and date, the route, one status, the amount and the one thing to do next. $rows are
      PortalOrderRow rows. --}}
+@once
+<style>
+    .row-menu-cell { text-align: center; width: 1%; }
+    .row-menu { position: relative; display: inline-block; }
+    .row-menu > summary { list-style: none; cursor: pointer; width: 2rem; height: 2rem; display: grid; place-items: center; border-radius: 999px; color: var(--ink); }
+    .row-menu > summary::-webkit-details-marker { display: none; }
+    .row-menu > summary:hover, .row-menu[open] > summary { background: rgba(15,23,42,.08); }
+    .row-menu > summary svg { width: 1.25rem; height: 1.25rem; }
+    .row-menu-list { position: fixed; z-index: 60; min-width: 11rem; padding: .3rem; background: #fff; border: 1px solid var(--line); border-radius: .6rem; box-shadow: 0 10px 25px rgba(15,23,42,.14); text-align: left; }
+    .row-menu-list a { display: block; padding: .5rem .7rem; border-radius: .4rem; color: var(--ink); font-weight: 600; font-size: .85rem; text-decoration: none; white-space: nowrap; }
+    .row-menu-list a:hover { background: rgba(15,23,42,.06); }
+</style>
+<script>
+    // one menu open at a time; a click elsewhere or Escape closes it
+    document.addEventListener('click', function (e) {
+        document.querySelectorAll('details.row-menu[open]').forEach(function (d) { if (! d.contains(e.target)) d.removeAttribute('open'); });
+    });
+    // the menu is placed on the screen itself, so the table's own scrolling does not cut it off: under the dots, or
+    // above them when there is no room below; scrolling closes it
+    document.addEventListener('toggle', function (e) {
+        var d = e.target;
+        if (! d.matches || ! d.matches('details.row-menu') || ! d.open) return;
+        var dots = d.querySelector('summary').getBoundingClientRect(), list = d.querySelector('.row-menu-list');
+        var below = dots.bottom + 4 + list.offsetHeight <= window.innerHeight - 8;
+        list.style.top = (below ? dots.bottom + 4 : Math.max(8, dots.top - 4 - list.offsetHeight)) + 'px';
+        list.style.right = Math.max(8, window.innerWidth - dots.right) + 'px';
+    }, true);
+    document.addEventListener('scroll', function () {
+        document.querySelectorAll('details.row-menu[open]').forEach(function (d) { d.removeAttribute('open'); });
+    }, true);
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') document.querySelectorAll('details.row-menu[open]').forEach(function (d) { d.removeAttribute('open'); });
+    });
+</script>
+@endonce
 <table>
     <thead><tr><th>Order</th><th>DO no.</th><th>CSN</th><th>Route</th><th>Status</th><th style="text-align:right">Amount</th><th>Action</th></tr></thead>
     <tbody>
@@ -31,7 +66,17 @@
             </td>
             <td>{!! \App\Support\PortalBadge::html($row['status']) !!}</td>
             <td style="text-align:right;white-space:nowrap">{!! $row['amount'] ? e($row['amount']) : '<span class="muted">Not priced yet</span>' !!}</td>
-            <td><a class="row-action" href="{{ $row['action']['url'] }}" @if ($row['action']['new_tab']) target="_blank" rel="noopener" @endif>{{ $row['action']['label'] }}</a></td>
+            {{-- three dots, then the row's links in a small menu (user, 24 Dec 2026) --}}
+            <td class="row-menu-cell">
+                <details class="row-menu">
+                    <summary aria-label="Actions for {{ $row['number'] }}" title="Actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg></summary>
+                    <div class="row-menu-list">
+                        @foreach ($row['actions'] ?? [$row['action']] as $link)
+                            <a href="{{ $link['url'] }}" @if ($link['new_tab']) target="_blank" rel="noopener" @endif>{{ $link['label'] }}</a>
+                        @endforeach
+                    </div>
+                </details>
+            </td>
         </tr>
     @empty
         <tr><td colspan="7" class="muted">{{ $empty ?? 'No orders yet. Click "+ New order" to send your first one.' }}</td></tr>

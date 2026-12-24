@@ -68,6 +68,13 @@ class PortalOrderRow
             'group' => $group,
             'amount' => (float) $q->total_amount > 0 ? 'RM '.number_format((float) $q->total_amount, 2) : null,
             'action' => ['label' => $action, 'url' => $url, 'new_tab' => false],
+            // the row's menu (user, 24 Dec 2026: three dots, then View details and Track delivery together): the
+            // order page first - under its own name when the order waits for the customer (Review quote, Payment
+            // details) - then each consignment's delivery page
+            'actions' => [
+                ['label' => $url === $show && $action !== 'Track delivery' ? $action : 'View details', 'url' => $show, 'new_tab' => false],
+                ...$live->values()->map(fn ($csn) => ['label' => $live->count() === 1 ? 'Track delivery' : 'Track '.$csn->number, 'url' => route('portal.csns.show', $csn), 'new_tab' => false])->all(),
+            ],
             'old' => PortalBadge::isOld($q->status),
         ];
     }
