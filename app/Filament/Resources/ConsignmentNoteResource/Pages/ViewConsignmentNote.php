@@ -121,7 +121,7 @@ class ViewConsignmentNote extends ViewRecord
                                 ->all())
                             ->columns(2),
                         Forms\Components\DatePicker::make('return_date')->label('Return date')->default(now())->required(),
-                        Forms\Components\Select::make('reason')->label('Reason')->options(GoodsReturnSlip::REASONS)->required(),
+                        ...GoodsReturnSlip::reasonFields(),
                         Forms\Components\TextInput::make('collected_by')->label('Collected by')->maxLength(255),
                         Forms\Components\Textarea::make('remarks')->label('Remark')->rows(2),
                         // a Cash / COD return (client's list no. 14, via user 19 Dec 2026): is a Credit Note, a Refund
@@ -135,6 +135,8 @@ class ViewConsignmentNote extends ViewRecord
                     ->action(function (array $data) use ($record): void {
                         try {
                             $order = $record->quotation;
+                            // Other: the reason as typed
+                            $data['reason'] = GoodsReturnSlip::reasonOf($data);
                             $void = static::voidQuestions($record) !== []
                                 && (($data['credit_note'] ?? false) || ($data['refund_note'] ?? false) || ($data['charge'] ?? false));
 
@@ -142,7 +144,7 @@ class ViewConsignmentNote extends ViewRecord
                                 $slip = app(CreateGoodsReturnSlip::class)->execute($record, $data, auth()->user());
                                 $done = $void ? app(\App\Domains\Quotation\Actions\VoidOrder::class)->execute(
                                     $order, auth()->user(),
-                                    'Goods return '.$slip->number.': '.(GoodsReturnSlip::REASONS[$data['reason']] ?? $data['reason']),
+                                    'Goods return '.$slip->number.': '.GoodsReturnSlip::reasonText($data['reason']),
                                     \App\Domains\Quotation\Actions\VoidOrder::chargeOf($data),
                                     \App\Domains\Quotation\Actions\VoidOrder::creditNoteOf($data),
                                     \App\Domains\Quotation\Actions\VoidOrder::refundNoteOf($data),

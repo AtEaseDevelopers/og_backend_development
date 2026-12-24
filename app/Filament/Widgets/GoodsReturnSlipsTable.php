@@ -24,6 +24,10 @@ class GoodsReturnSlipsTable extends TableWidget
 
     protected static ?string $heading = 'Goods return slips';
 
+    /** A slip made with the page's New refund note window shows at once. */
+    #[\Livewire\Attributes\On('goods-return-slips-changed')]
+    public function slipsChanged(): void {}
+
     /** The Refund Notes of the slip's order. @return \Illuminate\Support\Collection<int, RefundNote> */
     public static function refundNotesOf(GoodsReturnSlip $slip): \Illuminate\Support\Collection
     {

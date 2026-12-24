@@ -56,7 +56,9 @@ class VoidOrder
         $locked = $order ? \App\Support\BillWindow::orderLocked($order) : false;
 
         return [
-            \Filament\Forms\Components\Textarea::make('reason')->label('Reason')->rows(2)->required()->maxLength(500),
+            // one Reason for the void and for its Goods Return Slip (end user via user, 24 Dec 2026: the reason was typed
+            // on top and chosen again under "Create goods return slip?"): the slip's list, typed only for Other
+            ...\App\Domains\Billing\Models\GoodsReturnSlip::reasonFields(),
             // compulsory on a Cash / COD order whose Cash Bill is older than 3 days, counted from the day the bill
             // was made (client's list no. 15, via user 19 Dec 2026): Yes and cannot be switched off
             \Filament\Forms\Components\Toggle::make('credit_note')
@@ -81,11 +83,6 @@ class VoidOrder
                 ->default(false)
                 ->visible($order ? static::returnableCsns($order)->isNotEmpty() : false)
                 ->live(),
-            \Filament\Forms\Components\Select::make('return_reason')
-                ->label('Reason of the return')
-                ->options(\App\Domains\Billing\Models\GoodsReturnSlip::REASONS)
-                ->required()
-                ->visible(fn (\Filament\Forms\Get $get): bool => (bool) $get('goods_return')),
             \Filament\Forms\Components\TextInput::make('return_collected_by')
                 ->label('Collected by')
                 ->maxLength(255)
@@ -115,15 +112,21 @@ class VoidOrder
         return (bool) ($data['credit_note'] ?? false);
     }
 
+    /** The reason of the void in words, from the window's data: the list's wording, or what was typed for Other. */
+    public static function reasonOf(array $data): string
+    {
+        return \App\Domains\Billing\Models\GoodsReturnSlip::reasonText(\App\Domains\Billing\Models\GoodsReturnSlip::reasonOf($data));
+    }
+
     /**
-     * Create goods return slip? The reason and who collected, or null when not asked for.
+     * Create goods return slip? The reason (the window's one Reason) and who collected, or null when not asked for.
      *
      * @return array{reason: string, collected_by: ?string}|null
      */
     public static function goodsReturnOf(array $data): ?array
     {
         return ($data['goods_return'] ?? false)
-            ? ['reason' => (string) ($data['return_reason'] ?? ''), 'collected_by' => filled($data['return_collected_by'] ?? null) ? (string) $data['return_collected_by'] : null]
+            ? ['reason' => \App\Domains\Billing\Models\GoodsReturnSlip::reasonOf($data), 'collected_by' => filled($data['return_collected_by'] ?? null) ? (string) $data['return_collected_by'] : null]
             : null;
     }
 
@@ -241,7 +244,8 @@ class VoidOrder
                         'return_date' => $now->toDateString(),
                         'reason' => $goodsReturn['reason'],
                         'collected_by' => $goodsReturn['collected_by'] ?? null,
-                        'remarks' => 'Order '.$order->orderNumber().' voided: '.$reason,
+                        // the void's reason only when it says more than the slip's own reason
+                        'remarks' => 'Order '.$order->orderNumber().' voided'.($reason !== \App\Domains\Billing\Models\GoodsReturnSlip::reasonText((string) $goodsReturn['reason']) ? ': '.$reason : ''),
                     ], $actor);
                     $returnSlips[] = (string) $slip->number;
                 }

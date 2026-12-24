@@ -55,7 +55,20 @@ class VoidOrderGoodsReturnTest extends TestCase
 
         // the reason of the return is asked for
         $this->assertNull(VoidOrder::goodsReturnOf(['goods_return' => false]));
-        $return = VoidOrder::goodsReturnOf(['goods_return' => true, 'return_reason' => 'customer_request', 'return_collected_by' => 'Person A']);
+        // one Reason for the void and its slip (end user via user, 24 Dec 2026): the slip's list, no second reason
+        $names = collect(VoidOrder::formSchema($order))->map(fn ($field) => $field->getName())->all();
+        $this->assertContains('reason', $names);
+        $this->assertContains('reason_other', $names);
+        $this->assertNotContains('return_reason', $names);
+        $window = ['goods_return' => true, 'reason' => 'customer_request', 'return_collected_by' => 'Person A'];
+        $return = VoidOrder::goodsReturnOf($window);
+        $this->assertSame('customer_request', $return['reason']);
+        $this->assertSame('Customer asked for the goods back', VoidOrder::reasonOf($window));
+        // Other: the reason is what was typed, for the void and for the slip
+        $other = ['goods_return' => true, 'reason' => 'other', 'reason_other' => ' Keyed twice by mistake '];
+        $this->assertSame('Keyed twice by mistake', VoidOrder::reasonOf($other));
+        $this->assertSame('Keyed twice by mistake', VoidOrder::goodsReturnOf($other)['reason']);
+        $this->assertSame('Keyed twice by mistake', GoodsReturnSlip::reasonText('Keyed twice by mistake'));
 
         $done = app(VoidOrder::class)->execute($order, $admin, 'customer cancelled', null, true, true, $return);
 
@@ -196,5 +209,117 @@ class VoidOrderGoodsReturnTest extends TestCase
 
         // billed once only
         $this->assertNull(app(\App\Domains\Billing\Actions\ConsolidateTermInvoices::class)->execute(now()->format('Y-m'), null, [$order->customer_id])->flatMap->lines->firstWhere('quotation_id', $order->id));
+    }
+
+    /**
+     * Billing > Refund Notes, New refund note (end user via user, 24 Dec 2026): two sections, each on its own or both -
+     * the goods returned of a CSN (a Goods Return Slip) and the money paid back (a Refund Note).
+     */
+    public function test_the_refund_notes_window_makes_a_slip_a_refund_note_or_both(): void
+    {
+        $this->seed();
+        Permissions::flush();
+
+        $kl = Branch::query()->where('code', 'KL')->firstOrFail();
+        $company = Company::query()->where('branch_id', $kl->id)->firstOrFail();
+        $admin = User::query()->where('is_hq', true)->firstOrFail();
+        $customer = Customer::query()->where('company_id', $company->id)->firstOrFail();
+        $customer->forceFill(['charges_sst' => false, 'tax_type' => null])->save();
+
+        $this->actingAs($admin, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setTenant($company);
+
+        $pair = ['order_type' => 'cash', 'consignor_name' => 'A', 'consignee_name' => 'ACME INDUSTRIES', 'consignee_address' => 'Testville', 'service_type' => 'pickup',
+            'items' => [['item_name' => 'Test Carton', 'uom' => 'Carton', 'quantity' => 3, 'unit_price' => 100]]];
+        $order = app(CreateAdminOrder::class)->execute(['customer_id' => $customer->id, 'salesperson_id' => $admin->id, 'pairs' => [$pair]], $admin, $kl, $company)['orders']->first();
+        app(RecordOrderCreationPayment::class)->execute(collect([$order]), ['method' => 'cash', 'payment_date' => now()->toDateString()], $admin);
+        $csn = ConsignmentNote::query()->where('quotation_id', $order->id)->firstOrFail();
+        $line = $csn->lines()->firstOrFail();
+        // half of the line now, the other half later
+        $half = round((float) $line->quantity / 2, 3);
+        $make = fn (array $data, bool $return, bool $refund) => \App\Filament\Resources\RefundNoteResource\Pages\ListRefundNotes::createReturnAndRefund(
+            ['customer_id' => $customer->id, 'consignment_note_id' => $csn->id, ...$data], $return, $refund, $admin, $kl);
+
+        // the goods only: half of the goods, a reason from the list - a slip, no refund note, the order is not voided
+        [$slip, $note] = $make(['items' => [$line->id => $half], 'reason' => 'damaged', 'collected_by' => 'Person A', 'return_remarks' => 'Box torn'], true, false);
+        $this->assertNull($note);
+        $this->assertSame('Goods damaged', $slip->reasonLabel());
+        $this->assertSame('Person A', $slip->collected_by);
+        $this->assertSame($half, (float) $slip->items[0]['quantity']);
+        $this->assertFalse((bool) $slip->is_full);
+        $this->assertSame(0, RefundNote::query()->count());
+        $this->assertNull($order->fresh()->voided_at);
+
+        // the money only: a draft refund note of the CSN's order, no new slip
+        [$none, $note] = $make(['amount' => 50, 'remarks' => 'Goodwill'], false, true);
+        $this->assertNull($none);
+        $this->assertSame(50.0, (float) $note->amount);
+        $this->assertSame($order->id, (int) $note->quotation_id);
+        $this->assertSame(1, GoodsReturnSlip::query()->count());
+        // the note shows the goods returned of its order
+        $this->assertSame([$slip->number], $note->goodsReturnSlips()->pluck('number')->all());
+
+        // both, the reason typed (Other): the rest of the goods and RM 200
+        [$second, $both] = $make(['items' => [$line->id => $half], 'reason' => 'other', 'reason_other' => 'Customer closed for the day', 'amount' => 200, 'remarks' => 'Returned'], true, true);
+        $this->assertSame('Customer closed for the day', $second->reasonLabel());
+        $this->assertTrue((bool) $second->is_full);
+        $this->assertSame(200.0, (float) $both->amount);
+        $this->assertSame($order->id, (int) $both->quotation_id);
+
+        // nothing left to return: no half-made pair - the refund note is not made either
+        try {
+            $make(['items' => [$line->id => $half], 'reason' => 'damaged', 'amount' => 10, 'remarks' => 'x'], true, true);
+            $this->fail('A return of more than is left went through.');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertSame(2, RefundNote::query()->count());
+        }
+
+        // goods without a CSN are refused; a CSN of another customer too
+        try {
+            \App\Filament\Resources\RefundNoteResource\Pages\ListRefundNotes::createReturnAndRefund(['customer_id' => $customer->id, 'reason' => 'damaged'], true, false, $admin, $kl);
+            $this->fail('A goods return without a CSN went through.');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('Choose the CSN', $e->getMessage());
+        }
+
+        // the window itself, on a second order: choosing the CSN fills the customer and the quantities left
+        $order2 = app(CreateAdminOrder::class)->execute(['customer_id' => $customer->id, 'salesperson_id' => $admin->id, 'pairs' => [$pair]], $admin, $kl, $company)['orders']->first();
+        app(RecordOrderCreationPayment::class)->execute(collect([$order2]), ['method' => 'cash', 'payment_date' => now()->toDateString()], $admin);
+        $csn2 = ConsignmentNote::query()->where('quotation_id', $order2->id)->firstOrFail();
+        $line2 = $csn2->lines()->firstOrFail();
+        $page = \App\Filament\Resources\RefundNoteResource\Pages\ListRefundNotes::class;
+
+        // neither section chosen: nothing is made
+        \Livewire\Livewire::test($page)
+            ->assertSuccessful()
+            ->mountAction('newRefundNote')
+            ->assertSee('Return goods?')
+            ->assertSee('Refund money?')
+            ->setActionData(['customer_id' => $customer->id])
+            ->callMountedAction();
+        $this->assertSame(2, GoodsReturnSlip::query()->count());
+        $this->assertSame(2, RefundNote::query()->count());
+
+        // Return goods + Refund money in one go
+        \Livewire\Livewire::test($page)
+            ->mountAction('newRefundNote')
+            ->setActionData(['consignment_note_id' => $csn2->id])
+            ->assertActionDataSet(['customer_id' => $customer->id])
+            ->assertSet('mountedActionsData.0.items.'.$line2->id, fn ($left): bool => (float) $left === (float) $line2->quantity)
+            ->setActionData(['goods_return' => true, 'reason' => 'refused', 'collected_by' => 'Person A', 'refund' => true, 'amount' => 30, 'remarks' => 'Refused at the door'])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+        $slip2 = GoodsReturnSlip::query()->where('consignment_note_id', $csn2->id)->firstOrFail();
+        $this->assertSame('Consignee refused the goods', $slip2->reasonLabel());
+        $this->assertTrue((bool) $slip2->is_full);
+        $this->assertSame(30.0, (float) RefundNote::query()->where('quotation_id', $order2->id)->firstOrFail()->amount);
+
+        // Return goods without a reason is not accepted
+        \Livewire\Livewire::test($page)
+            ->mountAction('newRefundNote')
+            ->setActionData(['customer_id' => $customer->id, 'goods_return' => true])
+            ->callMountedAction()
+            ->assertHasActionErrors(['consignment_note_id', 'reason']);
     }
 }

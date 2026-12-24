@@ -70,7 +70,45 @@ class GoodsReturnSlip extends Model
 
     public function reasonLabel(): string
     {
-        return self::REASONS[$this->reason] ?? (string) $this->reason;
+        return self::reasonText((string) $this->reason);
+    }
+
+    /** A reason as words: the list's wording for one of its keys, else the reason as typed (Other). */
+    public static function reasonText(string $reason): string
+    {
+        return self::REASONS[$reason] ?? $reason;
+    }
+
+    /**
+     * The Reason of a window (end user via user, 24 Dec 2026: one drop-down, and typing only for Other): the list, and
+     * a box for the reason in words that shows when Other is chosen. Used by Void order, the Goods Return Slip window
+     * and the Goods return section of Billing > Refund Notes.
+     *
+     * @return list<\Filament\Forms\Components\Component>
+     */
+    public static function reasonFields(?\Closure $required = null): array
+    {
+        return [
+            \Filament\Forms\Components\Select::make('reason')
+                ->label('Reason')
+                ->options(self::REASONS)
+                ->required($required ?? true)
+                ->live(),
+            \Filament\Forms\Components\Textarea::make('reason_other')
+                ->label('Other reason')
+                ->rows(2)
+                ->maxLength(250)
+                ->required()
+                ->visible(fn (\Filament\Forms\Get $get): bool => $get('reason') === 'other'),
+        ];
+    }
+
+    /** The reason of a window's data: a key of the list, or the words typed for Other. */
+    public static function reasonOf(array $data): string
+    {
+        $reason = (string) ($data['reason'] ?? '');
+
+        return $reason === 'other' && filled($data['reason_other'] ?? null) ? trim((string) $data['reason_other']) : $reason;
     }
 
     /** "2 Carton Box, 1 Pallet Drum". */
