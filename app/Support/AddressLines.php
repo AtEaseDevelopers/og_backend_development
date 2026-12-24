@@ -14,6 +14,8 @@ class AddressLines
      */
     public static function three(?string $address, int $width = 46): array
     {
+        // an address written in capitals is printed wholly in capitals (client, 24 Dec 2026: "..., Selangor")
+        $address = AddressNames::capitals($address);
         $flat = trim((string) preg_replace('/\s*,?\s*[\r\n]+\s*/', ', ', trim((string) $address)));
         $flat = trim((string) preg_replace('/\s+/', ' ', $flat), ' ,');
 

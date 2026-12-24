@@ -91,8 +91,8 @@
                 <td>
                     {{ collect([
                         $item['sub_category'] ?? null,
-                        $item['dimensions'] ?? null,
-                        filled($item['weight'] ?? null) ? $item['weight'].' kg' : null,
+                        \App\Support\ItemLabel::holds($item['item_name'] ?? null, $item['dimensions'] ?? null) ? null : ($item['dimensions'] ?? null),
+                        filled($item['weight'] ?? null) && ! \App\Support\ItemLabel::holds($item['item_name'] ?? null, '·'.$item['weight'].' kg') ? $item['weight'].' kg' : null,
                         filled($item['description'] ?? null) && trim((string) $item['description']) !== trim((string) $item['item_name']) ? $item['description'] : ($item['handling'] ?? null),
                     ])->filter()->implode(' · ') ?: '—' }}
                 </td>
@@ -125,7 +125,7 @@
             <div><strong>Drop-off {{ $i + 1 }}@if (! empty($destination['consignee_name'])) — {{ $destination['consignee_name'] }}@endif</strong></div>
             @if ($dropLabel)<div class="muted">{{ $dropLabel }}</div>@endif
             @if (! empty($destination['collect_store']))<div>Own collection at O&amp;G store: {{ $destination['collect_store'] }}</div>@endif
-            <div>{{ collect([$destination['address'] ?? null, $destination['postcode'] ?? null, $destination['city'] ?? null, $destination['state'] ?? null])->filter()->implode(', ') }}</div>
+            <div>{{ \App\Support\AddressNames::line($destination['address'] ?? null, $destination['postcode'] ?? null, $destination['city'] ?? null, $destination['state'] ?? null) }}</div>
             @if (! empty($destination['consignee_phone']))<div>Phone: {{ $destination['consignee_phone'] }}</div>@endif
             @if (! empty($destination['special_requirements']))<div>Remark: {{ $destination['special_requirements'] }}</div>@endif
         </div>

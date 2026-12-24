@@ -369,10 +369,9 @@ class CreateOrderFromEnquiry
             return filled($destination['drop_off_location']) ? (string) $destination['drop_off_location'] : null;
         }
 
-        return collect([
-            $destination['address'] ?? null,
-            collect([$destination['postcode'] ?? null, $destination['city'] ?? null, $destination['state'] ?? null])->filter()->implode(', '),
-        ])->filter()->implode(', ') ?: null;
+        // each part once: a customer who keys the whole address in the address box and fills the boxes too does not
+        // get "..., 43000 Kajang, 43000, Kajang" (full scan, 24 Dec 2026)
+        return \App\Support\AddressNames::line($destination['address'] ?? null, $destination['postcode'] ?? null, $destination['city'] ?? null, $destination['state'] ?? null) ?: null;
     }
 
     /**

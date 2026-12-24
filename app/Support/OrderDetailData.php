@@ -273,14 +273,18 @@ class OrderDetailData
                 'pickup' => ['title' => app(OrderListingData::class)->cityFromAddress($enquiry->pickup_address) ?? ($enquiry->branch?->name ?? 'Pickup'), 'sub' => $enquiry->pickup_address ?: '—'],
                 'destinations' => $destinations->map(fn (array $d, int $i) => [
                     'title' => trim(($d['city'] ?? $d['consignee_name'] ?? 'Area '.($i + 1)).(filled($d['drop_off_type'] ?? null) ? ' · '.(\App\Support\DropOffTypes::label((string) $d['drop_off_type'])) : '')),
-                    'sub' => collect([$d['consignee_name'] ?? null, $d['address'] ?? null, $d['postcode'] ?? null, $d['state'] ?? null])->filter()->implode(', ') ?: '—',
+                    'sub' => collect([$d['consignee_name'] ?? null, AddressNames::line($d['address'] ?? null, $d['postcode'] ?? null, null, $d['state'] ?? null)])->filter()->implode(', ') ?: '—',
                 ])->all(),
                 'items' => $items->map(fn (array $item) => [
                     'name' => trim(($item['item_name'] ?? '—').(filled($item['category'] ?? null) ? ' ('.$item['category'].')' : '')),
                     'qty' => collect([
                         QuantityLabel::format($item['quantity'] ?? 1, $item['uom'] ?? null),
-                        filled($item['weight'] ?? null) ? rtrim(rtrim(number_format((float) $item['weight'], 2, '.', ''), '0'), '.').' kg' : null,
-                        filled($item['dimensions'] ?? null) ? $item['dimensions'].' cm' : null,
+                        // a size or weight the item's name holds already is not written again, and "cm" once (full scan,
+                        // 24 Dec 2026: "40 × 30 × 20 cm cm")
+                        filled($item['weight'] ?? null) && ! ItemLabel::holds($item['item_name'] ?? null, '·'.rtrim(rtrim(number_format((float) $item['weight'], 2, '.', ''), '0'), '.').' kg')
+                            ? rtrim(rtrim(number_format((float) $item['weight'], 2, '.', ''), '0'), '.').' kg' : null,
+                        filled($item['dimensions'] ?? null) && ! ItemLabel::holds($item['item_name'] ?? null, (string) $item['dimensions'])
+                            ? preg_replace('/\s*cm\s*$/iu', '', (string) $item['dimensions']).' cm' : null,
                         // the customer's description of the item (it was "Special handling"); not repeated when it is the item's name
                         filled($item['description'] ?? null) && trim((string) $item['description']) !== trim((string) ($item['item_name'] ?? '')) ? $item['description'] : ($item['handling'] ?? null),
                     ])->filter()->implode(' · '),
@@ -381,11 +385,14 @@ class OrderDetailData
                 'consignee_pic' => $this->contactLine($order->consignee_pic_name, $order->consignee_pic_phone),
                 // the office's own remark of Create order (client, 18 Dec 2026: it showed nowhere after saving)
                 'admin_notes' => filled($order->admin_notes) ? trim((string) $order->admin_notes) : null,
+                // as the drop-off line (client, 24 Dec 2026): the consignor's name in the bold line behind the area,
+                // the address under it - "Pickup · Sungai Buloh · ACME INDUSTRIES" (the name stood in front of the address)
                 'pickup' => [
-                    'title' => $order->service_type === ServiceType::Store
+                    'title' => ($order->service_type === ServiceType::Store
                         ? 'Store · '.($order->store?->name ?? $order->storeBranch?->name ?? $order->fromLocation?->name ?? '—')
-                        : 'Pickup · '.($order->fromLocation?->name ?? app(OrderListingData::class)->cityFromAddress($order->pickup_location) ?? ($order->branch?->name ?? '—')),
-                    'sub' => trim(($order->consignor_name ?: ($order->portal_enquiry_id ? '—' : $order->customer?->company_name)).' · '.($order->pickup_location ?: ($order->customer_address ?: '—')), ' ·'),
+                        : 'Pickup · '.($order->fromLocation?->name ?? app(OrderListingData::class)->cityFromAddress($order->pickup_location) ?? ($order->branch?->name ?? '—')))
+                        .(filled($consignorName = $order->consignor_name ?: ($order->portal_enquiry_id ? null : $order->customer?->company_name)) ? ' · '.$consignorName : ''),
+                    'sub' => $order->pickup_location ?: ($order->customer_address ?: '—'),
                 ],
                 'dropoffs' => $destinations->map(function ($d) use ($types, $order) {
                     $type = $types->get($d->consignee_name)['drop_off_type'] ?? null;

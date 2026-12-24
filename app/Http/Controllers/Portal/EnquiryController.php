@@ -341,8 +341,8 @@ class EnquiryController extends Controller
         // a pickup address is kept as one line - street, postcode, city, state (as a saved pickup location reads) -
         // which is what the order, its CSN and the From area are made from; the boxes typed stay in the order form
         // (street / city / postcode / state) beside it
-        $oneLine = fn (?string $street, array $parts) => collect([$street, $parts['postcode'] ?? null, $parts['city'] ?? null, $parts['state'] ?? null])
-            ->map(fn ($part) => trim((string) $part, " \t\n\r,"))->filter()->implode(', ');
+        // each part once: the whole address keyed in the street box and the boxes filled too is not written twice
+        $oneLine = fn (?string $street, array $parts) => \App\Support\AddressNames::line($street, $parts['postcode'] ?? null, $parts['city'] ?? null, $parts['state'] ?? null);
 
         if (! $isStore) {
             $block['pickup_street'] = trim((string) ($block['pickup_address'] ?? ''));

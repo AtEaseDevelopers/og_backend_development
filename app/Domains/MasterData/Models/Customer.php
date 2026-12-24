@@ -160,7 +160,10 @@ class Customer extends Model
             ! $has($city, \App\Support\AddressNames::CITY) ? $clean($city) : null,
         ])));
 
-        return implode(', ', array_filter([$line, $town, ! $has($state, \App\Support\AddressNames::STATE) ? $clean($state) : null], fn ($part) => $part !== '' && $part !== null));
+        // behind a street written in capitals the town and state are in capitals too (client, 24 Dec 2026)
+        $case = fn (?string $part) => $part === null ? null : \App\Support\AddressNames::inCaseOf($line, $part);
+
+        return implode(', ', array_filter([$line, $case($town), ! $has($state, \App\Support\AddressNames::STATE) ? $case($clean($state)) : null], fn ($part) => $part !== '' && $part !== null));
     }
 
     /** The boxes of the billing address: as saved, else the whole line in the street box with the customer's postcode. */

@@ -23,6 +23,15 @@ class AddressNames
 
     public const STATE = 'state';
 
+    /** A word that, in front of a state's name, makes the name of a town: "Kuala Selangor", "Hulu Terengganu". */
+    private const TOWN_WORDS = ['kuala', 'hulu', 'ulu', 'kota', 'bandar', 'pekan', 'sungai', 'sg', 'pulau', 'tanjung', 'tg', 'bukit', 'bkt', 'teluk', 'kampung', 'kg', 'taman', 'tmn', 'jalan', 'jln', 'lorong', 'seri', 'sri', 'alor', 'batu', 'ayer', 'air', 'pasir', 'parit', 'simpang', 'pantai', 'padang', 'gunung', 'new', 'old', 'north', 'south', 'east', 'west', 'utara', 'selatan', 'timur', 'barat', 'baru', 'lama'];
+
+    /** Whether a text is the name of a state (an older spelling too). */
+    public static function isState(?string $text): bool
+    {
+        return in_array(MalaysiaStates::name($text), MalaysiaStates::ALL, true);
+    }
+
     public static function has(?string $address, ?string $part, string $kind): bool
     {
         $plain = fn (?string $text) => mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', (string) $text), " \t\n\r,"));
@@ -55,15 +64,112 @@ class AddressNames
             if (preg_match('/^\d{5}\s+(.+)$/u', $piece, $m)) {
                 $behind = $m[1];
 
-                if ($same($behind)
-                    || ($kind === self::CITY && str_starts_with($behind, $part.' '))
-                    || ($kind === self::STATE && str_ends_with($behind, ' '.$part))) {
+                if ($same($behind)) {
                     return true;
+                }
+
+                // the city: what follows it is a state ("Kajang Selangor"), not the rest of another town's name
+                if ($kind === self::CITY && str_starts_with($behind, $part.' ') && static::isState(mb_substr($behind, mb_strlen($part) + 1))) {
+                    return true;
+                }
+
+                // the state: not when it is the end of the town's own name (full scan, 24 Dec 2026: "20000 Kuala
+                // Terengganu" names the town, not the state - the state was left out)
+                if ($kind === self::STATE && str_ends_with($behind, ' '.$part)) {
+                    $before = explode(' ', trim(mb_substr($behind, 0, mb_strlen($behind) - mb_strlen($part))));
+
+                    if (! in_array(end($before), self::TOWN_WORDS, true)) {
+                        return true;
+                    }
                 }
             }
         }
 
         return false;
+    }
+
+    /**
+     * The postcode, city and state an address does not name yet; a part it names already, or an empty one, is null.
+     *
+     * @return array{postcode: ?string, city: ?string, state: ?string}
+     */
+    public static function fresh(?string $address, mixed $postcode, mixed $city, mixed $state): array
+    {
+        $parts = [self::POSTCODE => $postcode, self::CITY => $city, self::STATE => $state];
+
+        foreach ($parts as $kind => $part) {
+            $part = trim(is_scalar($part) ? (string) $part : '', " \t\n\r,");
+            $parts[$kind] = $part !== '' && ! static::has($address, $part, $kind) ? static::inCaseOf($address, $part) : null;
+        }
+
+        // an address that has its town behind its postcode is complete: the city kept beside it is the area of the
+        // price list then ("Mount Austin" for "..., 81100 JOHOR BAHRU"), not a second town to write behind it
+        // (client, 24 Dec 2026: CSN - "..., 81100 JOHOR BAHRU, Johor, Mount Austin")
+        if (static::hasTown($address)) {
+            $parts[self::CITY] = null;
+        }
+
+        return $parts;
+    }
+
+    /** Whether the address names a town behind its postcode: "81100 Johor Bahru", "81750, Masai" (not "43000 Selangor"). */
+    public static function hasTown(?string $address): bool
+    {
+        $state = fn (string $text) => in_array(MalaysiaStates::name($text), MalaysiaStates::ALL, true);
+        $pieces = array_values(array_filter(array_map(fn ($piece) => trim((string) preg_replace('/\s+/u', ' ', $piece)), preg_split('/[,\n]+/u', (string) $address) ?: []), fn ($piece) => $piece !== ''));
+
+        foreach ($pieces as $n => $piece) {
+            if (preg_match('/^\d{5}\s+(.+)$/u', $piece, $m) && ! $state($m[1])) {
+                return true;
+            }
+
+            if (preg_match('/^\d{5}$/', $piece) && isset($pieces[$n + 1]) && ! $state($pieces[$n + 1]) && ! preg_match('/\d/', $pieces[$n + 1])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the address is written in capitals: its street (what stands before the postcode, a state at its end
+     * aside) has letters and none of them small.
+     */
+    public static function isCapitals(?string $address): bool
+    {
+        $street = preg_split('/(?<!\d)\d{5}(?!\d)/u', (string) $address, 2)[0] ?? '';
+        $pieces = array_filter(preg_split('/[,\n]+/u', $street) ?: [], fn ($piece) => trim($piece) !== '' && ! in_array(MalaysiaStates::name(trim($piece)), MalaysiaStates::ALL, true));
+        $text = implode(' ', $pieces);
+
+        return (bool) preg_match('/\p{Lu}/u', $text) && ! preg_match('/\p{Ll}/u', $text);
+    }
+
+    /** A part to write behind an address, in capitals when the address is ("..., 47000 SUNGAI BULOH, SELANGOR"). */
+    public static function inCaseOf(?string $address, string $part): string
+    {
+        return static::isCapitals($address) ? mb_strtoupper($part) : $part;
+    }
+
+    /**
+     * An address written in capitals, wholly in capitals (client, 24 Dec 2026: CSN - "47000 SUNGAI BULOH, Selangor",
+     * the state came from the State list in its own spelling). An address not in capitals is left as it is.
+     */
+    public static function capitals(?string $address): string
+    {
+        return static::isCapitals($address) ? mb_strtoupper((string) $address) : (string) $address;
+    }
+
+    /**
+     * An address with its postcode, city and state behind it, each part once (client, 24 Dec 2026 - full scan): the
+     * address of an order holds them already ("5 Jalan Demo, 10050 George Town") and its record keeps them in their
+     * own columns too, so a plain join printed "..., 10050 George Town, 10050, George Town, Pulau Pinang". Every
+     * page that joins an address with its parts goes through here; a part the address does not name is still added.
+     */
+    public static function line(?string $address, mixed $postcode, mixed $city, mixed $state, string $glue = ', '): string
+    {
+        $address = trim((string) $address, " \t\n\r,");
+
+        return implode($glue, array_filter([$address, ...array_values(static::fresh($address, $postcode, $city, $state))], fn ($part) => $part !== null && $part !== ''));
     }
 
     /**

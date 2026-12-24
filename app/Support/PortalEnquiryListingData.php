@@ -493,12 +493,12 @@ class PortalEnquiryListingData
     /** @param  array<string, mixed>  $destination */
     private function formatAddress(array $destination): string
     {
+        // the postcode and state under the address, unless the address names them already (full scan, 24 Dec 2026)
+        $fresh = AddressNames::fresh($destination['address'] ?? null, $destination['postcode'] ?? null, null, $destination['state'] ?? null);
+
         return collect([
             $destination['address'] ?? null,
-            collect([
-                $destination['postcode'] ?? null,
-                $destination['state'] ?? null,
-            ])->filter()->implode(', '),
+            collect([$fresh['postcode'], $fresh['state']])->filter()->implode(', '),
         ])->filter()->implode("\n");
     }
 

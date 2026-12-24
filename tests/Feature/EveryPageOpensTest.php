@@ -56,6 +56,8 @@ class EveryPageOpensTest extends TestCase
 
         $this->assertGreaterThan(120, count($urls), 'the scan lost most of its pages');
         $this->assertNoCrash($urls);
+        // and no page writes a part of an address or an item twice (client, 24 Dec 2026 - full scan)
+        $this->assertSame([], $this->twice, implode("\n", $this->twice));
     }
 
     public function test_every_admin_list_and_menu_page_opens_for_every_role(): void
@@ -276,6 +278,35 @@ class EveryPageOpensTest extends TestCase
         return $urls;
     }
 
+    /** @var list<string> what a page wrote twice, by the page */
+    private array $twice = [];
+
+    /**
+     * What a page says twice in one text (client, 24 Dec 2026: an address with its postcode and town written again
+     * behind it, an item with its size behind its name again): the same postcode twice within a few words, the unit
+     * of a size twice ("cm cm"), the same size twice. Texts of different cells are apart and are not compared.
+     *
+     * @return list<string>
+     */
+    private function writtenTwice(string $html): array
+    {
+        $text = (string) preg_replace(['/<script\b.*?<\/script>/is', '/<style\b.*?<\/style>/is', '/<[^>]*>/s'], "\x1f", $html);
+        $text = html_entity_decode((string) preg_replace('/[ \t\r\n]+/', ' ', $text), ENT_QUOTES);
+        $found = [];
+
+        foreach ([
+            'postcode twice' => '/(?<!\d)(\d{5})(?!\d)[^\x1f\d]{0,30}(?<!\d)\1(?!\d)/u',
+            'unit twice' => '/\b(cm|kg)\s+\1\b/iu',
+            'size twice' => '/(L \d[\d.]* × W \d[\d.]* × H \d[\d.]*)[^\x1f]{0,40}\1/u',
+        ] as $what => $pattern) {
+            if (preg_match($pattern, $text, $m)) {
+                $found[] = $what.': '.mb_substr($m[0], 0, 80);
+            }
+        }
+
+        return $found;
+    }
+
     /** @param array<string, string> $urls */
     private function assertNoCrash(array $urls): void
     {
@@ -295,6 +326,12 @@ class EveryPageOpensTest extends TestCase
         foreach ($urls as $label => $url) {
             app()->instance('redirect', $this->redirector);
             $response = $this->get($url);
+
+            if ($response->getStatusCode() === 200 && str_contains((string) $response->headers->get('content-type'), 'text/html')) {
+                foreach ($this->writtenTwice((string) $response->getContent()) as $found) {
+                    $this->twice[] = "{$label} · {$url} · {$found}";
+                }
+            }
 
             if ($response->getStatusCode() >= 500) {
                 $e = $response->exception;

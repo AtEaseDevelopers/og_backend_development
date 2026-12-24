@@ -312,10 +312,10 @@ class CsnDocumentData
         // a part the street line names already is not printed again. Named = standing as a piece of its own (client,
         // 24 Dec 2026): "Taman Johor Jaya" does not name the state Johor - it was looked for anywhere in the line, so
         // the state was left off the print
-        $tail = collect([AddressNames::POSTCODE => $postcode, AddressNames::CITY => $city, AddressNames::STATE => $state])
-            ->map(fn ($v) => trim((string) $v))
+        // and an address that has its town behind its postcode gets no second one: the city kept on the CSN is the
+        // area of the price list then (client, 24 Dec 2026: "..., 81100 JOHOR BAHRU, Johor, Mount Austin")
+        $tail = collect(AddressNames::fresh($street, $postcode, $city, $state))
             ->filter()
-            ->reject(fn ($v, $kind) => $street !== '' && AddressNames::has($street, $v, $kind))
             ->unique(fn ($v) => mb_strtolower($v))
             ->implode(', ');
 

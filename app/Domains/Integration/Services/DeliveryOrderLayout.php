@@ -303,7 +303,9 @@ class DeliveryOrderLayout
         $nameAt = $names === [] ? 0 : array_key_first(array_filter($names, fn (string $text) => mb_strlen($text) === max(array_map('mb_strlen', $names))));
         $name = $kept[$nameAt] ?? '';
         unset($kept[$nameAt]);
-        $rest = array_values(array_filter($kept, fn (string $text) => $name === '' || mb_stripos($name, $text) === false));
+        // a line above the address that only repeats part of the name ("Vessel 300") is not kept. A line of the address
+        // itself always is (full scan, 24 Dec 2026): "Johor" under a name like "ACME JOHOR SDN BHD" was dropped
+        $rest = array_values(array_filter($kept, fn (string $text, int $n) => $name === '' || ! isset($leading[$n]) || mb_stripos($name, $text) === false, ARRAY_FILTER_USE_BOTH));
 
         return ['name' => $name, 'address' => implode(', ', $rest), 'phone' => $phone];
     }

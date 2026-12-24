@@ -32,8 +32,7 @@ class ItemLabel
             // a size that fits no band (Create order): the line is named by its product and size already, "Pallet ·
             // L 396.24 × W 91.44 × H 60.96 cm · 265 kg" - the size and weight are not written a second time behind
             // it (client, 24 Dec 2026: keyed in once, shown twice). Spaces aside: "L 100 – 150" / "L 100–150".
-            $tight = fn (string $text) => mb_strtolower((string) preg_replace('/\s+/u', '', $text));
-            $holds = fn (?string $part) => $part !== null && str_contains($tight($itemName), $tight($part));
+            $holds = fn (?string $part) => static::holds($itemName, $part);
 
             // not a size band: its name, with the size entered for it (a portal order's goods)
             return implode(' · ', array_filter([
@@ -44,6 +43,14 @@ class ItemLabel
         }
 
         return implode(' · ', array_filter([$band['base'], $dimensions !== '' ? $dimensions : null, $kg]));
+    }
+
+    /** Whether an item's name holds a text already (its size, its weight), spaces and capitals aside. */
+    public static function holds(?string $name, ?string $part): bool
+    {
+        $tight = fn (?string $text) => mb_strtolower((string) preg_replace('/\s+/u', '', (string) $text));
+
+        return $tight($part) !== '' && str_contains($tight($name), $tight($part));
     }
 
     /** The name of a QuotationLine / CsnLine (or any row with item_name, uom, dimensions and weight). */

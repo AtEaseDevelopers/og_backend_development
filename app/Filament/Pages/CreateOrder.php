@@ -3812,8 +3812,13 @@ class CreateOrder extends Page
         $town = implode(' ', array_filter([$fresh($postcode, \App\Support\AddressNames::POSTCODE) ? $postcode : '', $fresh($town, \App\Support\AddressNames::CITY) ? $town : '']));
         $stateName = (string) (\App\Support\MalaysiaStates::name(is_string($state) ? $state : null) ?? '');
         $tail = trim(implode(filled($city) ? ', ' : ' ', array_filter([$town, $fresh($stateName, \App\Support\AddressNames::STATE) ? $stateName : ''])));
+        // behind an address written in capitals the city and state are in capitals too (client, 24 Dec 2026:
+        // "..., 47000 SUNGAI BULOH, Selangor"); the State box reads it back in the list's spelling
+        $tail = \App\Support\AddressNames::inCaseOf($address, $tail);
 
-        if ($tail === '' || ($address !== '' && str_ends_with(mb_strtolower($address), mb_strtolower($tail)))) {
+        // the address ends with all of it already - as pieces of its own, not as the end of another name (full scan,
+        // 24 Dec 2026: "..., 45000 Kuala Selangor" ends with "Selangor" and the state was left out)
+        if ($tail === '' || ($address !== '' && preg_match('/(^|[,\n])\s*'.preg_quote($tail, '/').'$/iu', $address))) {
             return $address;
         }
 

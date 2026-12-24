@@ -243,13 +243,18 @@ class OrderFormOptions
 
     public static function formatAddress(CustomerAddress $address): string
     {
+        // each part once (full scan, 24 Dec 2026): a saved address that holds its postcode and city in the address
+        // text and in their own boxes was written "..., 80000 Johor Bahru, 80000, Johor Bahru, Johor"
         return trim(collect([
             $address->label,
-            $address->address,
-            $address->postcode,
-            $address->city,
-            $address->state,
+            AddressNames::line($address->address, $address->postcode, $address->city, $address->state),
         ])->filter()->implode(', '));
+    }
+
+    /** formatAddress() as it was before 24 Dec 2026 (every part joined): an order saved then still finds its saved address. */
+    private static function formatAddressAsBefore(CustomerAddress $address): string
+    {
+        return trim(collect([$address->label, $address->address, $address->postcode, $address->city, $address->state])->filter()->implode(', '));
     }
 
     /** Pickup location picker value for "type a new address" (saved addresses use their id). */
@@ -269,7 +274,7 @@ class OrderFormOptions
 
         if ($customerId) {
             $match = CustomerAddress::query()->where('customer_id', $customerId)->get()
-                ->first(fn (CustomerAddress $address) => static::formatAddress($address) === $text);
+                ->first(fn (CustomerAddress $address) => in_array($text, [static::formatAddress($address), static::formatAddressAsBefore($address)], true));
 
             if ($match) {
                 return (string) $match->id;
