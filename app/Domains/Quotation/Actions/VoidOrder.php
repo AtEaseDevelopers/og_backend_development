@@ -70,11 +70,12 @@ class VoidOrder
             // its own choice (client, via user 14 Dec 2026): Yes = a draft Refund Note for what was paid; No = what was
             // paid is the customer's extra money for another order
             // not on a credit term order (user, 19 Dec 2026): nothing was paid up front, so the window offers the
-            // Goods Return Slip and the cancellation fee only
+            // Goods Return Slip and the cancellation fee only. A COD order is as a term order here (end user via user,
+            // 25 Dec 2026): it is not paid up front either
             \Filament\Forms\Components\Toggle::make('refund_note')
                 ->label('Create refund note?')
                 ->default(false)
-                ->visible(! $order || $order->orderType() !== \App\Enums\OrderType::Term),
+                ->visible(! $order || static::paidUpFront($order->orderType())),
             // the goods go back to the customer (user, 19 Dec 2026: the Goods Return Slip is made here): one slip per
             // CSN of the order, for all its goods not returned yet; the CSN shows it ("Returned to customer"). On a
             // Cash / COD order it is also shown on the order's Refund Note and printed on it
@@ -98,6 +99,16 @@ class VoidOrder
                 ->required()
                 ->visible(fn (\Filament\Forms\Get $get): bool => (bool) $get('charge')),
         ];
+    }
+
+    /**
+     * Paid before the goods move: a Cash order. COD and Term are not, so their void asks no "Create refund note?"
+     * and a Goods Return Slip made on their CSN asks no void questions (a refund, when one is due, is made on
+     * Billing > Refund Notes).
+     */
+    public static function paidUpFront(?\App\Enums\OrderType $type): bool
+    {
+        return ! in_array($type, [\App\Enums\OrderType::Term, \App\Enums\OrderType::Cod], true);
     }
 
     /** The amount to charge from the window's data; null when the customer is not charged. */

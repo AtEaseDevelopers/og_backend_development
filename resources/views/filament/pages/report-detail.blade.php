@@ -48,7 +48,16 @@
             </div>
         </x-filament::section>
     @else
-        <div>
+        @if ($this->report === 'cash_bill_closing')
+            {{-- eleven columns (user, 25 Dec 2026): less space between them, so the table needs no sideways scroll --}}
+            <style>
+                .rd-closing .fi-ta-header-cell { padding-left: .375rem; padding-right: .375rem; }
+                .rd-closing .fi-ta-cell .fi-ta-text { padding-left: .375rem; padding-right: .375rem; }
+                .rd-closing .fi-ta-header-cell:first-child, .rd-closing .fi-ta-cell:first-child .fi-ta-text { padding-left: 1rem; }
+                .rd-closing .fi-ta-header-cell:last-child, .rd-closing .fi-ta-cell:last-child .fi-ta-text { padding-right: 1rem; }
+            </style>
+        @endif
+        <div @class(['rd-closing' => $this->report === 'cash_bill_closing'])>
             {{ $this->table }}
         </div>
     @endif

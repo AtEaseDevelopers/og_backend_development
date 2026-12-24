@@ -27,9 +27,10 @@ class ViewConsignmentNote extends ViewRecord
      * whole CSN in view, not on Dispatch > Subsheets.
      */
     /**
-     * The questions of a Cash / COD return on the Goods Return Slip window: Create credit note?, Create refund note?,
-     * Charge a cancellation fee? - the Void order window's own fields. None for a credit term CSN (the slip only:
-     * Accounts void the order with the cancellation charge afterwards), or when the order cannot be voided.
+     * The questions of a Cash return on the Goods Return Slip window: Create credit note?, Create refund note?,
+     * Charge a cancellation fee? - the Void order window's own fields. None for a credit term or a COD CSN (the slip
+     * only: the order is voided afterwards with the cancellation charge; COD as term, end user via user 25 Dec 2026),
+     * or when the order cannot be voided.
      *
      * @return list<\Filament\Forms\Components\Component>
      */
@@ -37,7 +38,7 @@ class ViewConsignmentNote extends ViewRecord
     {
         $order = $csn->quotation;
 
-        if (! $order || $csn->order_type === \App\Enums\OrderType::Term || ! \App\Domains\Quotation\Actions\VoidOrder::allowed($order, auth()->user())) {
+        if (! $order || ! \App\Domains\Quotation\Actions\VoidOrder::paidUpFront($csn->order_type) || ! \App\Domains\Quotation\Actions\VoidOrder::allowed($order, auth()->user())) {
             return [];
         }
 

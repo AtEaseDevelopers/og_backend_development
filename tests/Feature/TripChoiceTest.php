@@ -65,6 +65,8 @@ class TripChoiceTest extends TestCase
 
         // the CSN page and the list show the trip
         $this->assertStringContainsString($trip2->tripLabel().' ', (string) app(\App\Support\CsnViewData::class)->for($csn->fresh())['delivery'][0]['job_sheet']);
+        // and the job is a link to its page in Job Management (user, 25 Dec 2026)
+        $this->assertStringEndsWith('/job-sheets/'.$trip2->id, (string) app(\App\Support\CsnViewData::class)->for($csn->fresh())['delivery'][0]['job_url']);
         // a Pickup order: its pickup task may go on the lorry that already carries the CSN (user, 28 Nov 2026)
         $records = app(CreateAdminOrder::class)->execute(['customer_id' => $customer->id, 'salesperson_id' => $sales->id, 'pairs' => [['service_type' => 'pickup'] + $pair]], $admin, $kl, $company)['orders'];
         app(ExpressCounterOrder::class)->execute($records, $admin);

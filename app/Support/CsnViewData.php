@@ -229,11 +229,26 @@ class CsnViewData
                     'attendant_phone' => $driver?->attendant_phone,
                     // the job with its trip, e.g. "KL0063 · Trip 2 · 26/11/2026" (user, 26 Nov 2026)
                     'job_sheet' => $do->jobSheet ? trim($do->jobSheet->number.' · '.$do->jobSheet->tripLabel().($do->jobSheet->operating_date ? ' · '.$do->jobSheet->operating_date->format('d/m/Y') : '')) : null,
+                    // the job opens in Job Management from here (user, 25 Dec 2026)
+                    'job_url' => $this->jobUrl($do->jobSheet),
                     'status' => $do->status instanceof \BackedEnum ? (method_exists($do->status, 'getLabel') ? $do->status->getLabel() : $do->status->value) : ucfirst((string) $do->status),
                 ];
             })
             ->values()
             ->all();
+    }
+
+    /** The job's page in Job Management; none when this user may not open Job Management or the job's branch. */
+    private function jobUrl(?\App\Domains\Dispatch\Models\JobSheet $job): ?string
+    {
+        $user = auth()->user();
+        $company = $job?->company;
+
+        if (! $job || ! $user || ! $company || ! Permissions::screen(JobSheetResource::class) || ! $user->canAccessTenant($company)) {
+            return null;
+        }
+
+        return JobSheetResource::getUrl('view', ['record' => $job], true, null, $company);
     }
 
     /**

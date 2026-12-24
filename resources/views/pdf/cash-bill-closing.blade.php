@@ -44,18 +44,18 @@
     <table class="rows">
         <thead>
             <tr>
+                {{-- the columns the accounts team asked for, and no other (user, 25 Dec 2026) --}}
+                <th>Issue Date</th>
+                <th>Issue Time</th>
                 <th>CB No.</th>
-                <th>CB Date</th>
                 <th>CSN No.</th>
-                <th>D/O No.</th>
-                <th>Paid by</th>
-                <th>Rec. Date &amp; Time</th>
-                <th>Customer</th>
-                <th>Name of Customer</th>
-                <th class="right">Sub Total</th>
+                <th>DO No.</th>
+                <th>Payment Method</th>
+                <th>Billing Customer Name</th>
+                <th class="right">Transport Charges</th>
                 <th class="right">SST</th>
-                <th class="right">RD</th>
-                <th class="right">Received</th>
+                <th class="right">Rounding</th>
+                <th class="right">Total</th>
             </tr>
         </thead>
         <tbody>
@@ -63,29 +63,28 @@
                 @foreach ($payments as $payment)
                     @php
                         $bill = \App\Filament\Pages\ReportDetail::billOf($payment);
-                        $csns = collect(\App\Filament\Pages\ReportDetail::csnLines($payment))->map(fn ($line) => explode(' / ', $line, 2));
+                        $csns = collect(\App\Filament\Pages\ReportDetail::csnPairs($payment));
                     @endphp
                     <tr>
-                        <td>{{ $bill?->number ?? '—' }}</td>
                         <td>{{ $bill?->invoice_date?->format('d/m/Y') }}</td>
+                        <td>{{ $bill?->created_at?->format('H:i') }}</td>
+                        <td>{{ $bill?->number ?? '—' }}</td>
                         <td>{!! $csns->map(fn ($c) => e($c[0]))->implode('<br>') ?: '—' !!}</td>
-                        <td>{!! $csns->map(fn ($c) => e($c[1] ?? '-'))->implode('<br>') !!}</td>
-                        <td>{{ \App\Enums\PaymentMethod::tryFrom((string) $payment->method)?->getLabel() ?? $payment->method }}@if (filled($payment->reference))<br>{{ $payment->reference }}@endif</td>
-                        <td>{{ $payment->created_at?->format('d/m/Y H:i') }}</td>
-                        <td>{{ $payment->customer?->code }}</td>
+                        <td>{!! $csns->map(fn ($c) => e($c[1]))->implode('<br>') !!}</td>
+                        <td>{{ \App\Enums\PaymentMethod::tryFrom((string) $payment->method)?->getLabel() ?? $payment->method }}</td>
                         <td>{{ $payment->customer?->company_name }}</td>
                         <td class="right">{{ number_format((float) $bill?->subtotal, 2) }}</td>
                         <td class="right">{{ number_format((float) $bill?->tax_amount, 2) }}</td>
-                        <td class="right">{{ (float) $bill?->rounding_amount != 0.0 ? number_format((float) $bill->rounding_amount, 2) : '' }}</td>
+                        <td class="right">{{ number_format((float) $bill?->rounding_amount, 2) }}</td>
                         <td class="right">{{ number_format((float) $payment->amount, 2) }}</td>
                     </tr>
                 @endforeach
                 <tr class="day">
-                    <td colspan="11" class="right">Total received {{ $day }} ({{ $payments->count() }})</td>
+                    <td colspan="10" class="right">Total received {{ $day }} ({{ $payments->count() }})</td>
                     <td class="right">{{ number_format((float) $payments->sum('amount'), 2) }}</td>
                 </tr>
             @empty
-                <tr><td colspan="12">No Cash Bill payment received.</td></tr>
+                <tr><td colspan="11">No Cash Bill payment received.</td></tr>
             @endforelse
         </tbody>
     </table>

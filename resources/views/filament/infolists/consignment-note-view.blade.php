@@ -23,6 +23,9 @@
     /* the driver and the attendant a bit bigger than the rest of the row (user, 2 Dec 2026) */
     .fi-resource-consignment-notes.fi-resource-view-record-page .csn-view .csn-table td.csn-people { font-size: 1.05rem; font-weight: 600; }
     .fi-resource-consignment-notes.fi-resource-view-record-page .csn-view .csn-table td.csn-people .csn-label { font-size: .95rem; }
+    /* the job is a link to Job Management (user, 25 Dec 2026): shown as a link, so it is seen that it can be clicked */
+    .csn-view a.csn-job-link { color: rgb(37 99 235); text-decoration: underline; text-underline-offset: 2px; }
+    .dark .csn-view a.csn-job-link { color: rgb(96 165 250); }
 </style>
 <div class="csn-view space-y-4 text-sm">
     <div class="csn-card csn-card-compact">
@@ -99,7 +102,7 @@
                                 <td class="font-semibold">{{ $display($row['lorry']) }}</td>
                                 <td class="csn-people"><x-filament::icon icon="heroicon-m-user" class="csn-ico" />{{ $display($row['driver']) }}@if (filled($row['driver_phone']))<div class="csn-label" style="text-transform:none">{{ $row['driver_phone'] }}</div>@endif</td>
                                 <td class="csn-people"><x-filament::icon icon="heroicon-m-user-plus" class="csn-ico" />{{ $display($row['attendant']) }}@if (filled($row['attendant_phone']))<div class="csn-label" style="text-transform:none">{{ $row['attendant_phone'] }}</div>@endif</td>
-                                <td>{{ $display($row['job_sheet']) }}</td>
+                                <td>@if (filled($row['job_url'] ?? null) && filled($row['job_sheet']))<a href="{{ $row['job_url'] }}" class="csn-job-link">{{ $row['job_sheet'] }}</a>@else{{ $display($row['job_sheet']) }}@endif</td>
                                 <td>{{ $display($row['status']) }}</td>
                             </tr>
                         @endforeach

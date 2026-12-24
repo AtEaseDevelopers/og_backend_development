@@ -17,6 +17,7 @@
         .og-set-num { width: 7rem; padding: .3rem .5rem; border-radius: .4rem; border: 1px solid rgba(128, 128, 128, .45); background: transparent; text-align: right; }
         .og-set-sel { padding: .3rem 1.8rem .3rem .5rem; border-radius: .4rem; border: 1px solid rgba(128, 128, 128, .45); background-color: transparent; }
         .dark .og-set-sel option { background: #18181b; }
+        .og-set-pw { width: 13rem; max-width: 100%; padding: .3rem .5rem; border-radius: .4rem; border: 1px solid rgba(128, 128, 128, .45); background: transparent; }
         .og-set-sub { display: block; font-size: .75rem; opacity: .7; }
         .og-lock-cell { min-width: 4.6rem; padding: .3rem .5rem; border-radius: .4rem; font-weight: 600; font-size: .8rem; border: 1px solid rgba(128, 128, 128, .35); }
         .og-lock-cell.closed { background: #dc2626; border-color: #dc2626; color: #fff; }
@@ -59,7 +60,12 @@
                                     @forelse ($row['counters'] as $counter)
                                         <div style="display:flex;align-items:center;gap:.4rem;margin:.15rem 0">
                                             @if ($counter['label'] !== '')<span style="min-width:2rem">{{ $counter['label'] }}</span>@endif
-                                            <input type="number" min="1" step="1" class="og-set-num" wire:model.live.debounce.400ms="nextNumbers.{{ $counter['input'] }}">
+                                            {{-- keyed in for a Credit Note and a Debit Note only (client, 25 Dec 2026); the others are shown --}}
+                                            @if ($row['next_editable'])
+                                                <input type="number" min="1" step="1" class="og-set-num" wire:model.live.debounce.400ms="nextNumbers.{{ $counter['input'] }}">
+                                            @else
+                                                <span>{{ $counter['next'] }}</span>
+                                            @endif
                                         </div>
                                     @empty
                                         <span style="opacity:.6">{{ $row['fixed'] ? '—' : '1' }}</span>
@@ -112,11 +118,35 @@
                             <option value="{{ sprintf('%02d', $m) }}">{{ \Illuminate\Support\Carbon::create(2000, $m, 1)->format('F') }}</option>
                         @endfor
                     </select>
-                    <x-filament::button color="danger" size="sm" wire:click="saveHardLock" wire:confirm="Months up to this one are closed for good and can never be opened again. Set the hard lock?">Set hard lock</x-filament::button>
+                    @if ($this->hasHardPassword() && ! $hardChange)
+                        {{-- set, moved or removed with her own password, apart from the sign-in one (client, 25 Dec 2026) --}}
+                        <input type="password" class="og-set-pw" wire:model="hardPassword" placeholder="Hard lock password" aria-label="Hard lock password" autocomplete="off">
+                        <x-filament::button color="gray" size="sm" wire:click="toggleHardChange">Change password</x-filament::button>
+                        @if ($hardNow)
+                            <x-filament::button color="gray" size="sm" wire:click="removeHardLock" wire:confirm="Every hard locked month opens again and shows on this page. Remove the hard lock?">Remove hard lock</x-filament::button>
+                        @endif
+                        <x-filament::button color="danger" size="sm" wire:click="saveHardLock" wire:confirm="Every month up to this one is closed for every document. Set the hard lock?">Set hard lock</x-filament::button>
+                    @endif
                 @else
                     <span>{{ $hardNow ? \Illuminate\Support\Carbon::parse($hardNow.'-01')->format('F Y') : '—' }}</span>
                 @endif
             </div>
+            @if ($mayHard && (! $this->hasHardPassword() || $hardChange))
+                <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-top:.7rem">
+                    <strong>Hard lock password</strong>
+                    @if ($this->hasHardPassword())
+                        <input type="password" class="og-set-pw" wire:model="hardPassword" placeholder="Current hard lock password" aria-label="Current hard lock password" autocomplete="off">
+                    @else
+                        <input type="password" class="og-set-pw" wire:model="hardSignIn" placeholder="Your sign-in password" aria-label="Your sign-in password" autocomplete="off">
+                    @endif
+                    <input type="password" class="og-set-pw" wire:model="hardNew" placeholder="New hard lock password" aria-label="New hard lock password" autocomplete="new-password">
+                    <input type="password" class="og-set-pw" wire:model="hardRepeat" placeholder="New password again" aria-label="New password again" autocomplete="new-password">
+                    @if ($this->hasHardPassword())
+                        <x-filament::button color="gray" size="sm" wire:click="toggleHardChange">Cancel</x-filament::button>
+                    @endif
+                    <x-filament::button size="sm" wire:click="saveHardPassword">Save password</x-filament::button>
+                </div>
+            @endif
         </x-filament::section>
 
         <x-filament::section>

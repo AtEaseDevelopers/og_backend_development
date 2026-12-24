@@ -59,6 +59,12 @@ class DocumentNumberingService
         'DN' => ['DN', false, 'ym', 5],
     ];
 
+    /**
+     * The documents whose Next number may be keyed in on Settings (client's answer to proposal no. 26, via user
+     * 25 Dec 2026: "only allow next number settings for CN & DN"); every other document's is shown only.
+     */
+    public const NEXT_EDITABLE = ['CN', 'DN'];
+
     /** The counters that never restart (one row per company and type, this period value). */
     public const RUNNING = 'all';
 
@@ -268,6 +274,11 @@ class DocumentNumberingService
             ->where(fn ($q) => $q->where('document_type', $type)->orWhere('document_type', 'like', $type.':%'))
             ->where(fn ($q) => $q->where('period', self::RUNNING)->orWhere('period', $period))
             ->pluck('document_type')->unique()->sort()->values();
+
+        // a Credit / Debit Note not issued yet still has its Next number box (it starts at 1)
+        if ($keys->isEmpty() && in_array($type, self::NEXT_EDITABLE, true) && ! (self::FORMATS[$type][1] ?? true)) {
+            $keys = collect([$type]);
+        }
 
         return $keys->map(function (string $key) use ($branchId, $type, $monthly, $period): array {
             $code = str_contains($key, ':') ? substr($key, strpos($key, ':') + 1) : '';

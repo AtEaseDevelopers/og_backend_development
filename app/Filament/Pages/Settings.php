@@ -10,6 +10,8 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Url;
 use Throwable;
 
@@ -17,7 +19,7 @@ use Throwable;
  * Settings (client's no. 26, via user 22 Dec 2026; a card of Master Data > System Settings): everything on one page, as the
  * old system's Setup and Period Maintenance. Document Numbering - how each document's number counts (Number = keeps
  * growing, Month = restarts every month), its next number, and whether it goes to AutoCount. Period Lock - each
- * month Open or Close for each document, and the hard lock.
+ * month Open or Close for each document, and the hard lock (set, moved or removed with the hard lock password).
  */
 class Settings extends Page
 {
@@ -46,6 +48,18 @@ class Settings extends Page
     public string $hardYear = '';
 
     public string $hardMonth = '';
+
+    /** The hard lock password keyed in to set, move or remove the hard lock (cleared after every use). */
+    public string $hardPassword = '';
+
+    /** Making or changing the hard lock password: the new one twice, and the sign-in password the first time. */
+    public string $hardNew = '';
+
+    public string $hardRepeat = '';
+
+    public string $hardSignIn = '';
+
+    public bool $hardChange = false;
 
     public static function canAccess(): bool
     {
@@ -127,7 +141,7 @@ class Settings extends Page
 
             if ($own && $chosen !== $saved) {
                 $next = (int) (collect($service->counters($branchId, $type, $chosen))->firstWhere('key', $own['key'])['next'] ?? 1);
-            } elseif ($own && ctype_digit($typed = trim((string) ($this->nextNumbers[$own['input']] ?? ''))) && (int) $typed > $next) {
+            } elseif ($own && in_array($type, DocumentNumberingService::NEXT_EDITABLE, true) && ctype_digit($typed = trim((string) ($this->nextNumbers[$own['input']] ?? ''))) && (int) $typed > $next) {
                 $next = (int) $typed;
             }
 
@@ -138,6 +152,8 @@ class Settings extends Page
                 // the job number always restarts every month (client, 8 Dec 2026)
                 'fixed' => $type === 'JS',
                 'linked' => in_array($type, DocumentNumberingService::LINKED, true),
+                // only a Credit Note's and a Debit Note's next number is keyed in (client, 25 Dec 2026)
+                'next_editable' => in_array($type, DocumentNumberingService::NEXT_EDITABLE, true),
                 // of the company's own code when it has a counter, else of the first one
                 'sample' => static::sample($type, $sampleCode, $next),
                 // Month: the first number of next month
@@ -188,7 +204,7 @@ class Settings extends Page
                     );
 
                     // a next number keyed in belongs to the method it was shown for
-                    if ($type === 'JS' || $method !== $before) {
+                    if ($type === 'JS' || $method !== $before || ! in_array($type, DocumentNumberingService::NEXT_EDITABLE, true)) {
                         continue;
                     }
 
@@ -276,6 +292,114 @@ class Settings extends Page
         activity('settings')->causedBy(auth()->user())->withProperties(['year' => $year, 'month' => $month])->log($close ? 'Period closed (all documents)' : 'Period opened (all documents)');
     }
 
+    // ---- Hard lock: one person, with a password of her own (client, 25 Dec 2026) ----
+
+    public function hasHardPassword(): bool
+    {
+        return filled(auth()->user()?->hard_lock_password);
+    }
+
+    public function toggleHardChange(): void
+    {
+        abort_unless(Permissions::allows('settings.hard_lock'), 403);
+        $this->hardChange = ! $this->hardChange;
+        $this->reset('hardPassword', 'hardNew', 'hardRepeat', 'hardSignIn');
+    }
+
+    /**
+     * The hard lock password: made the first time with the sign-in password, changed later with the hard lock
+     * password itself. It may not be the sign-in password.
+     */
+    public function saveHardPassword(): void
+    {
+        abort_unless(Permissions::allows('settings.hard_lock'), 403);
+        $user = auth()->user();
+        [$current, $new, $repeat, $signIn] = [$this->hardPassword, $this->hardNew, $this->hardRepeat, $this->hardSignIn];
+        $this->reset('hardPassword', 'hardNew', 'hardRepeat', 'hardSignIn');
+
+        if ($this->tooManyHardTries()) {
+            return;
+        }
+
+        $known = $this->hasHardPassword() ? Hash::check($current, (string) $user->hard_lock_password) : Hash::check($signIn, (string) $user->password);
+
+        if (! $known) {
+            RateLimiter::hit($this->hardTriesKey(), 600);
+            Notification::make()->title($this->hasHardPassword() ? 'The hard lock password is not correct.' : 'The sign-in password is not correct.')->danger()->send();
+
+            return;
+        }
+
+        $problem = match (true) {
+            mb_strlen($new) < 6 => 'The hard lock password needs 6 characters or more.',
+            $new !== $repeat => 'The two new passwords are not the same.',
+            Hash::check($new, (string) $user->password) => 'The hard lock password must not be the sign-in password.',
+            default => null,
+        };
+
+        if ($problem) {
+            Notification::make()->title($problem)->danger()->send();
+
+            return;
+        }
+
+        RateLimiter::clear($this->hardTriesKey());
+        $user->forceFill(['hard_lock_password' => Hash::make($new)])->saveQuietly();
+        $this->hardChange = false;
+        activity('settings')->causedBy($user)->log('Hard lock password saved');
+        Notification::make()->title('Hard lock password saved')->success()->send();
+    }
+
+    private function hardTriesKey(): string
+    {
+        return 'hard-lock:'.auth()->id();
+    }
+
+    private function tooManyHardTries(): bool
+    {
+        if (! RateLimiter::tooManyAttempts($this->hardTriesKey(), 5)) {
+            return false;
+        }
+
+        Notification::make()->title('Too many wrong passwords. Try again in '.(int) ceil(RateLimiter::availableIn($this->hardTriesKey()) / 60).' minutes.')->danger()->send();
+
+        return true;
+    }
+
+    /** The hard lock password just keyed in is the user's own; a wrong one is told and counted. */
+    private function hardPasswordGiven(): bool
+    {
+        $given = $this->hardPassword;
+        $this->reset('hardPassword');
+
+        if (! $this->hasHardPassword()) {
+            Notification::make()->title('Make your hard lock password first.')->danger()->send();
+
+            return false;
+        }
+
+        if ($this->tooManyHardTries()) {
+            return false;
+        }
+
+        if (! Hash::check($given, (string) auth()->user()->hard_lock_password)) {
+            RateLimiter::hit($this->hardTriesKey(), 600);
+            Notification::make()->title('The hard lock password is not correct.')->danger()->send();
+
+            return false;
+        }
+
+        RateLimiter::clear($this->hardTriesKey());
+
+        return true;
+    }
+
+    private function hardBack(): void
+    {
+        [$this->hardYear, $this->hardMonth] = array_pad(explode('-', (string) PeriodLock::hardUntil(CurrentCompany::id())), 2, '');
+    }
+
+    /** Set the hard lock, or move it (forward closes more months, back opens some again). */
     public function saveHardLock(): void
     {
         abort_unless(Permissions::allows('settings.hard_lock'), 403);
@@ -284,30 +408,55 @@ class Settings extends Page
         $month = (int) $this->hardMonth;
 
         if (! $companyId || $year < 2000 || $year > 2100 || $month < 1 || $month > 12) {
+            $this->reset('hardPassword');
             Notification::make()->title('Choose the year and the month of the hard lock.')->danger()->send();
 
             return;
         }
 
         $new = sprintf('%04d-%02d', $year, $month);
-        $now = PeriodLock::hardUntil($companyId);
-
-        if ($now !== null && $new < $now) {
-            Notification::make()->title('The hard lock cannot move back: it is '.Carbon::parse($now.'-01')->format('F Y').' now.')->danger()->send();
-            [$this->hardYear, $this->hardMonth] = explode('-', $now);
-
-            return;
-        }
 
         if ($new >= now()->format('Y-m')) {
+            $this->reset('hardPassword');
+            $this->hardBack();
             Notification::make()->title('The hard lock must be a month before this month.')->danger()->send();
 
             return;
         }
 
+        if (! $this->hardPasswordGiven()) {
+            $this->hardBack();
+
+            return;
+        }
+
+        $before = PeriodLock::hardUntil($companyId);
         PeriodLock::setHard($companyId, $year, $month, auth()->id());
         $this->hardMonth = sprintf('%02d', $month);
-        activity('settings')->causedBy(auth()->user())->withProperties(['until' => $new])->log('Hard lock set');
+        activity('settings')->causedBy(auth()->user())->withProperties(['until' => $new, 'before' => $before])->log($before !== null && $new < $before ? 'Hard lock moved back' : 'Hard lock set');
         Notification::make()->title('Hard lock set until '.Carbon::parse($new.'-01')->format('F Y'))->success()->send();
+    }
+
+    /** Open the hard lock: no month is hard locked; the months show on the page again, each as it was left. */
+    public function removeHardLock(): void
+    {
+        abort_unless(Permissions::allows('settings.hard_lock'), 403);
+        $companyId = (int) CurrentCompany::id();
+        $before = PeriodLock::hardUntil($companyId);
+
+        if (! $companyId || $before === null) {
+            $this->reset('hardPassword');
+
+            return;
+        }
+
+        if (! $this->hardPasswordGiven()) {
+            return;
+        }
+
+        PeriodLock::clearHard($companyId);
+        $this->hardBack();
+        activity('settings')->causedBy(auth()->user())->withProperties(['before' => $before])->log('Hard lock removed');
+        Notification::make()->title('Hard lock removed')->success()->send();
     }
 }

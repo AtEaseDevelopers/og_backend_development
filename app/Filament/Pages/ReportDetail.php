@@ -201,25 +201,30 @@ class ReportDetail extends Page implements HasForms, HasTable
     protected function reportColumns(): array
     {
         return match ($this->report) {
+            // the columns the accounts team asked for, and no other (user, 25 Dec 2026)
             'cash_bill_closing' => [
-                Tables\Columns\TextColumn::make('bill')->label('Cash Bill')
-                    ->state(fn (Payment $record) => static::billOf($record)?->number)
-                    ->description(fn (Payment $record) => static::billOf($record)?->invoice_date?->format('d/m/Y')),
-                Tables\Columns\TextColumn::make('csns')->label('CSN / DO no.')
-                    ->state(fn (Payment $record) => static::csnLines($record))
+                Tables\Columns\TextColumn::make('issue_date')->label('Issue Date')->wrapHeader()
+                    ->state(fn (Payment $record) => static::billOf($record)?->invoice_date?->format('d/m/Y')),
+                Tables\Columns\TextColumn::make('issue_time')->label('Issue Time')->wrapHeader()
+                    ->state(fn (Payment $record) => static::billOf($record)?->created_at?->format('H:i')),
+                Tables\Columns\TextColumn::make('bill')->label('CB No.')
+                    ->state(fn (Payment $record) => static::billOf($record)?->number),
+                Tables\Columns\TextColumn::make('csns')->label('CSN No.')
+                    ->state(fn (Payment $record) => array_column(static::csnPairs($record), 0))
                     ->listWithLineBreaks(),
-                Tables\Columns\TextColumn::make('method')->label('Paid by')
-                    ->formatStateUsing(fn ($state) => \App\Enums\PaymentMethod::tryFrom((string) $state)?->getLabel() ?? $state)
-                    ->description(fn (Payment $record) => $record->reference),
-                Tables\Columns\TextColumn::make('created_at')->label('Received')->dateTime('d/m/Y H:i'),
-                Tables\Columns\TextColumn::make('customer.code')->label('Customer')
-                    ->description(fn (Payment $record) => $record->customer?->company_name)
-                    ->wrap(),
-                Tables\Columns\TextColumn::make('sub_total')->label('Sub total')->alignEnd()
+                Tables\Columns\TextColumn::make('dos')->label('DO No.')
+                    ->state(fn (Payment $record) => array_column(static::csnPairs($record), 1))
+                    ->listWithLineBreaks(),
+                Tables\Columns\TextColumn::make('method')->label('Payment Method')->wrapHeader()->wrap()
+                    ->formatStateUsing(fn ($state) => \App\Enums\PaymentMethod::tryFrom((string) $state)?->getLabel() ?? $state),
+                Tables\Columns\TextColumn::make('customer.company_name')->label('Billing Customer Name')->wrapHeader()->wrap(),
+                Tables\Columns\TextColumn::make('sub_total')->label('Transport Charges')->wrapHeader()->alignEnd()
                     ->state(fn (Payment $record) => number_format((float) static::billOf($record)?->subtotal, 2)),
                 Tables\Columns\TextColumn::make('sst')->label('SST')->alignEnd()
                     ->state(fn (Payment $record) => number_format((float) static::billOf($record)?->tax_amount, 2)),
-                Tables\Columns\TextColumn::make('amount')->label('Received (RM)')->alignEnd()
+                Tables\Columns\TextColumn::make('rounding')->label('Rounding')->alignEnd()
+                    ->state(fn (Payment $record) => number_format((float) static::billOf($record)?->rounding_amount, 2)),
+                Tables\Columns\TextColumn::make('amount')->label('Total')->alignEnd()
                     ->formatStateUsing(fn ($state) => number_format((float) $state, 2)),
             ],
             'total_cash_receipt' => [Tables\Columns\TextColumn::make('id')],
@@ -437,6 +442,16 @@ class ReportDetail extends Page implements HasForms, HasTable
      */
     public static function csnLines(Payment $payment): array
     {
+        return array_map(fn (array $pair) => $pair[0].($pair[1] !== '-' ? ' / '.$pair[1] : ''), static::csnPairs($payment));
+    }
+
+    /**
+     * The bill's CSNs, each as [CSN no., DO no.] ("-" when the CSN has no DO no.), so the two are columns of their own.
+     *
+     * @return list<array{0: string, 1: string}>
+     */
+    public static function csnPairs(Payment $payment): array
+    {
         $bill = static::billOf($payment);
 
         return collect([$bill?->consignmentNote])
@@ -444,7 +459,7 @@ class ReportDetail extends Page implements HasForms, HasTable
             ->merge($bill?->quotations->flatMap->consignmentNotes ?? [])
             ->filter()
             ->unique('id')
-            ->map(fn ($csn) => $csn->number.(filled($csn->do_number) ? ' / '.$csn->do_number : ''))
+            ->map(fn ($csn) => [(string) $csn->number, filled($csn->do_number) ? (string) $csn->do_number : '-'])
             ->values()
             ->all();
     }
@@ -563,19 +578,17 @@ class ReportDetail extends Page implements HasForms, HasTable
     {
         return match ($report) {
             'cash_bill_closing' => [
-                'cash_bill' => static::billOf($row)?->number,
-                'cash_bill_date' => static::billOf($row)?->invoice_date?->toDateString(),
-                'csn_do' => implode(' | ', static::csnLines($row)),
-                'paid_by' => \App\Enums\PaymentMethod::tryFrom((string) $row->method)?->getLabel() ?? $row->method,
-                'category' => static::CLOSING_GROUPS[static::closingGroup((string) $row->method)],
-                'reference' => $row->reference,
-                'received_at' => optional($row->created_at)?->format('d/m/Y H:i'),
-                'customer_code' => $row->customer?->code,
-                'customer' => $row->customer?->company_name,
-                'sub_total' => static::billOf($row)?->subtotal,
-                'sst' => static::billOf($row)?->tax_amount,
-                'rounding' => static::billOf($row)?->rounding_amount,
-                'received' => $row->amount,
+                'Issue Date' => static::billOf($row)?->invoice_date?->format('d/m/Y'),
+                'Issue Time' => static::billOf($row)?->created_at?->format('H:i'),
+                'CB No.' => static::billOf($row)?->number,
+                'CSN No.' => implode(' | ', array_column(static::csnPairs($row), 0)),
+                'DO No.' => implode(' | ', array_column(static::csnPairs($row), 1)),
+                'Payment Method' => \App\Enums\PaymentMethod::tryFrom((string) $row->method)?->getLabel() ?? $row->method,
+                'Billing Customer Name' => $row->customer?->company_name,
+                'Transport Charges' => static::billOf($row)?->subtotal,
+                'SST' => static::billOf($row)?->tax_amount,
+                'Rounding' => static::billOf($row)?->rounding_amount,
+                'Total' => $row->amount,
             ],
             'cod_closing' => [
                 'received_at' => optional($row->created_at)?->format('d/m/Y H:i'),

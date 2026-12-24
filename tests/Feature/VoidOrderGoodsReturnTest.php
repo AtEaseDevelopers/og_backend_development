@@ -187,6 +187,23 @@ class VoidOrderGoodsReturnTest extends TestCase
         $this->assertTrue($fields['charge']->isVisible());
         $this->assertFalse($fields['refund_note']->isVisible());
 
+        // a COD order is as a term order (end user via user, 25 Dec 2026): no "Create refund note?", and a Goods
+        // Return Slip made on its CSN asks no void questions; a Cash order keeps both
+        foreach (['cod' => false, 'cash' => true] as $type => $asked) {
+            $made = app(CreateAdminOrder::class)->execute(['customer_id' => $customer->id, 'salesperson_id' => $admin->id, 'pairs' => [['order_type' => $type] + $pair]], $admin, $kl, $company)['orders'];
+            $type === 'cash'
+                ? app(RecordOrderCreationPayment::class)->execute($made, ['method' => 'cash', 'payment_date' => now()->toDateString()], $admin)
+                : app(\App\Domains\Quotation\Actions\ExpressCounterOrder::class)->execute($made, $admin);
+            $other = $made->first()->fresh();
+            $otherFields = collect(VoidOrder::formSchema($other))->mapWithKeys(fn ($field) => [$field->getName() => $field]);
+            $this->assertSame($asked, $otherFields['refund_note']->isVisible(), $type);
+            $this->assertTrue($otherFields['charge']->isVisible(), $type);
+            if ($type === 'cod') {
+                $this->assertTrue($otherFields['goods_return']->isVisible());
+                $this->assertSame([], \App\Filament\Resources\ConsignmentNoteResource\Pages\ViewConsignmentNote::voidQuestions(ConsignmentNote::query()->where('quotation_id', $other->id)->firstOrFail()));
+            }
+        }
+
         $done = app(VoidOrder::class)->execute($order, $admin, 'customer cancelled', 30.0, false, false, ['reason' => 'customer_request', 'collected_by' => null]);
 
         // the CSN records the slip; the fee is billed

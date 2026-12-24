@@ -58,6 +58,15 @@ class DailyCashBillClosingReportTest extends TestCase
             $page->assertSee($bill->number);
         }
 
+        // the eleven columns the accounts team asked for, and no other (user, 25 Dec 2026)
+        $wanted = ['Issue Date', 'Issue Time', 'CB No.', 'CSN No.', 'DO No.', 'Payment Method', 'Billing Customer Name', 'Transport Charges', 'SST', 'Rounding', 'Total'];
+        $this->assertSame($wanted, array_values(array_map(fn ($column) => $column->getLabel(), $page->instance()->getTable()->getColumns())));
+        $row = (fn () => $this->flattenRow(\App\Domains\Billing\Models\Payment::query()->where('reference', 'REF40')->firstOrFail(), 'cash_bill_closing'))->call($page->instance());
+        $this->assertSame($wanted, array_keys($row));
+        $this->assertSame([$bills[40]->number, now()->format('d/m/Y'), 'Online Transfer', (float) $bills[40]->total_amount], [$row['CB No.'], $row['Issue Date'], $row['Payment Method'], (float) $row['Total']]);
+        $this->assertMatchesRegularExpression('/^\d\d:\d\d$/', (string) $row['Issue Time']);
+        $this->assertNotSame('', (string) $row['CSN No.']);
+
         $summary = $page->instance()->closingSummary();
         $amount = fn (int ...$prices) => round(collect($prices)->sum(fn ($p) => (float) $bills[$p]->total_amount), 2);
         $this->assertSame(
@@ -82,6 +91,10 @@ class DailyCashBillClosingReportTest extends TestCase
         foreach ($bills as $bill) {
             $this->assertStringContainsString($bill->number, $html);
         }
+        foreach ($wanted as $label) {
+            $this->assertStringContainsString('>'.$label.'</th>', $html);
+        }
+        $this->assertSame(count($wanted), substr_count(\Illuminate\Support\Str::between($html, '<thead>', '</thead>'), '<th'));
         $this->assertStringContainsString('Bank in', $html);
         $this->assertStringContainsString(number_format($amount(10, 20, 30, 40, 50), 2), $html);
 

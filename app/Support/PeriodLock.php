@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
  * Month lock of the web documents (client's no. 26, via user 22 Dec 2026; their old system's Period Maintenance): a
  * month is Open or Close for each document. Close = a document dated in that month cannot be created (back-dated),
  * edited or voided; a user with the permission opens it again (soft lock). Every month up to the hard lock is closed
- * for good. AutoCount keeps its own locks (G/L, cash book, payables).
+ * for every document and leaves the soft lock page; only the holder of the hard lock permission moves or removes it,
+ * with the hard lock password (client, 25 Dec 2026). AutoCount keeps its own locks (G/L, cash book, payables).
  */
 class PeriodLock
 {
@@ -107,10 +108,16 @@ class PeriodLock
         }
     }
 
-    /** The hard lock only moves forward. */
+    /** The hard lock up to a month (forward or back: the page asks for the hard lock password first). */
     public static function setHard(int $companyId, int $year, int $month, ?int $userId = null): void
     {
         DB::table('period_locks')->where('company_id', $companyId)->where('document', self::HARD)->delete();
         DB::table('period_locks')->insert(['company_id' => $companyId, 'year' => $year, 'month' => $month, 'document' => self::HARD, 'closed_by' => $userId, 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    /** No hard lock: its months are back on the soft lock page, each as it was left there. */
+    public static function clearHard(int $companyId): void
+    {
+        DB::table('period_locks')->where('company_id', $companyId)->where('document', self::HARD)->delete();
     }
 }

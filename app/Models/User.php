@@ -165,6 +165,7 @@ class User extends Authenticatable implements FilamentUser, HasTenants
         'password',
         'password_readable',
         'remember_token',
+        'hard_lock_password',
     ];
 
     /** Logins created by staff or seeders count as verified; only portal self-registration must verify its email. */

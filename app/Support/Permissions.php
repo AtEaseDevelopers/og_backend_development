@@ -100,7 +100,7 @@ class Permissions
         // the Settings page (client's no. 26, via user 22 Dec 2026)
         'settings.numbering' => ['group' => 'System Settings', 'label' => 'Document numbering (number method, next number, link to AutoCount)', 'kinds' => ['Edit'], 'roles' => self::ADMINS],
         'settings.period_lock' => ['group' => 'System Settings', 'label' => 'Open or close a month (soft lock)', 'kinds' => ['Edit'], 'roles' => self::ADMINS],
-        'settings.hard_lock' => ['group' => 'System Settings', 'label' => 'Set the hard lock (months closed for good)', 'kinds' => ['Edit'], 'roles' => ['super_admin']],
+        'settings.hard_lock' => ['group' => 'System Settings', 'label' => 'Set or open the hard lock (with the hard lock password)', 'kinds' => ['Edit'], 'roles' => ['super_admin']],
     ];
 
     /** The order of the groups on the page. */
