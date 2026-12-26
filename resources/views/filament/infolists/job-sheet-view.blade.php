@@ -93,7 +93,7 @@
                             @foreach ($group['rows'] ?? [] as $row)
                                 <tr>
                                     <td>
-                                        <div class="jsv-table-primary">{{ $display($row['csn_number'] ?? null) }}</div>
+                                        <div class="jsv-table-primary">@if (filled($row['csn_url'] ?? null) && filled($row['csn_number'] ?? null))<a href="{{ $row['csn_url'] }}" class="og-csn-link">{{ $row['csn_number'] }}</a>@else{{ $display($row['csn_number'] ?? null) }}@endif</div>
                                         <div class="jsv-table-secondary">{{ $display($row['do_number'] ?? null) }}</div>
                                     </td>
                                     <td>

@@ -204,9 +204,10 @@ class ReportDetail extends Page implements HasForms, HasTable
             // the columns the accounts team asked for, and no other (user, 25 Dec 2026)
             'cash_bill_closing' => [
                 Tables\Columns\TextColumn::make('issue_date')->label('Issue Date')->wrapHeader()
-                    ->state(fn (Payment $record) => static::billOf($record)?->invoice_date?->format('d/m/Y')),
+                    // the day and time the money was received, not the bill's (client, 26 Dec 2026)
+                    ->state(fn (Payment $record) => $record->created_at?->format('d/m/Y')),
                 Tables\Columns\TextColumn::make('issue_time')->label('Issue Time')->wrapHeader()
-                    ->state(fn (Payment $record) => static::billOf($record)?->created_at?->format('H:i')),
+                    ->state(fn (Payment $record) => $record->created_at?->format('H:i')),
                 Tables\Columns\TextColumn::make('bill')->label('CB No.')
                     ->state(fn (Payment $record) => static::billOf($record)?->number),
                 Tables\Columns\TextColumn::make('csns')->label('CSN No.')
@@ -578,8 +579,8 @@ class ReportDetail extends Page implements HasForms, HasTable
     {
         return match ($report) {
             'cash_bill_closing' => [
-                'Issue Date' => static::billOf($row)?->invoice_date?->format('d/m/Y'),
-                'Issue Time' => static::billOf($row)?->created_at?->format('H:i'),
+                'Issue Date' => $row->created_at?->format('d/m/Y'),
+                'Issue Time' => $row->created_at?->format('H:i'),
                 'CB No.' => static::billOf($row)?->number,
                 'CSN No.' => implode(' | ', array_column(static::csnPairs($row), 0)),
                 'DO No.' => implode(' | ', array_column(static::csnPairs($row), 1)),

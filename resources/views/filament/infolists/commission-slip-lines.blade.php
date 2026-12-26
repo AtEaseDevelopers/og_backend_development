@@ -57,7 +57,7 @@
                     <tr @class(['cs-off' => ! $line->is_eligible || $line->is_hidden || $line->voided_at])>
                         <td class="cs-num">{{ $i + 1 }}</td>
                         <td class="cs-doc">
-                            {{ $line->consignmentNote?->number ?? '—' }}@if ($line->voided_at)<span style="display:inline-block;margin-left:.35rem;padding:0 .4rem;border-radius:999px;border:1px solid rgb(203 213 225);font-size:.68rem;font-weight:600;color:rgb(100 116 139)">Void</span>@endif
+                            @if ($csnUrl = \App\Support\CsnLink::url($line->consignmentNote))<a href="{{ $csnUrl }}" class="og-csn-link">{{ $line->consignmentNote->number }}</a>@else{{ $line->consignmentNote?->number ?? '—' }}@endif @if ($line->voided_at)<span style="display:inline-block;margin-left:.35rem;padding:0 .4rem;border-radius:999px;border:1px solid rgb(203 213 225);font-size:.68rem;font-weight:600;color:rgb(100 116 139)">Void</span>@endif
                         </td>
                         <td><span class="cs-type">{{ $typeLabels[$line->line_type] ?? ucfirst((string) $line->line_type) }}</span></td>
                         <td>{{ $line->driver?->name ?? '—' }}</td>

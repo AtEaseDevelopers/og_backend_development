@@ -8,6 +8,25 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CommissionAdjustment extends Model
 {
+    use \App\Models\Concerns\GuardedByPeriodLock;
+
+    /** Settings > Period Lock: the lock this document is under. */
+    public function periodLockDocument(): ?string
+    {
+        return 'commission';
+    }
+
+    /** The date now and the date before a change. */
+    public function periodLockDates(): array
+    {
+        return [filled($month = $this->slip?->batch?->month) ? $month.'-01' : null];
+    }
+
+    public function periodLockCompanyId(): ?int
+    {
+        return ((int) $this->slip?->company_id) ?: null;
+    }
+
     protected $fillable = [
         'commission_slip_id', 'amount', 'reason', 'adjusted_by',
     ];

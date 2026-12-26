@@ -11,6 +11,20 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PaymentVoucher extends Model
 {
+    use \App\Models\Concerns\GuardedByPeriodLock;
+
+    /** Settings > Period Lock: the lock this document is under. */
+    public function periodLockDocument(): ?string
+    {
+        return 'payment_voucher';
+    }
+
+    /** The date now and the date before a change. */
+    public function periodLockDates(): array
+    {
+        return [$this->voucher_date ?? $this->created_at ?? now(), $this->getOriginal('voucher_date')];
+    }
+
     use BelongsToCompany;
 
     protected $fillable = [

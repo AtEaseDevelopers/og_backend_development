@@ -67,6 +67,15 @@ class TripChoiceTest extends TestCase
         $this->assertStringContainsString($trip2->tripLabel().' ', (string) app(\App\Support\CsnViewData::class)->for($csn->fresh())['delivery'][0]['job_sheet']);
         // and the job is a link to its page in Job Management (user, 25 Dec 2026)
         $this->assertStringEndsWith('/job-sheets/'.$trip2->id, (string) app(\App\Support\CsnViewData::class)->for($csn->fresh())['delivery'][0]['job_url']);
+        // and on the job's page each CSN number is a link to the CSN's page (client, 26 Dec 2026)
+        $jobRows = collect(app(\App\Support\JobSheetViewData::class)->for($trip2->fresh())['grouped_tasks'] ?? [])->flatMap(fn ($group) => $group['rows'] ?? []);
+        $this->assertStringEndsWith('/consignment-notes/'.$csn->id, (string) $jobRows->firstWhere('csn_number', $csn->number)['csn_url']);
+        // not for a user who may not open CSN management
+        $this->actingAs(User::factory()->create(), 'web');
+        Permissions::flush();
+        $this->assertNull(\App\Support\CsnLink::url($csn));
+        $this->actingAs($admin, 'web');
+        Permissions::flush();
         // a Pickup order: its pickup task may go on the lorry that already carries the CSN (user, 28 Nov 2026)
         $records = app(CreateAdminOrder::class)->execute(['customer_id' => $customer->id, 'salesperson_id' => $sales->id, 'pairs' => [['service_type' => 'pickup'] + $pair]], $admin, $kl, $company)['orders'];
         app(ExpressCounterOrder::class)->execute($records, $admin);

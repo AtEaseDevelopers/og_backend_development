@@ -40,6 +40,17 @@ class AppServiceProvider extends ServiceProvider
         config(['dompdf.options.enable_font_subsetting' => true]);
 
         /*
+         * Settings > Period Lock (client, 26 Dec 2026): a document of a locked month refused by its model
+         * (GuardedByPeriodLock) is told to the user as a red notice on the page, not as an error screen.
+         */
+        \Livewire\on('exception', function ($target, $e, $stopPropagation): void {
+            if ($e instanceof \App\Support\PeriodLockedException) {
+                \Filament\Notifications\Notification::make()->title('Month locked')->body($e->getMessage())->danger()->persistent()->send();
+                $stopPropagation();
+            }
+        });
+
+        /*
          * UI convention: positive actions (Create / Save / Submit / Confirm) sit on the RIGHT,
          * Cancel / Close to their left. With end alignment Filament renders the action row
          * reversed, so [Save, Cancel] shows as "Cancel  Save" at the right edge.

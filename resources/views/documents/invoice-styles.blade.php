@@ -51,9 +51,10 @@
     .inv-col-date { width: 10%; white-space: nowrap; }
     .inv-col-csn { width: 13%; white-space: nowrap; }
     .inv-col-ref { width: 11%; }
-    .inv-col-area { width: 10%; }
-    .inv-col-consignee { width: 16%; }
-    .inv-col-goods { width: auto; }
+    .inv-col-consignee { width: auto; }
+    .inv-consignee + .inv-consignee { margin-top: 4px; }
+    .inv-consignee-address { font-size: 92%; }
+    .inv-col-goods { width: 20%; }
     .inv-col-amt { width: 12%; text-align: right; white-space: nowrap; }
     .inv-ref-line { margin-bottom: 2px; }
 

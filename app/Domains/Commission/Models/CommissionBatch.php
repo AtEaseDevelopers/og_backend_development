@@ -12,6 +12,20 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CommissionBatch extends Model
 {
+    use \App\Models\Concerns\GuardedByPeriodLock;
+
+    /** Settings > Period Lock: the lock this document is under. */
+    public function periodLockDocument(): ?string
+    {
+        return 'commission';
+    }
+
+    /** The date now and the date before a change. */
+    public function periodLockDates(): array
+    {
+        return [filled($this->month) ? $this->month.'-01' : null, filled($this->getOriginal('month')) ? $this->getOriginal('month').'-01' : null];
+    }
+
     use BelongsToCompany;
 
     protected $fillable = [

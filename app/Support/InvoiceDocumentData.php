@@ -189,6 +189,7 @@ class InvoiceDocumentData
                 'from' => $quotation?->fromLocation?->name ?: '—',
                 'to' => $quotation?->toLocation?->name ?: '—',
                 'consignee' => $quotation?->consignee_name ?: '—',
+                'consignees' => [['name' => $quotation?->consignee_name ?: '—', 'address' => $this->addressLines($quotation?->drop_off_location ?: $quotation?->consignee_address)]],
                 ...($extras = $this->extras($quotation?->lines ?? collect())),
                 'amount' => number_format(max(0, $charges - $extras['extra_total']), 2),
             ]];
@@ -323,10 +324,26 @@ class InvoiceDocumentData
             'from' => $csn->fromLocation?->name ?: '—',
             'to' => $csn->toLocation?->name ?: $csn->delivery_city ?: '—',
             'consignee' => $csn->consignee_name ?: '—',
+            // each consignee with its full address under its name (client, 26 Dec 2026): the customer sees where it went
+            'consignees' => collect(app(CsnDocumentData::class)->consignees($csn))
+                ->map(fn (array $one) => ['name' => ($one['name'] ?? null) ?: '—', 'address' => $this->addressLines($one['address'] ?? null)])
+                ->values()->all(),
             'sst' => $lineTax > 0 ? $this->formatAmount($lineTax) : '',
             'amount' => $this->formatAmount($lineSubtotal > 0 ? $lineSubtotal : $fallbackAmount),
             ...$extras,
         ];
+    }
+
+    /**
+     * An address as its lines, in capitals as on the CSN.
+     *
+     * @return list<string>
+     */
+    private function addressLines(?string $address): array
+    {
+        return collect(preg_split('/\R/u', (string) $address))
+            ->map(fn (string $line) => mb_strtoupper(trim($line)))
+            ->filter()->values()->all();
     }
 
     private function formatAmount(float $amount): string

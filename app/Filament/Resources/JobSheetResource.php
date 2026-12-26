@@ -80,7 +80,7 @@ class JobSheetResource extends Resource
                 ->label('Tasks')
                 ->schema([
                     Infolists\Components\TextEntry::make('number')->label('DO'),
-                    Infolists\Components\TextEntry::make('consignmentNote.number')->label('CSN'),
+                    Infolists\Components\TextEntry::make('consignmentNote.number')->label('CSN')->url(fn ($record) => \App\Support\CsnLink::url($record->consignmentNote)),
                     Infolists\Components\TextEntry::make('status')->badge(),
                     Infolists\Components\TextEntry::make('consignmentNote.delivery_address')->label('Address'),
                 ])

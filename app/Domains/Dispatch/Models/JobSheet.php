@@ -16,6 +16,20 @@ use Spatie\Activitylog\Traits\LogsActivity;
 
 class JobSheet extends Model
 {
+    use \App\Models\Concerns\GuardedByPeriodLock;
+
+    /** Settings > Period Lock: the lock this document is under. */
+    public function periodLockDocument(): ?string
+    {
+        return 'job';
+    }
+
+    /** The date now and the date before a change. */
+    public function periodLockDates(): array
+    {
+        return [$this->operating_date, $this->getOriginal('operating_date')];
+    }
+
     use BelongsToCompany;
 
     use LogsActivity;

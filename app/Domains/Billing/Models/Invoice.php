@@ -16,6 +16,20 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Invoice extends Model
 {
+    use \App\Models\Concerns\GuardedByPeriodLock;
+
+    /** Settings > Period Lock: the lock this document is under. */
+    public function periodLockDocument(): ?string
+    {
+        return $this->debit_of_invoice_id ? 'debit_note' : null;
+    }
+
+    /** The date now and the date before a change. */
+    public function periodLockDates(): array
+    {
+        return [$this->invoice_date ?? $this->created_at ?? now(), $this->getOriginal('invoice_date')];
+    }
+
     use BelongsToCompany;
 
     protected $fillable = [

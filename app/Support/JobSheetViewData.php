@@ -317,6 +317,7 @@ class JobSheetViewData
                 'destination' => $csn?->delivery_city ?: $csn?->delivery_state,
                 'transfer_allocation' => $subsheet->transfer_code,
                 'driver_lorry' => null,
+                'csn_url' => CsnLink::url($csn),
                 'do_url' => null,
             ]],
         ];
@@ -391,9 +392,7 @@ class JobSheetViewData
                 $deliveryOrder->driver?->name ?? '—',
                 $deliveryOrder->lorry?->registration_no ?? '—',
             ), ' /'),
-            'csn_url' => ($tenant && $consignmentNote)
-                ? ConsignmentNoteResource::getUrl('view', ['record' => $consignmentNote], true, null, $tenant)
-                : null,
+            'csn_url' => CsnLink::url($consignmentNote),
             'do_url' => $tenant
                 ? DeliveryOrderResource::getUrl('view', ['record' => $deliveryOrder], true, null, $tenant)
                 : null,

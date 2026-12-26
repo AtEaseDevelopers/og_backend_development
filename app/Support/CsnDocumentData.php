@@ -123,7 +123,7 @@ class CsnDocumentData
      *
      * @return list<array{name: ?string, address: ?string, contact: ?string, do_number: ?string}>
      */
-    private function consignees(ConsignmentNote $csn): array
+    public function consignees(ConsignmentNote $csn): array
     {
         $main = [
             'name' => $csn->consignee_name,

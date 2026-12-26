@@ -20,6 +20,12 @@
         .og-set-pw { width: 13rem; max-width: 100%; padding: .3rem .5rem; border-radius: .4rem; border: 1px solid rgba(128, 128, 128, .45); background: transparent; }
         .og-set-sub { display: block; font-size: .75rem; opacity: .7; }
         .og-lock-cell { min-width: 4.6rem; padding: .3rem .5rem; border-radius: .4rem; font-weight: 600; font-size: .8rem; border: 1px solid rgba(128, 128, 128, .35); }
+        /* eleven document types (client, 26 Dec 2026): headings on two lines, tighter cells and the row buttons one
+           above the other, so the table needs no sideways scroll on a laptop */
+        .og-set-locks th.mid { white-space: normal; line-height: 1.15; font-size: .78rem; }
+        .og-set-locks th, .og-set-locks td { padding-left: .25rem; padding-right: .25rem; }
+        .og-set-locks .og-lock-cell { min-width: 3.3rem; padding: .25rem .3rem; font-size: .76rem; }
+        .og-set-locks .og-lock-all { display: flex; flex-direction: column; gap: .2rem; align-items: stretch; white-space: nowrap; }
         .og-lock-cell.closed { background: #dc2626; border-color: #dc2626; color: #fff; }
         .og-lock-cell.open { color: #16a34a; }
         .og-lock-cell[disabled] { opacity: .6; cursor: default; }
@@ -151,7 +157,7 @@
 
         <x-filament::section>
             <div class="og-set-wrap">
-                <table class="og-set">
+                <table class="og-set og-set-locks">
                     <thead>
                         <tr>
                             <th>Year</th><th>Month</th>
@@ -173,10 +179,10 @@
                                     </td>
                                 @endforeach
                                 @if ($maySoft)
-                                    <td style="white-space:nowrap">
+                                    <td><div class="og-lock-all">
                                         <x-filament::button color="gray" size="xs" wire:click="setMonth({{ $row['year'] }}, {{ $row['month'] }}, false)">Open all</x-filament::button>
                                         <x-filament::button color="danger" size="xs" wire:click="setMonth({{ $row['year'] }}, {{ $row['month'] }}, true)">Close all</x-filament::button>
-                                    </td>
+                                    </div></td>
                                 @endif
                             </tr>
                         @endforeach

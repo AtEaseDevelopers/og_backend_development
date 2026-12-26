@@ -135,6 +135,7 @@ class DailyLorryScheduleData
                     'destination' => strtoupper($csn->delivery_city ?: $csn->delivery_state ?: ($csn->consignee_name ?? '—')),
                     'customer' => $csn->customer?->company_name ?? $csn->customer_name,
                     'csn' => $csn->number,
+                    'csn_url' => CsnLink::url($csn),
                     'job_sheet' => $sheet->number,
                 ];
             }

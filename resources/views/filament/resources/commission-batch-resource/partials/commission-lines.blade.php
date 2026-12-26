@@ -18,7 +18,7 @@
                 @php $csn = $line->consignmentNote; $do = $line->deliveryOrder; @endphp
                 <tr wire:key="cml-{{ $line->id }}">
                     <td>
-                        <strong>{{ $csn?->number ?? '—' }}</strong>
+                        <strong>@if ($csnUrl = \App\Support\CsnLink::url($csn))<a href="{{ $csnUrl }}" class="og-csn-link">{{ $csn->number }}</a>@else{{ $csn?->number ?? '—' }}@endif</strong>
                         <div class="cml-sub">{{ trim(($csn?->fromLocation?->name ?? '').' → '.($csn?->toLocation?->name ?? ''), ' →') }}</div>
                     </td>
                     <td>{{ $csn?->issued_at?->format('d/m/Y') ?? '—' }}</td>

@@ -17,6 +17,20 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class CreditNote extends Model
 {
+    use \App\Models\Concerns\GuardedByPeriodLock;
+
+    /** Settings > Period Lock: the lock this document is under. */
+    public function periodLockDocument(): ?string
+    {
+        return 'credit_note';
+    }
+
+    /** The date now and the date before a change. */
+    public function periodLockDates(): array
+    {
+        return [$this->credit_date ?? $this->created_at ?? now(), $this->getOriginal('credit_date')];
+    }
+
     use BelongsToCompany;
 
     protected $fillable = [

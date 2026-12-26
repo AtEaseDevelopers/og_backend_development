@@ -148,3 +148,8 @@
     .dark .fi-ta-selection-indicator .fi-link:hover { background: rgb(255 255 255 / .1); }
     .dark .fi-ta-selection-indicator .fi-link.fi-color-danger { border-color: rgb(248 113 113 / .5); }
 </style>
+{{-- a CSN number that opens the CSN's page (client, 26 Dec 2026: Job Management and the other job pages) --}}
+<style>
+    a.og-csn-link { color: rgb(37 99 235) !important; text-decoration: underline; text-underline-offset: 2px; }
+    .dark a.og-csn-link { color: rgb(96 165 250) !important; }
+</style>

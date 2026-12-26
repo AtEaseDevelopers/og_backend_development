@@ -139,7 +139,7 @@
                                         <td class="whitespace-nowrap px-3 py-1.5"><span class="rounded bg-sky-100 px-1.5 py-0.5 font-semibold text-sky-900 dark:bg-sky-500/20 dark:text-sky-200">{{ $order['lorry'] }}</span></td>
                                         <td class="whitespace-nowrap px-3 py-1.5">{{ $order['origin'] }}</td>
                                         <td class="px-3 py-1.5 font-medium">{{ $order['destination'] }} <span class="text-xs text-gray-500">({{ $order['customer'] }})</span></td>
-                                        <td class="whitespace-nowrap px-3 py-1.5 text-xs text-gray-500">{{ $order['csn'] }} · {{ $order['job_sheet'] }}</td>
+                                        <td class="whitespace-nowrap px-3 py-1.5 text-xs text-gray-500">@if (filled($order['csn_url'] ?? null))<a href="{{ $order['csn_url'] }}" class="og-csn-link">{{ $order['csn'] }}</a>@else{{ $order['csn'] }}@endif · {{ $order['job_sheet'] }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>

@@ -66,8 +66,9 @@
                         $csns = collect(\App\Filament\Pages\ReportDetail::csnPairs($payment));
                     @endphp
                     <tr>
-                        <td>{{ $bill?->invoice_date?->format('d/m/Y') }}</td>
-                        <td>{{ $bill?->created_at?->format('H:i') }}</td>
+                        {{-- the day and time the money was received (client, 26 Dec 2026) --}}
+                        <td>{{ $payment->created_at?->format('d/m/Y') }}</td>
+                        <td>{{ $payment->created_at?->format('H:i') }}</td>
                         <td>{{ $bill?->number ?? '—' }}</td>
                         <td>{!! $csns->map(fn ($c) => e($c[0]))->implode('<br>') ?: '—' !!}</td>
                         <td>{!! $csns->map(fn ($c) => e($c[1]))->implode('<br>') !!}</td>

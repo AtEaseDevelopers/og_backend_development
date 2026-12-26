@@ -66,6 +66,12 @@ class DailyCashBillClosingReportTest extends TestCase
         $this->assertSame([$bills[40]->number, now()->format('d/m/Y'), 'Online Transfer', (float) $bills[40]->total_amount], [$row['CB No.'], $row['Issue Date'], $row['Payment Method'], (float) $row['Total']]);
         $this->assertMatchesRegularExpression('/^\d\d:\d\d$/', (string) $row['Issue Time']);
         $this->assertNotSame('', (string) $row['CSN No.']);
+        // Issue Date and Issue Time are the day and time the money was received, not the bill's (client, 26 Dec 2026)
+        $paid40 = \App\Domains\Billing\Models\Payment::query()->where('reference', 'REF40')->firstOrFail();
+        \Illuminate\Support\Facades\DB::table('invoices')->where('id', $bills[40]->id)->update(['invoice_date' => now()->subDays(4)->toDateString(), 'created_at' => now()->subDays(4)->setTime(10, 30)]);
+        \Illuminate\Support\Facades\DB::table('payments')->where('id', $paid40->id)->update(['created_at' => now()->setTime(15, 15)]);
+        $later = (fn () => $this->flattenRow($paid40->fresh(), 'cash_bill_closing'))->call($page->instance());
+        $this->assertSame([now()->format('d/m/Y'), '15:15'], [$later['Issue Date'], $later['Issue Time']]);
 
         $summary = $page->instance()->closingSummary();
         $amount = fn (int ...$prices) => round(collect($prices)->sum(fn ($p) => (float) $bills[$p]->total_amount), 2);

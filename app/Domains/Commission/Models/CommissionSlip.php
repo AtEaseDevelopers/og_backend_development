@@ -14,6 +14,20 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class CommissionSlip extends Model
 {
+    use \App\Models\Concerns\GuardedByPeriodLock;
+
+    /** Settings > Period Lock: the lock this document is under. */
+    public function periodLockDocument(): ?string
+    {
+        return 'commission';
+    }
+
+    /** The date now and the date before a change. */
+    public function periodLockDates(): array
+    {
+        return [filled($month = $this->batch?->month) ? $month.'-01' : null];
+    }
+
     use BelongsToCompany;
 
     protected $fillable = [

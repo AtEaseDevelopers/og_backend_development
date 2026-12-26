@@ -15,7 +15,12 @@ use Illuminate\Support\Facades\DB;
 class PeriodLock
 {
     /** The documents with a lock, in the order of the page: key => column heading. */
-    public const DOCUMENTS = ['order' => 'Order', 'csn' => 'CSN', 'cash_bill' => 'Cash Bill', 'invoice' => 'Invoice', 'receipt' => 'Receipt'];
+    public const DOCUMENTS = [
+        'order' => 'Order', 'csn' => 'CSN', 'cash_bill' => 'Cash Bill', 'invoice' => 'Invoice', 'receipt' => 'Receipt',
+        // client, 26 Dec 2026: a lock for each of these too (kept by the models themselves, GuardedByPeriodLock)
+        'job' => 'Job', 'credit_note' => 'Credit Note', 'debit_note' => 'Debit Note', 'refund_note' => 'Refund Note',
+        'payment_voucher' => 'Payment Voucher', 'commission' => 'Commission',
+    ];
 
     public const HARD = 'hard';
 
@@ -60,6 +65,26 @@ class PeriodLock
     public static function message(string $document, mixed $date): string
     {
         return Carbon::parse($date)->format('F Y').' is locked for '.(self::DOCUMENTS[$document] ?? $document).'. Open the month on Settings > Period Lock first.';
+    }
+
+    /**
+     * A model under GuardedByPeriodLock is about to be created, changed or removed: refused while its month (now or
+     * before the change) is locked. Only for a signed-in user of the admin site: the driver app and the system's own
+     * scheduled work are not stopped.
+     */
+    public static function guard(\Illuminate\Database\Eloquent\Model $model): void
+    {
+        if (! auth('web')->check() || ! ($document = $model->periodLockDocument())) {
+            return;
+        }
+
+        $companyId = $model->periodLockCompanyId() ?: CurrentCompany::id();
+
+        foreach (array_filter($model->periodLockDates()) as $date) {
+            if ($message = static::blocked($document, $date, $companyId)) {
+                throw new PeriodLockedException($message);
+            }
+        }
     }
 
     /** The closed message when the month is closed, else null. */
