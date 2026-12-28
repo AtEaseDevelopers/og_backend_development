@@ -54,6 +54,12 @@ class DebitNoteResource extends Resource
         return parent::getEloquentQuery()->whereNotNull('debit_of_invoice_id');
     }
 
+    /** What a Debit Note still waits for: its total less its completed payments and Credit Notes. */
+    public static function balanceOf(Invoice $note): float
+    {
+        return max(0, round((float) $note->total_amount - (float) $note->payments()->where('status', 'completed')->sum('amount') - $note->creditedAmount(), 2));
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -100,6 +106,47 @@ class DebitNoteResource extends Resource
                     ->icon('heroicon-o-document-arrow-down')
                     ->url(fn (Invoice $record): string => route('filament.admin.invoices.pdf', ['tenant' => Filament::getTenant(), 'invoice' => $record->id]))
                     ->openUrlInNewTab(),
+                // the Debit Note's money received (client, 28 Dec 2026: a note keyed in here has no order page that
+                // asks for it)
+                Tables\Actions\Action::make('recordPayment')
+                    ->label('Record payment')
+                    ->icon('heroicon-o-banknotes')
+                    ->visible(fn (Invoice $record) => in_array($record->status, ['outstanding', 'partially_paid'], true) && \App\Support\Permissions::allows('billing.credit_note', auth()->user()))
+                    ->form(fn (Invoice $record) => [
+                        \Filament\Forms\Components\Grid::make(2)->schema([
+                            \Filament\Forms\Components\TextInput::make('amount')->label('Amount received')->numeric()->minValue(0.01)->prefix('RM')
+                                ->maxValue(static::balanceOf($record))->default(number_format(static::balanceOf($record), 2, '.', ''))->required(),
+                            \Filament\Forms\Components\Select::make('method')->options(\App\Enums\PaymentMethod::recordable())->default(\App\Enums\PaymentMethod::Cash->value)->required(),
+                            \Filament\Forms\Components\DatePicker::make('payment_date')->default(now()),
+                            \Filament\Forms\Components\TextInput::make('reference'),
+                            \Filament\Forms\Components\TextInput::make('bank_account')->label('Bank / account'),
+                            \Filament\Forms\Components\TextInput::make('remarks'),
+                        ]),
+                    ])
+                    ->modalSubmitActionLabel('Record payment')
+                    ->action(function (Invoice $record, array $data): void {
+                        try {
+                            $payment = app(\App\Domains\Billing\Actions\RecordPayment::class)->execute([
+                                'source_branch_id' => $record->source_branch_id ?: \App\Support\CurrentCompany::branchId(),
+                                'company_id' => $record->company_id,
+                                'customer_id' => $record->customer_id,
+                                'invoice_id' => $record->id,
+                                'consignment_note_id' => $record->consignment_note_id,
+                                'quotation_id' => $record->quotation_id,
+                                'amount' => round((float) $data['amount'], 2),
+                                'expected_amount' => static::balanceOf($record),
+                                'method' => $data['method'],
+                                'reference' => $data['reference'] ?? null,
+                                'remarks' => $data['remarks'] ?? null,
+                                'payment_group' => (string) \Illuminate\Support\Str::uuid(),
+                                'payment_date' => $data['payment_date'] ?? null,
+                                'bank_account' => $data['bank_account'] ?? null,
+                            ], auth()->user());
+                            \Filament\Notifications\Notification::make()->title('Paid RM '.number_format((float) $payment->amount, 2).' on Debit Note '.$record->number)->success()->send();
+                        } catch (\Throwable $e) {
+                            \Filament\Notifications\Notification::make()->title('The payment was not recorded')->body($e->getMessage())->danger()->persistent()->send();
+                        }
+                    }),
             ])
             ->bulkActions([
                 // Queue debit notes for AutoCount: the plugin pulls them via the same invoice endpoint and creates an
