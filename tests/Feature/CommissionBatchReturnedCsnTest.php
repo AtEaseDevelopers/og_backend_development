@@ -135,8 +135,37 @@ class CommissionBatchReturnedCsnTest extends TestCase
             ->call('setJobAmount', $lines->pluck('id')->all(), '99.99');
         $this->assertEqualsWithDelta(99.99, collect($page->get('amounts'))->only($lines->pluck('id')->map(fn ($id) => (string) $id)->all())->sum(fn ($v) => (float) $v), 0.001);
 
+        // the lorry's page on paper (client, 28 Dec 2026): a Print button; the PDF has a row a job in the page's columns
+        $page->assertSee('Print')->assertSeeHtml('/lorries/'.$do->lorry_id.'/print');
+        $sheet = \App\Http\Controllers\Admin\CommissionLorrySheetPdfController::data($batch, (int) $do->lorry_id);
+        $this->assertContains($do->jobSheet->number, array_column($sheet['rows'], 'job'));
+        $html = view('pdf.commission-lorry-sheet', $sheet)->render();
+        $this->assertStringContainsString('Adjustment', $html);
+        $this->assertStringContainsString('Total Cost', $html);
+        $this->get(route('filament.admin.commission-batches.lorry.print', ['tenant' => $company, 'batch' => $batch->id, 'lorry' => $do->lorry_id]))
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
+
         // the job: its CSNs, with the customer's DO number
         \Livewire\Livewire::test(\App\Filament\Resources\CommissionBatchResource\Pages\JobSheetCommission::class, ['record' => $batch->getKey(), 'jobSheet' => $do->job_sheet_id])
             ->assertSee($csn->number)->assertSee('Customer DO No.')->assertSee('CUST-DO-77, CUST-DO-78')->assertDontSee('DO-KL-SYSTEM-1');
+
+        // the job's page (client, 28 Dec 2026): the CSN number opens the CSN's page, and the Adjustment box of the
+        // lorry's page is here too - on the ticked CSN lines
+        $first = $lines->first();
+        $system = (float) ($first->system_amount ?? $first->amount);
+        $job = \Livewire\Livewire::test(\App\Filament\Resources\CommissionBatchResource\Pages\JobSheetCommission::class, ['record' => $batch->getKey(), 'jobSheet' => $do->job_sheet_id])
+            ->assertSeeHtml('href="'.\App\Filament\Resources\ConsignmentNoteResource::getUrl('view', ['record' => $csn]).'"')
+            ->assertSee('Adjustment')->assertSee('Apply to ticked rows')
+            ->set('ticked', [(string) $first->id])->set('adjustType', 'fixed')->set('adjustValue', '10')
+            ->call('applyAdjustment');
+        $this->assertEqualsWithDelta($system + 10, (float) $job->get('amounts')[(string) $first->id], 0.001);
+
+        // Save keeps the amounts and generates no PO (client, 28 Dec 2026); the batch page's Generate PO does
+        $job->assertSee('Save')->assertDontSee('generate PO')->call('save');
+        $this->assertEqualsWithDelta($system + 10, (float) $first->fresh()->amount, 0.001);
+        $this->assertSame('draft', $first->slip->fresh()->status);
+        \Livewire\Livewire::test(\App\Filament\Resources\CommissionBatchResource\Pages\ViewCommissionBatch::class, ['record' => $batch->getKey()])
+            ->call('generateLorryPos', [$do->lorry_id]);
+        $this->assertSame('generated', $first->slip->fresh()->status);
     }
 }

@@ -41,7 +41,7 @@ trait EditsCommissionLines
                 'lorry:id,registration_no',
                 'deliveryOrder:id,number,job_sheet_id,consignment_note_id,parent_do_id,subsheet_id',
                 'deliveryOrder.jobSheet:id,number,operating_date,driver_id,lorry_id',
-                'consignmentNote:id,number,customer_id,customer_name,consignee_name,do_number,customer_do_number,other_do_numbers,issued_at,total_amount,tax_amount,rounding_amount,from_location_id,to_location_id',
+                'consignmentNote:id,number,company_id,moved_to_company_id,customer_id,customer_name,consignee_name,do_number,customer_do_number,other_do_numbers,issued_at,total_amount,tax_amount,rounding_amount,from_location_id,to_location_id',
                 'consignmentNote.lines:id,consignment_note_id,charge_type,line_total',
                 'consignmentNote.customer:id,company_name',
                 'consignmentNote.fromLocation:id,name',
@@ -64,13 +64,14 @@ trait EditsCommissionLines
     public function save(): void
     {
         try {
-            $slips = app(SaveCommissionLines::class)->execute($this->getBatch(), $this->amounts);
+            // Save keeps the amounts only (client, 28 Dec 2026); the PO is generated on the batch's page
+            $slips = app(SaveCommissionLines::class)->execute($this->getBatch(), $this->amounts, false);
             $this->fillAmounts();
 
             Notification::make()
                 ->title('Commission saved')
                 ->body($slips->isNotEmpty()
-                    ? 'Purchase Order (PO) generated: '.$slips->map(fn ($slip) => ($slip->lorry?->registration_no ? 'lorry '.$slip->lorry->registration_no : ($slip->driver?->name ?? 'driver')).' RM '.number_format((float) $slip->final_amount, 2).' ('.$slip->driverBreakdownText().')')->implode('; ')
+                    ? $slips->map(fn ($slip) => ($slip->lorry?->registration_no ? 'lorry '.$slip->lorry->registration_no : ($slip->driver?->name ?? 'driver')).' RM '.number_format((float) $slip->final_amount, 2).' ('.$slip->driverBreakdownText().')')->implode('; ')
                     : 'No CSN line to save.')
                 ->success()
                 ->send();

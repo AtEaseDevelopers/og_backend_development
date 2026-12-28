@@ -1,8 +1,40 @@
 {{-- Commission lines (one per CSN leg and driver): the system amount and the commission admin may change --}}
+{{-- $adjust (the job's page; client, 28 Dec 2026): a tick per row and the Adjustment box above, as on the lorry's page --}}
+@php $ticks = $editable && ($adjust ?? false); @endphp
+@if ($ticks)
+    <style>
+        .cms-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin-bottom: .6rem; font-size: .8125rem; }
+        .cms-bar select, .cms-bar input[type=text] { height: 2.1rem; padding: 0 .6rem; border: 1px solid rgb(209 213 219); border-radius: .5rem; background: #fff; color: inherit; font-size: .8125rem; }
+        .cms-bar select { padding-right: 1.75rem; }
+        .cms-bar input[type=text] { width: 7rem; text-align: right; }
+        .cms-bar .cms-apply { height: 2.1rem; padding: 0 .9rem; border-radius: .5rem; border: 1px solid rgb(30 41 59); background: rgb(30 41 59); color: #fff; font-weight: 600; cursor: pointer; }
+        .cms-bar .cms-apply:disabled { opacity: .45; cursor: not-allowed; }
+        .cml-table .cms-tick { width: 1%; }
+        .dark .cms-bar select, .dark .cms-bar input[type=text] { background: rgb(17 24 39); border-color: rgb(55 65 81); }
+        .dark .cms-bar .cms-apply { background: rgb(226 232 240); color: rgb(15 23 42); border-color: rgb(226 232 240); }
+    </style>
+@endif
+<div @if ($ticks) x-data="{ ids: @js($lines->pluck('id')->map(fn ($id) => (string) $id)->values()->all()), ticked: $wire.entangle('ticked') }" @endif>
+@if ($ticks)
+    <div class="cms-bar">
+        <strong>Adjustment</strong>
+        <select wire:model="adjustType" aria-label="Adjustment type">
+            <option value="percent">%</option>
+            <option value="fixed">Fixed amount (RM)</option>
+        </select>
+        <input type="text" inputmode="decimal" autocomplete="off" wire:model="adjustValue" placeholder="e.g. -5" aria-label="Adjustment value"
+            x-on:input="const v = $el.value.replace(/[^0-9.\-]/g, '').replace(/(?!^)-/g, '').replace(/(\..*)\./g, '$1'); if (v !== $el.value) $el.value = v">
+        <button type="button" class="cms-apply" wire:click="applyAdjustment" x-bind:disabled="ticked.length === 0">Apply to ticked rows</button>
+        <span class="cml-sub" x-text="ticked.length ? 'CSNs ticked' : 'Tick the CSNs to adjust'"></span>
+    </div>
+@endif
 <div class="cml-wrap">
     <table class="cml-table">
         <thead>
             <tr>
+                @if ($ticks)
+                    <th class="cms-tick"><input type="checkbox" aria-label="Tick all rows" x-bind:checked="ids.length > 0 && ticked.length === ids.length" x-on:change="ticked = $event.target.checked ? [...ids] : []"></th>
+                @endif
                 <th>CSN</th>
                 <th>Date</th>
                 <th>Customer DO No.</th>
@@ -17,6 +49,9 @@
             @foreach ($lines as $line)
                 @php $csn = $line->consignmentNote; $do = $line->deliveryOrder; @endphp
                 <tr wire:key="cml-{{ $line->id }}">
+                    @if ($ticks)
+                        <td class="cms-tick"><input type="checkbox" value="{{ $line->id }}" x-model="ticked" aria-label="Tick {{ $csn?->number }}"></td>
+                    @endif
                     <td>
                         <strong>@if ($csnUrl = \App\Support\CsnLink::url($csn))<a href="{{ $csnUrl }}" class="og-csn-link">{{ $csn->number }}</a>@else{{ $csn?->number ?? '—' }}@endif</strong>
                         <div class="cml-sub">{{ trim(($csn?->fromLocation?->name ?? '').' → '.($csn?->toLocation?->name ?? ''), ' →') }}</div>
@@ -50,11 +85,12 @@
         <tfoot>
             <tr>
                 @php $salesTotal = (float) $lines->unique('consignment_note_id')->sum(fn ($line) => (float) ($line->consignmentNote?->amountBeforeTax() ?? 0)); $commissionTotal = $lines->sum(fn ($line) => $this->enteredAmount($line)); @endphp
-                <td colspan="5"><strong>{{ $lines->pluck('consignment_note_id')->unique()->count() }} CSN(s)</strong></td>
+                <td colspan="{{ $ticks ? 6 : 5 }}"><strong>{{ $lines->pluck('consignment_note_id')->unique()->count() }} CSN(s)</strong></td>
                 <td class="cml-num"><strong>RM {{ number_format($salesTotal, 2) }}</strong></td>
                 <td></td>
                 <td class="cml-num"><strong>RM {{ number_format($commissionTotal, 2) }}</strong></td>
             </tr>
         </tfoot>
     </table>
+</div>
 </div>

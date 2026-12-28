@@ -77,11 +77,17 @@
         <p class="text-sm text-gray-500 dark:text-gray-400">No commission line for this lorry in the batch.</p>
     @endif
 
-    @if ($editable && $lines->isNotEmpty())
-        <div class="cml-actions">
-            <x-filament::button wire:click="save" icon="heroicon-o-check">Save · generate PO</x-filament::button>
-        </div>
-    @elseif (! $editable)
+    @if (! $editable)
         <p class="cml-sub">The batch is confirmed: its commission is locked.</p>
+    @endif
+    {{-- Print: this lorry's table on paper, for the directors (client, 28 Dec 2026); the saved amounts --}}
+    @if ($lines->isNotEmpty())
+        <div class="cml-actions" style="gap:.5rem">
+            <x-filament::button tag="a" color="gray" icon="heroicon-o-printer" target="_blank" rel="noopener"
+                href="{{ route('filament.admin.commission-batches.lorry.print', ['tenant' => \Filament\Facades\Filament::getTenant(), 'batch' => $this->getRecord()->id, 'lorry' => $this->lorryId]) }}">Print</x-filament::button>
+            @if ($editable)
+                <x-filament::button wire:click="save" icon="heroicon-o-check">Save</x-filament::button>
+            @endif
+        </div>
     @endif
 </x-filament-panels::page>

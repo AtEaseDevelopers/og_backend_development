@@ -91,6 +91,9 @@ class AdminPanelProvider extends PanelProvider
                 // Commission by lorry: a PDF per lorry of the lorries listed (client, 8 Dec 2026)
                 Route::get('/commission-batches/{batch}/lorries/pdf', \App\Http\Controllers\Admin\CommissionLorryPdfController::class)
                     ->name('commission-batches.lorries.pdf');
+                // a lorry's page of a batch on paper, for the directors (client, 28 Dec 2026)
+                Route::get('/commission-batches/{batch}/lorries/{lorry}/print', \App\Http\Controllers\Admin\CommissionLorrySheetPdfController::class)
+                    ->name('commission-batches.lorry.print');
                 // Job Sheet print in the client's layout, a page per job sheet code (user, 27 Oct 2026)
                 Route::get('/job-sheets/{jobSheet}/pdf', \App\Http\Controllers\Admin\JobSheetPdfController::class)
                     ->name('job-sheets.pdf');

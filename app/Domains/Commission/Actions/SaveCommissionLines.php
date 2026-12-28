@@ -21,15 +21,17 @@ class SaveCommissionLines
 
     /**
      * @param  array<int|string, mixed>  $amounts  line id → RM
+     * @param  bool  $generate  false: the amounts are kept and the slips' totals worked out again, no PO is generated
+     *                          (Save on the lorry's and the job's page; client, 28 Dec 2026)
      * @return Collection<int, CommissionSlip> the drivers' POs generated / updated
      */
-    public function execute(CommissionBatch $batch, array $amounts): Collection
+    public function execute(CommissionBatch $batch, array $amounts, bool $generate = true): Collection
     {
         if ($batch->status !== 'draft') {
             throw new InvalidArgumentException('Batch '.$batch->number.' is confirmed: its commission is locked.');
         }
 
-        return DB::transaction(function () use ($batch, $amounts) {
+        return DB::transaction(function () use ($batch, $amounts, $generate) {
             $lines = CommissionLineItem::query()
                 ->whereIn('id', array_map('intval', array_keys($amounts)))
                 ->whereHas('slip', fn ($q) => $q->where('commission_batch_id', $batch->id))
@@ -61,7 +63,7 @@ class SaveCommissionLines
             foreach ($slips as $slip) {
                 $this->adjuster->recalculate($slip);
 
-                if ($slip->status === 'draft') {
+                if ($generate && $slip->status === 'draft') {
                     $slip->update(['status' => 'generated']);
                 }
             }

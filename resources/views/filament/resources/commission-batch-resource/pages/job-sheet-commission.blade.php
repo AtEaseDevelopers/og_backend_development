@@ -38,12 +38,12 @@
     @if ($lines->isEmpty())
         <p class="text-sm text-gray-500 dark:text-gray-400">No commission line for this job in the batch.</p>
     @else
-        @include('filament.resources.commission-batch-resource.partials.commission-lines', ['lines' => $lines, 'editable' => $editable])
+        @include('filament.resources.commission-batch-resource.partials.commission-lines', ['lines' => $lines, 'editable' => $editable, 'adjust' => true])
     @endif
 
     @if ($editable && $lines->isNotEmpty())
         <div class="cml-actions">
-            <x-filament::button wire:click="save" icon="heroicon-o-check">Save · generate PO</x-filament::button>
+            <x-filament::button wire:click="save" icon="heroicon-o-check">Save</x-filament::button>
         </div>
     @elseif (! $editable)
         <p class="cml-sub">The batch is confirmed: its commission is locked.</p>
