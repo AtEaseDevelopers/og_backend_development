@@ -65,13 +65,12 @@ class ResolveJobSheet
         // lorry, day and trip number are unique together)
         $tripNo = (int) JobSheet::query()->where('lorry_id', $lorry->id)->whereDate('operating_date', $date)->max('trip_no') + 1;
 
-        // the number restarts every month, by the job's date (client, 8 Dec 2026). A job created by hand may already
-        // carry the next number (free text, 26 Nov 2026): skip the numbers in use that month
-        do {
-            $number = $this->numbering->nextJob($lorry->branch, \Illuminate\Support\Carbon::parse($date));
-        } while (JobSheet::query()->withoutGlobalScopes()->numberedInMonth($number, $date)->exists());
+        // the lorry has a job of a transfer code open that day and no job of its own (KL0162A alone; client, 28 Dec
+        // 2026): its own job takes the same number without the letter, KL0162, and the code jobs hang under it
+        $codeJobs = $newTrip ? collect() : $this->openCodeJobs($lorry, $date);
+        $number = $this->baseNumber($codeJobs, $date) ?? $this->nextNumber($lorry, $date);
 
-        return JobSheet::query()->create([
+        $main = JobSheet::query()->create([
             'number' => $number,
             'company_id' => $lorry->company_id ?? $companyId,
             'operating_branch_id' => $lorry->branch_id,
@@ -82,5 +81,77 @@ class ResolveJobSheet
             'status' => JobSheetStatus::Draft,
             'is_shared_dispatch' => $shared,
         ]);
+
+        if (str_starts_with((string) $codeJobs->first()?->number, $main->number)) {
+            JobSheet::query()->whereIn('id', $codeJobs->filter(fn (JobSheet $job) => str_starts_with($job->number, $main->number))->pluck('id'))
+                ->update(['parent_job_sheet_id' => $main->id]);
+        }
+
+        return $main;
+    }
+
+    /** The lorry's own job still open on a day, if it has one (none is made). */
+    public function openMain(Lorry $lorry, string $date): ?JobSheet
+    {
+        return JobSheet::query()
+            ->where('kind', 'main')
+            ->where('lorry_id', $lorry->id)
+            ->whereDate('operating_date', $date)
+            ->where('status', '!=', JobSheetStatus::Completed->value)
+            ->orderByDesc('trip_no')
+            ->first();
+    }
+
+    /**
+     * The lorry's open jobs of a transfer code that hang under no job of its own (client, 28 Dec 2026: a lorry whose
+     * CSNs all carry a code has the code's job only, KL0162A, and no empty KL0162).
+     *
+     * @return \Illuminate\Support\Collection<int, JobSheet>
+     */
+    public function openCodeJobs(Lorry $lorry, string $date): \Illuminate\Support\Collection
+    {
+        return JobSheet::query()
+            ->where('kind', 'transfer')
+            ->whereNull('parent_job_sheet_id')
+            ->whereNotNull('transfer_code')
+            ->where('lorry_id', $lorry->id)
+            ->whereDate('operating_date', $date)
+            ->where('status', '!=', JobSheetStatus::Completed->value)
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * The job number the code jobs share - KL0162 of KL0162A - when it is free that month.
+     *
+     * @param  \Illuminate\Support\Collection<int, JobSheet>  $codeJobs
+     */
+    public function baseNumber(\Illuminate\Support\Collection $codeJobs, string $date, bool $mustBeFree = true): ?string
+    {
+        foreach ($codeJobs as $job) {
+            $base = preg_replace('/'.preg_quote((string) $job->transfer_code, '/').'(-\d+)?$/', '', (string) $job->number);
+
+            if ($base !== '' && $base !== $job->number && (! $mustBeFree || ! JobSheet::query()->withoutGlobalScopes()->numberedInMonth($base, $date)->exists())) {
+                return $base;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The next job number of the lorry's branch. It restarts every month, by the job's date (client, 8 Dec 2026). A
+     * job created by hand may already carry the next number (free text, 26 Nov 2026): the numbers in use that month
+     * are skipped.
+     */
+    public function nextNumber(Lorry $lorry, string $date): string
+    {
+        $lorry->loadMissing('branch');
+
+        do {
+            $number = $this->numbering->nextJob($lorry->branch, \Illuminate\Support\Carbon::parse($date));
+        } while (JobSheet::query()->withoutGlobalScopes()->numberedInMonth($number, $date)->exists());
+
+        return $number;
     }
 }

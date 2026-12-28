@@ -182,13 +182,14 @@ class CreateSubsheet
             }
 
             // on the transfer job sheet being picked up, else the lorry's own trip of the day
-            $jobSheet = $target ?? $this->resolveJobSheet->forLorry($lorry, $date, $driverId, $lorry->company_id ?? $csn->company_id, $isShared);
-
             // a subsheet with a transfer code: the job is made now, as this lorry's job of the code - KL0005J
-            // (client, 8 Dec 2026: only once the subsheet is assigned); a pickup stays on the lorry's own job
-            if (! $target && $subsheet->task_type !== 'incoming_psi' && filled($subsheet->transfer_code)) {
-                $jobSheet = app(TransferJobSheets::class)->forCode($jobSheet, (string) $subsheet->transfer_code);
-            }
+            // (client, 8 Dec 2026: only once the subsheet is assigned); a pickup stays on the lorry's own job. No
+            // empty job of the lorry is made beside the code's job (client, 28 Dec 2026)
+            $jobSheet = $target ?? (
+                $subsheet->task_type !== 'incoming_psi' && filled($subsheet->transfer_code)
+                    ? app(TransferJobSheets::class)->forLorryCode($lorry, $date, $driverId, $lorry->company_id ?? $csn->company_id, $isShared, (string) $subsheet->transfer_code)
+                    : $this->resolveJobSheet->forLorry($lorry, $date, $driverId, $lorry->company_id ?? $csn->company_id, $isShared)
+            );
 
             $subDo = DeliveryOrder::query()->create([
                 'number' => $this->numbering->next($csn->sourceBranch, DocumentType::Do),

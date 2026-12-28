@@ -77,20 +77,20 @@ class AssignCsnToLorry
 
             $isShared = $csn->source_branch_id !== $lorry->branch_id;
 
-            $jobSheet ??= $this->resolveJobSheet->forLorry(
-                $lorry,
-                $date,
-                $resolvedDriverId,
-                // a CSN moved to another company (user, 28 Oct 2026): the DO and job sheet are that company's
-                $csn->moved_to_company_id ?: $csn->company_id,
-                $isShared,
-            );
+            // a CSN moved to another company (user, 28 Oct 2026): the DO and job sheet are that company's
+            $jobCompanyId = $csn->moved_to_company_id ?: $csn->company_id;
+            $code = $csn->transfer_code_id ? $csn->transferCode?->code : null;
 
             // a CSN with a transfer code goes on the lorry's job of that code - KL0001J - opened when there is none;
-            // without a code on the lorry's own job KL0001 (user, 3 Dec 2026)
-            if ($csn->transfer_code_id && ($code = $csn->transferCode?->code)) {
-                $jobSheet = app(TransferJobSheets::class)->forCode($jobSheet, (string) $code);
+            // without a code on the lorry's own job KL0001 (user, 3 Dec 2026). No trip chosen: the code's job is made
+            // without an empty KL0001 beside it (client, 28 Dec 2026)
+            if (filled($code)) {
+                $jobSheet = $jobSheet
+                    ? app(TransferJobSheets::class)->forCode($jobSheet, (string) $code)
+                    : app(TransferJobSheets::class)->forLorryCode($lorry, $date, $resolvedDriverId, $jobCompanyId, $isShared, (string) $code);
             }
+
+            $jobSheet ??= $this->resolveJobSheet->forLorry($lorry, $date, $resolvedDriverId, $jobCompanyId, $isShared);
 
             $do = DeliveryOrder::query()->create([
                 'number' => $this->numbering->next($csn->sourceBranch, DocumentType::Do),

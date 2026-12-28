@@ -29,7 +29,7 @@ class TransferJobSheets
 
     public const KIND_TRANSFER = 'transfer';
 
-    public function __construct(private CreateSubsheet $subsheets) {}
+    public function __construct(private CreateSubsheet $subsheets, private ResolveJobSheet $resolveJobSheet) {}
 
     /**
      * Puts a subsheet with a transfer code on its main lorry's transfer job sheet for that code (opened if none),
@@ -187,6 +187,64 @@ class TransferJobSheets
             'trip_no' => (int) JobSheet::query()->where('lorry_id', $main->lorry_id)->whereDate('operating_date', $date)->max('trip_no') + 1,
             'status' => JobSheetStatus::Draft,
             'is_shared_dispatch' => (bool) $main->is_shared_dispatch,
+        ]);
+    }
+
+    /**
+     * A lorry's job of a transfer code on a day, when no trip was chosen (client, 28 Dec 2026: a lorry whose CSNs all
+     * carry code A has KL0162A only - no empty KL0162 beside it). The open job of the code is joined; else it hangs
+     * under the lorry's own open job (KL0162 with its CSNs, then KL0162A); else it is made by itself, with a new job
+     * number - or the number of the lorry's other code job of the day (KL0162A open, code J: KL0162J).
+     */
+    public function forLorryCode(Lorry $lorry, string $date, ?int $driverId, ?int $companyId, bool $shared, string $code): JobSheet
+    {
+        $code = strtoupper(trim($code));
+        $lorry->loadMissing(['branch', 'defaultDriver']);
+        $driverId = $driverId ?: $lorry->default_driver_id;
+
+        $open = JobSheet::query()
+            ->where('kind', self::KIND_TRANSFER)
+            ->where('transfer_code', $code)
+            ->where('lorry_id', $lorry->id)
+            ->whereDate('operating_date', $date)
+            ->where('status', '!=', JobSheetStatus::Completed->value)
+            ->orderByDesc('id')
+            ->first();
+
+        if ($open) {
+            if ($driverId && (int) $open->driver_id !== (int) $driverId) {
+                $open->update(['driver_id' => $driverId]);
+            }
+
+            return $open;
+        }
+
+        if ($main = $this->resolveJobSheet->openMain($lorry, $date)) {
+            return $this->forCode($main, $code);
+        }
+
+        $base = $this->resolveJobSheet->baseNumber($this->resolveJobSheet->openCodeJobs($lorry, $date), $date, false)
+            ?? $this->resolveJobSheet->nextNumber($lorry, $date);
+        $number = $base.$code;
+        $n = 1;
+
+        while (JobSheet::query()->withoutGlobalScopes()->numberedInMonth($number, $date)->exists()) {
+            $number = $base.$code.'-'.(++$n);
+        }
+
+        return JobSheet::query()->create([
+            'number' => $number,
+            'kind' => self::KIND_TRANSFER,
+            'parent_job_sheet_id' => null,
+            'transfer_code' => $code,
+            'company_id' => $lorry->company_id ?? $companyId,
+            'operating_branch_id' => $lorry->branch_id,
+            'lorry_id' => $lorry->id,
+            'driver_id' => $driverId,
+            'operating_date' => $date,
+            'trip_no' => (int) JobSheet::query()->where('lorry_id', $lorry->id)->whereDate('operating_date', $date)->max('trip_no') + 1,
+            'status' => JobSheetStatus::Draft,
+            'is_shared_dispatch' => $shared,
         ]);
     }
 

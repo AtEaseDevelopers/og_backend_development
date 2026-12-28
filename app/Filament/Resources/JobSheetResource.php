@@ -95,7 +95,7 @@ class JobSheetResource extends Resource
                 Tables\Columns\TextColumn::make('number')
                     ->label('Job Number')
                     // a transfer job sheet (client's BA, 3 Nov 2026): its code and the trip it was opened from
-                    ->description(fn (JobSheet $record) => $record->isTransfer() ? 'Transfer '.$record->transfer_code.' · from '.($record->parent?->number ?? '—') : null)
+                    ->description(fn (JobSheet $record) => $record->isTransfer() ? 'Transfer '.$record->transfer_code.($record->parent ? ' · from '.$record->parent->number : '') : null)
                     ->sortable(),
                 Tables\Columns\TextColumn::make('kind')
                     ->label('Type')

@@ -21,7 +21,7 @@ use InvalidArgumentException;
  */
 class ChangeCsnTransferCode
 {
-    public function __construct(private TransferJobSheets $jobs, private CreateSubsheet $subsheets) {}
+    public function __construct(private TransferJobSheets $jobs, private CreateSubsheet $subsheets, private ResolveJobSheet $resolveJobSheet) {}
 
     /**
      * $moveJob false: the CSN is about to be put on another lorry (Assign to lorry with a new code and a new lorry,
@@ -72,7 +72,18 @@ class ChangeCsnTransferCode
             if ($moveJob && $do && $from && $do->status === DeliveryOrderStatus::Assigned) {
                 // the lorry's own job (a code job hangs under it), then its job of the new code
                 $plain = $from->isTransfer() ? ($from->parent ?: $from) : $from;
-                $to = $new ? $this->jobs->forCode($plain, (string) $new->code) : $plain;
+                $lorry = $from->lorry;
+
+                if ($plain->isTransfer() && $lorry) {
+                    // a code job with no job of the lorry over it (client, 28 Dec 2026): the lorry's job of the new
+                    // code, or its own job, is found or made for that day - with the same job number in front
+                    $date = $from->operating_date?->toDateString() ?? now()->toDateString();
+                    $to = $new
+                        ? $this->jobs->forLorryCode($lorry, $date, $from->driver_id, $from->company_id, (bool) $from->is_shared_dispatch, (string) $new->code)
+                        : $this->resolveJobSheet->forLorry($lorry, $date, $from->driver_id, $from->company_id, (bool) $from->is_shared_dispatch);
+                } else {
+                    $to = $new ? $this->jobs->forCode($plain, (string) $new->code) : $plain;
+                }
 
                 if ((int) $to->id !== (int) $from->id) {
                     JobSheetTask::query()->where('job_sheet_id', $from->id)->where('delivery_order_id', $do->id)->delete();
