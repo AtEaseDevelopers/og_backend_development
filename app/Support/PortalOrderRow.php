@@ -25,7 +25,7 @@ use App\Enums\QuotationStatus;
  */
 class PortalOrderRow
 {
-    public const GROUPS = ['quote' => 'Review quotation', 'payment' => 'Payment needed', 'progress' => 'In progress', 'done' => 'Completed'];
+    public const GROUPS = ['quote' => 'Pending Reply', 'payment' => 'Make Payment', 'progress' => 'In progress', 'done' => 'Completed'];
 
     /** The tabs where the customer has something to do: their count is shown on the tab. */
     public const TO_DO = ['quote', 'payment'];

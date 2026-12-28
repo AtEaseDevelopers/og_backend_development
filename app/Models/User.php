@@ -126,6 +126,16 @@ class User extends Authenticatable implements FilamentUser, HasTenants
             ->when(filled($keep), fn ($k) => $k->orWhere('users.id', (int) $keep)));
     }
 
+    /**
+     * The users offered as an order's salesperson on the admin's order pages (user, 28 Dec 2026): every staff user
+     * whose switch "Show in salesperson list" is on, whatever the role. A customer's or a driver's login is never one.
+     */
+    public function scopeSalespersonChoices($query, mixed $keep = null)
+    {
+        return $query->inSalespersonList($keep)
+            ->whereHas('roles', fn ($r) => $r->whereNotIn('name', ['customer', 'driver']));
+    }
+
     public function scopeOrderHandlers($query)
     {
         return $query->role(self::ORDER_HANDLER_ROLES);

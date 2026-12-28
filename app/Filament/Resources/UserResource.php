@@ -243,6 +243,7 @@ class UserResource extends Resource
         }
 
         $hidden = $user->roles()->whereIn('name', ['customer', 'driver'])->pluck('roles.id')->all();
+        $wasHandler = $user->roles()->exists() ? $user->hasRole(User::ORDER_HANDLER_ROLES) : null;
 
         if ($alsoSalesperson) {
             $hidden[] = \Spatie\Permission\Models\Role::findOrCreate('salesperson', 'web')->id;
@@ -250,6 +251,14 @@ class UserResource extends Resource
         $user->roles()->sync(array_values(array_unique([...$hidden, (int) $roleId])));
         $user->unsetRelation('roles');
         \App\Support\Permissions::flush();
+
+        // "Show in salesperson list" starts with the role (user, 28 Dec 2026): on for a salesperson or storekeeper,
+        // off for any other role; it follows only when the role changes kind, so the admin's own choice is kept
+        $isHandler = $user->hasRole(User::ORDER_HANDLER_ROLES);
+
+        if ($wasHandler !== $isHandler) {
+            $user->forceFill(['in_salesperson_list' => $isHandler])->saveQuietly();
+        }
     }
 
     public static function table(Table $table): Table

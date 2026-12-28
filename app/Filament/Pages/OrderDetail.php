@@ -1910,8 +1910,8 @@ class OrderDetail extends Page
     /** @return array<int|string, string> */
     public function salespersonOptions(): array
     {
-        // salespersons and storekeepers (client, 8 Dec 2026), the role behind the name
-        return User::query()->orderHandlers()->inSalespersonList($this->assignSalespersonId ?? null)->with(['roles', 'saLocation'])->where('is_active', true)->orderBy('name')->get()
+        // every staff user with "Show in salesperson list" on, whatever the role (user, 28 Dec 2026)
+        return User::query()->salespersonChoices($this->assignSalespersonId ?? null)->with(['roles', 'saLocation'])->where('is_active', true)->orderBy('name')->get()
             ->mapWithKeys(fn (User $u) => [$u->id => $u->name.($u->saLocation ? ' · '.$u->saLocation->code : '').$u->orderHandlerRoleLabel()])
             ->all();
     }

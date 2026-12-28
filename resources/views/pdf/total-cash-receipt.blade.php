@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>Daily Total Cash Receipt {{ $from->format('d/m/Y') }}</title>
+    <title>Daily Total Cash Ready {{ $from->format('d/m/Y') }}</title>
     {{-- Daily Total Cash Receipt Report for the accounts team (client, via user 22 Dec 2026); black only --}}
     <style>
         @page { margin: 26px 30px; }
@@ -29,7 +29,7 @@
         <tr>
             <td>
                 <div class="company">{{ $company_name }}</div>
-                <div class="title">DAILY TOTAL CASH RECEIPT REPORT</div>
+                <div class="title">DAILY TOTAL CASH READY REPORT</div>
                 <div>Received date : {{ $from->format('d/m/Y') }} to {{ $until->format('d/m/Y') }}</div>
             </td>
             <td class="right">Printed : {{ now()->format('d/m/Y H:i') }}</td>

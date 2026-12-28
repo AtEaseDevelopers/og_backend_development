@@ -1447,8 +1447,9 @@ class CreateOrder extends Page
 
     public function salespersonOptions(): array
     {
-        // salespersons and storekeepers (client, 8 Dec 2026), the role behind the name
-        return User::query()->orderHandlers()->inSalespersonList()->with(['roles', 'saLocation'])->where('is_active', true)
+        // every staff user with "Show in salesperson list" on, whatever the role (user, 28 Dec 2026); the role
+        // stands behind the name of a salesperson or storekeeper (client, 8 Dec 2026)
+        return User::query()->salespersonChoices()->with(['roles', 'saLocation'])->where('is_active', true)
             // not a super admin: the salespersons of the opened company only - by their branch, or by their company
             // access when they have no branch (user, 9 Dec 2026)
             ->when($this->ownCompanyOnly(), fn ($q, $companyId) => $q->where(fn ($w) => $w

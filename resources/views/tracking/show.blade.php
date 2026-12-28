@@ -24,7 +24,7 @@
 <div class="card">
     <h3>Delivery details</h3>
     <div class="grid-info">
-        <div><span class="muted">From</span><br>{{ $deliveryOrder->sourceBranch?->name ?? '—' }}</div>
+        <div><span class="muted">Consignor</span><br>{{ $deliveryOrder->sourceBranch?->name ?? '—' }}</div>
         <div><span class="muted">Deliver to</span><br>{{ $csn?->consignee_name ?: '—' }}<br><span class="muted" style="font-size:.88rem">{{ $csn?->delivery_address }}</span></div>
         <div><span class="muted">Lorry</span><br>{{ $leg['lorry'] ?: 'Not assigned yet' }}</div>
         <div><span class="muted">Driver</span><br>{{ $leg['driver'] ?: 'Not assigned yet' }}

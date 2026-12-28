@@ -252,9 +252,9 @@ class CustomerPortalTest extends TestCase
             ->assertSee('Your overview', false)->assertSee('Needs your attention', false)->assertSee('Payment to complete', false)
             ->assertSee('DO no.', false)
             ->assertSee('Company profile', false)->assertSee('Billing &amp; Documents', false);
-        // "Needs attention" split into Review quotation and Payment needed (user, 19 Dec 2026)
+        // "Needs attention" split into two tabs (user, 19 Dec 2026), named Pending Reply and Make Payment (user, 28 Dec 2026)
         foreach (['', 'quote', 'payment', 'progress', 'done'] as $tab) {
-            $this->get('/portal/orders'.($tab ? '?tab='.$tab : ''))->assertOk()->assertSee('Review quotation', false)->assertSee('Payment needed', false)->assertDontSee('Needs attention', false)->assertSee('More filters', false);
+            $this->get('/portal/orders'.($tab ? '?tab='.$tab : ''))->assertOk()->assertSee('Pending Reply', false)->assertSee('Make Payment', false)->assertDontSee('Needs attention', false)->assertSee('More filters', false);
         }
         // the Company profile is the place to manage the account (user, 3 Dec 2026): a tab each for the company and its
         // billing address, the login and password, the consignors / consignees, the contacts and addresses
