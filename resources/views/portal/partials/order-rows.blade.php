@@ -79,7 +79,7 @@
                     <summary aria-label="Actions for {{ $row['number'] }}" title="Actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg></summary>
                     <div class="row-menu-list">
                         @foreach ($links as $link)
-                            <a href="{{ $link['url'] }}" @if ($link['new_tab']) target="_blank" rel="noopener" @endif>{{ $link['label'] }}@if (filled($link['tag'] ?? null))<span class="row-menu-tag">{{ $link['tag'] }}</span>@endif</a>
+                            <a href="{{ $link['url'] }}" @if ($link['new_tab']) target="_blank" rel="noopener" title="Opens the PDF to view or print" @endif><span style="display:inline-flex;align-items:center;gap:.4rem">@if ($link['new_tab'])<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:1.05rem;height:1.05rem;flex:none"><path d="M7 9V3h10v6"/><path d="M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7z"/></svg>@endif{{ $link['label'] }}</span>@if (filled($link['tag'] ?? null))<span class="row-menu-tag">{{ $link['tag'] }}</span>@endif</a>
                         @endforeach
                     </div>
                 </details>

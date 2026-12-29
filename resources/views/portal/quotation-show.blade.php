@@ -35,7 +35,7 @@
             @if ($quotation->salesperson) · Salesperson: {{ $quotation->salesperson->name }} @endif
         </p>
     </div>
-    <a class="btn secondary" href="{{ route('portal.orders') }}">← Back</a>
+    @include('portal.partials.document-buttons', ['order' => $quotation, 'back' => route('portal.orders')])
 </div>
 
 @if ($errors->any())

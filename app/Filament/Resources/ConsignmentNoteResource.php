@@ -977,7 +977,7 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
             // is delivered or cancelled; the tick sits in the table's tick-box column, level with its line
             $legDone = in_array($subsheet->deliveryOrder?->status, [DeliveryOrderStatus::Delivered, DeliveryOrderStatus::Cancelled], true);
             $tick = $selectable && ! $legDone
-                ? '<input type="checkbox" class="ow-sub-tick fi-checkbox-input rounded border-none bg-white shadow-sm ring-1 transition duration-75 checked:ring-0 focus:ring-2 focus:ring-offset-0 dark:bg-white/5 text-primary-600 ring-gray-950/10 focus:ring-primary-600 checked:focus:ring-primary-500/50 dark:text-primary-500 dark:ring-white/20 dark:checked:bg-primary-500 dark:focus:ring-primary-500 dark:checked:focus:ring-primary-400/50" wire:model.live="selectedSubsheets" value="'.$subsheet->id.'" aria-label="Select '.e($label).'">'
+                ? '<input type="checkbox" class="ow-sub-tick fi-checkbox-input rounded border-none bg-white shadow-sm ring-1 transition duration-75 checked:ring-0 focus:ring-2 focus:ring-offset-0 dark:bg-white/5 text-primary-600 ring-gray-950/10 focus:ring-primary-600 checked:focus:ring-primary-500/50 dark:text-primary-500 dark:ring-white/20 dark:checked:bg-primary-500 dark:focus:ring-primary-500 dark:checked:focus:ring-primary-400/50" wire:model="selectedSubsheets" value="'.$subsheet->id.'" aria-label="Select '.e($label).'">'
                 : '';
 
             // a click on the box opens 'Assign to a lorry' for this subsheet (client, 17 Dec 2026: no tick, no scroll

@@ -44,15 +44,17 @@
                 <th class="c" style="width:4%">No</th>
                 <th style="width:19%">Job No.</th>
                 <th style="width:9%">Job Date</th>
-                <th class="num">Amount</th>
+                <th class="num">AC Amount</th>
                 <th class="num">Expenses</th>
+                <th class="num">Sales Amount</th>
+                <th class="num">Master Cost</th>
                 <th class="num">PSO</th>
                 <th class="num">PSI</th>
-                <th class="num">Total Cost</th>
-                <th class="num" style="width:13%">Adjustment</th>
-                <th class="c">Return (Y/N)</th>
+                <th class="num">Lorry Income</th>
+                <th class="num" style="width:10%">Adjustment</th>
+                <th class="c">Return</th>
                 <th class="num">System</th>
-                <th class="num">Commission (RM)</th>
+                <th class="num">Cost Adjustment</th>
             </tr>
         </thead>
         <tbody>
@@ -61,31 +63,35 @@
                     <td class="c">{{ $loop->iteration }}</td>
                     <td><strong>{{ $row['job'] }}</strong><br><span class="small">{{ $row['csns'] }} CSN(s) · {{ $row['drivers'] }}</span></td>
                     <td>{{ $row['date'] }}</td>
-                    <td class="num">{{ number_format($row['amount'], 2) }}</td>
+                    <td class="num">{{ number_format($row['ac'], 2) }}</td>
                     <td class="num">{{ number_format($row['expenses'], 2) }}</td>
-                    <td class="num">{{ number_format($row['pso'], 2) }}</td>
-                    <td class="num">{{ number_format($row['psi'], 2) }}</td>
-                    <td class="num">{{ number_format($row['cost'], 2) }}</td>
-                    {{-- empty: the director writes the adjustment here --}}
-                    <td></td>
+                    <td class="num">{{ number_format($row['sales'], 2) }}</td>
+                    <td class="num">{{ $row['master'] !== null ? number_format($row['master'], 2) : '' }}</td>
+                    <td class="num">{{ $row['pso'] > 0 ? number_format($row['pso'], 2) : '' }}</td>
+                    <td class="num">{{ $row['psi'] > 0 ? number_format($row['psi'], 2) : '' }}</td>
+                    <td class="num">{{ number_format($row['income'], 2) }}</td>
+                    {{-- the adjustment made (RM), else room to write one in --}}
+                    <td class="num">{{ abs($row['adjustment']) >= 0.005 ? ($row['adjustment'] > 0 ? '+' : '-').number_format(abs($row['adjustment']), 2) : '' }}</td>
                     <td class="c">{{ $row['return'] }}</td>
                     <td class="num">{{ number_format($row['system'], 2) }}</td>
-                    <td class="num">{{ number_format($row['commission'], 2) }}</td>
+                    <td class="num">{{ number_format($row['cost'], 2) }}</td>
                 </tr>
             @endforeach
         </tbody>
         <tfoot>
             <tr>
                 <td colspan="3">{{ count($rows) }} job(s) · {{ $csnCount }} CSN(s)</td>
-                <td class="num">{{ number_format($total['amount'], 2) }}</td>
+                <td class="num">{{ number_format($total['ac'], 2) }}</td>
                 <td class="num">{{ number_format($total['expenses'], 2) }}</td>
+                <td class="num">{{ number_format($total['sales'], 2) }}</td>
+                <td class="num">{{ $total['master'] > 0 ? number_format($total['master'], 2) : '' }}</td>
                 <td class="num">{{ number_format($total['pso'], 2) }}</td>
                 <td class="num">{{ number_format($total['psi'], 2) }}</td>
-                <td class="num">{{ number_format($total['cost'], 2) }}</td>
-                <td></td>
+                <td class="num">{{ number_format($total['income'], 2) }}</td>
+                <td class="num">{{ abs($total['adjustment']) >= 0.005 ? ($total['adjustment'] > 0 ? '+' : '-').number_format(abs($total['adjustment']), 2) : '' }}</td>
                 <td></td>
                 <td class="num">{{ number_format($total['system'], 2) }}</td>
-                <td class="num">{{ number_format($total['commission'], 2) }}</td>
+                <td class="num">{{ number_format($total['cost'], 2) }}</td>
             </tr>
         </tfoot>
     </table>

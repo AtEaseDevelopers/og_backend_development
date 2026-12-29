@@ -40,9 +40,9 @@ trait EditsCommissionLines
                 'driver:id,name',
                 'lorry:id,registration_no',
                 'deliveryOrder:id,number,job_sheet_id,consignment_note_id,parent_do_id,subsheet_id',
-                'deliveryOrder.jobSheet:id,number,operating_date,driver_id,lorry_id',
+                'deliveryOrder.jobSheet:id,number,operating_date,driver_id,lorry_id,kind,transfer_code,company_id',
                 'consignmentNote:id,number,company_id,moved_to_company_id,customer_id,customer_name,consignee_name,do_number,customer_do_number,other_do_numbers,issued_at,total_amount,tax_amount,rounding_amount,from_location_id,to_location_id',
-                'consignmentNote.lines:id,consignment_note_id,charge_type,line_total',
+                'consignmentNote.lines:id,consignment_note_id,charge_type,line_total,item_name,quantity,uom',
                 'consignmentNote.customer:id,company_name',
                 'consignmentNote.fromLocation:id,name',
                 'consignmentNote.toLocation:id,name',
@@ -81,41 +81,43 @@ trait EditsCommissionLines
     }
 
     /**
-     * The adjustment above the table on the ticked lines (client, 8 Dec 2026, as on their Commission Adjustment
-     * Processing screen): a percentage or a fixed RM amount, added to the line's SYSTEM commission (a minus takes
-     * off; never below 0). Applying again replaces the adjustment, it does not pile up. Kept by Save, as an amount
-     * typed in the row.
+     * The adjustment above the table (client, 30 Dec 2026): on the ticked jobs of the lorry's page, or on the job of
+     * the job's page ($wholePage). A percentage is what comes OFF the job's Lorry Income - "25" leaves 75% of it as
+     * the job's cost; a fixed RM amount is the job's cost itself. Applying again replaces it. The cost is shared over
+     * the job's lines (setJobAmount) and kept by Save. It was a % or RM added to the system's commission (8 Dec 2026).
      */
-    public function applyAdjustment(): void
+    public function applyAdjustment(bool $wholePage = false): void
     {
         if (! $this->editable()) {
             return;
         }
 
-        if (! is_numeric($this->adjustValue)) {
-            Notification::make()->title('Key in the adjustment: a % or an amount.')->warning()->send();
+        if (! is_numeric($this->adjustValue) || (float) $this->adjustValue < 0 || ($this->adjustType !== 'fixed' && (float) $this->adjustValue > 100)) {
+            Notification::make()->title($this->adjustType === 'fixed' ? 'Key in the amount, RM 0 or more.' : 'Key in the %, from 0 to 100.')->warning()->send();
 
             return;
         }
 
         $value = (float) $this->adjustValue;
         $ticked = array_map('strval', $this->ticked);
-        $lines = $this->lines()->filter(fn (CommissionLineItem $line) => in_array((string) $line->id, $ticked, true));
+        $all = $this->lines();
+        $jobOf = fn (CommissionLineItem $line): int => (int) ($line->deliveryOrder?->job_sheet_id ?? 0);
+        $jobs = $all->groupBy($jobOf)
+            ->filter(fn (Collection $group) => $wholePage || $group->contains(fn (CommissionLineItem $line) => in_array((string) $line->id, $ticked, true)));
 
-        if ($lines->isEmpty()) {
-            Notification::make()->title('Tick the rows to adjust first.')->warning()->send();
+        if ($jobs->isEmpty()) {
+            Notification::make()->title('Tick the jobs to adjust first.')->warning()->send();
 
             return;
         }
 
-        foreach ($lines as $line) {
-            $system = (float) ($line->system_amount ?? $line->amount);
-            $new = $this->adjustType === 'fixed' ? $system + $value : $system * (1 + $value / 100);
-            $this->amounts[(string) $line->id] = number_format(max(0, round($new, 2)), 2, '.', '');
+        foreach ($jobs as $group) {
+            $figures = \App\Support\CommissionJobFigures::of($group, fn (CommissionLineItem $line) => $this->enteredAmount($line));
+            $this->setJobAmount($group->pluck('id')->all(), \App\Support\CommissionJobFigures::adjusted($figures, $this->adjustType, $value));
         }
 
         $this->ticked = [];
-        Notification::make()->title($lines->count().' row(s) adjusted. Save to keep.')->success()->send();
+        Notification::make()->title($jobs->count().' job(s) adjusted. Save to keep.')->success()->send();
     }
 
     /**

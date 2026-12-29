@@ -11,7 +11,7 @@
             @if ($csn->customer_do_number) · Your DO {{ $csn->customer_do_number }}@endif
         </p>
     </div>
-    <a class="btn secondary" href="{{ route('portal.csns.index') }}">← Back</a>
+    @include('portal.partials.document-buttons', ['order' => $csn->quotation, 'back' => route('portal.csns.index')])
 </div>
 
 @include('portal.partials.timeline', ['timeline' => $timeline, 'part' => 'progress'])

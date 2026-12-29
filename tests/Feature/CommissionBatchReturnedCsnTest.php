@@ -141,28 +141,51 @@ class CommissionBatchReturnedCsnTest extends TestCase
         $this->assertContains($do->jobSheet->number, array_column($sheet['rows'], 'job'));
         $html = view('pdf.commission-lorry-sheet', $sheet)->render();
         $this->assertStringContainsString('Adjustment', $html);
-        $this->assertStringContainsString('Total Cost', $html);
+        // the client's layout of 30 Dec 2026: Sales Amount, Master Cost, Lorry Income, Cost Adjustment; no Total Cost
+        foreach (['AC Amount', 'Sales Amount', 'Master Cost', 'Lorry Income', 'Cost Adjustment'] as $column) {
+            $this->assertStringContainsString($column, $html);
+            $page->assertSee($column);
+        }
+        $this->assertStringNotContainsString('Total Cost', $html);
+        $page->assertDontSee('Total Cost');
+
+        // the adjustment above: "25" % leaves 75% of the job's Lorry Income as its cost; a fixed amount is the cost
+        $ids = $lines->pluck('id')->map(fn ($id) => (string) $id)->all();
+        $figures = \App\Support\CommissionJobFigures::of(\App\Domains\Commission\Models\CommissionLineItem::query()->whereIn('id', $ids)->with(['deliveryOrder.jobSheet', 'consignmentNote.lines'])->get());
+        $this->assertGreaterThan(0, $figures['income']);
+        $this->assertEqualsWithDelta($figures['ac'] - $figures['expenses'], $figures['sales'], 0.001);
+        $page->set('ticked', [$ids[0]])->set('adjustType', 'percent')->set('adjustValue', '25')->call('applyAdjustment');
+        $this->assertEqualsWithDelta(round($figures['income'] * 0.75, 2), collect($page->get('amounts'))->only($ids)->sum(fn ($v) => (float) $v), 0.011);
+        $page->set('ticked', [$ids[0]])->set('adjustType', 'fixed')->set('adjustValue', '300')->call('applyAdjustment');
+        $this->assertEqualsWithDelta(300, collect($page->get('amounts'))->only($ids)->sum(fn ($v) => (float) $v), 0.001);
+        // a job of a transfer code: Master Cost is its Sales Amount x the code's main lorry %, and that is its Lorry Income
+        $coded = \App\Support\CommissionJobFigures::of(collect([tap(clone $lines->first()->load(['deliveryOrder.jobSheet', 'consignmentNote.lines']), function ($line): void {
+            \App\Domains\MasterData\Models\TransferCode::query()->firstOrCreate(['code' => 'ZM'], ['name' => 'Test ZM', 'type' => 'transfer', 'is_active' => true, 'main_lorry_percent' => 40, 'sub_lorry_percent' => 40, 'company_percent' => 20]);
+            $line->deliveryOrder->jobSheet->transfer_code = 'ZM';
+        })]));
+        $this->assertEqualsWithDelta(round($coded['sales'] * 0.4, 2), $coded['master'], 0.001);
+        $this->assertSame($coded['master'], $coded['income']);
+        $this->assertNull($figures['master']);
         $this->get(route('filament.admin.commission-batches.lorry.print', ['tenant' => $company, 'batch' => $batch->id, 'lorry' => $do->lorry_id]))
             ->assertOk()->assertHeader('content-type', 'application/pdf');
 
         // the job: its CSNs, with the customer's DO number
         \Livewire\Livewire::test(\App\Filament\Resources\CommissionBatchResource\Pages\JobSheetCommission::class, ['record' => $batch->getKey(), 'jobSheet' => $do->job_sheet_id])
-            ->assertSee($csn->number)->assertSee('Customer DO No.')->assertSee('CUST-DO-77, CUST-DO-78')->assertDontSee('DO-KL-SYSTEM-1');
+            ->assertSee($csn->number)->assertSee('Sales Amount')->assertSee('Cost Adjustment')->assertSee('CUST-DO-77, CUST-DO-78')->assertDontSee('DO-KL-SYSTEM-1');
 
-        // the job's page (client, 28 Dec 2026): the CSN number opens the CSN's page, and the Adjustment box of the
-        // lorry's page is here too - on the ticked CSN lines
+        // the job's page: the CSN number opens the CSN's page; the Adjustment box works on the whole job (client,
+        // 30 Dec 2026) and the adjustment made is a row of its own under the CSNs
         $first = $lines->first();
-        $system = (float) ($first->system_amount ?? $first->amount);
         $job = \Livewire\Livewire::test(\App\Filament\Resources\CommissionBatchResource\Pages\JobSheetCommission::class, ['record' => $batch->getKey(), 'jobSheet' => $do->job_sheet_id])
             ->assertSeeHtml('href="'.\App\Filament\Resources\ConsignmentNoteResource::getUrl('view', ['record' => $csn]).'"')
-            ->assertSee('Adjustment')->assertSee('Apply to ticked rows')
-            ->set('ticked', [(string) $first->id])->set('adjustType', 'fixed')->set('adjustValue', '10')
-            ->call('applyAdjustment');
-        $this->assertEqualsWithDelta($system + 10, (float) $job->get('amounts')[(string) $first->id], 0.001);
+            ->assertSee('Adjustment')->assertSee('Lorry income')->assertDontSee('Apply to ticked rows')
+            ->set('adjustType', 'fixed')->set('adjustValue', '10')
+            ->call('applyAdjustment', true);
+        $this->assertEqualsWithDelta(10, collect($job->get('amounts'))->only($ids)->sum(fn ($v) => (float) $v), 0.001);
 
         // Save keeps the amounts and generates no PO (client, 28 Dec 2026); the batch page's Generate PO does
         $job->assertSee('Save')->assertDontSee('generate PO')->call('save');
-        $this->assertEqualsWithDelta($system + 10, (float) $first->fresh()->amount, 0.001);
+        $this->assertEqualsWithDelta(10, (float) \App\Domains\Commission\Models\CommissionLineItem::query()->whereIn('id', $ids)->sum('amount'), 0.001);
         $this->assertSame('draft', $first->slip->fresh()->status);
         \Livewire\Livewire::test(\App\Filament\Resources\CommissionBatchResource\Pages\ViewCommissionBatch::class, ['record' => $batch->getKey()])
             ->call('generateLorryPos', [$do->lorry_id]);

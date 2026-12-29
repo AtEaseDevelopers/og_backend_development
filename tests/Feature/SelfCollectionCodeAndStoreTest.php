@@ -81,6 +81,12 @@ class SelfCollectionCodeAndStoreTest extends TestCase
         $this->assertTrue($link['new_tab']);
         $this->assertStringContainsString('/enquiry/'.$order->portal_enquiry_id.'/pdf', $link['url']);
 
+        // ... and as a button at the top right of the order's and the delivery's page
+        $buttons = view('portal.partials.document-buttons', ['order' => $order, 'back' => '/back'])->render();
+        $this->assertStringContainsString('View order form', $buttons);
+        $this->assertStringContainsString('/enquiry/'.$order->portal_enquiry_id.'/pdf', $buttons);
+        $this->assertStringContainsString('Back', view('portal.partials.document-buttons', ['order' => null, 'back' => '/back'])->render());
+
         $enquiry = $order->portalEnquiry;
         $html = view('pdf.portal-enquiry', ['enquiry' => $enquiry, 'payload' => (array) $enquiry->payload, 'number' => $enquiry->order_number,
             'kinds' => \App\Domains\MasterData\Models\Uom::CATEGORIES, 'dropOffTypes' => \App\Support\DropOffTypes::options()])->render();

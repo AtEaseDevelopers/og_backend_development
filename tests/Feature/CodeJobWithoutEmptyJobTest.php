@@ -149,4 +149,65 @@ class CodeJobWithoutEmptyJobTest extends TestCase
         $this->assertFalse($main->isTransfer());
         $this->assertSame($base, $main->number);
     }
+
+    public function test_a_code_given_after_the_lorry_turns_the_lorrys_job_into_the_code_job(): void
+    {
+        $this->seed();
+        Permissions::flush();
+
+        $kl = Branch::query()->where('code', 'KL')->firstOrFail();
+        $company = Company::query()->where('code', 'KL')->firstOrFail();
+        $at = SaLocation::query()->firstOrCreate(['csn_prefix' => 'KL'], ['company_id' => $company->id, 'branch_id' => $kl->id, 'code' => 'KL', 'name' => 'KL Branch', 'is_active' => true]);
+        $admin = User::query()->where('is_hq', true)->firstOrFail();
+        $sales = User::factory()->create(['sa_location_id' => $at->id]);
+        $sales->assignRole('salesperson');
+        $customer = Customer::query()->where('company_id', $company->id)->firstOrFail();
+        $customer->update(['is_credit' => true, 'credit_limit' => 1000000, 'default_order_type' => 'term']);
+
+        $this->actingAs($admin, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setTenant($company);
+
+        $zj = TransferCode::query()->create(['code' => 'ZJ', 'name' => 'Test ZJ', 'type' => 'transfer', 'is_active' => true]);
+        $date = now()->addDays(42)->toDateString();
+        $lorry = Lorry::query()->where('is_active', true)->where('company_id', $company->id)->firstOrFail();
+        $lorry->update(['default_driver_id' => Driver::query()->where('is_active', true)->firstOrFail()->id]);
+        $jobsOf = fn () => JobSheet::query()->where('lorry_id', $lorry->id)->whereDate('operating_date', $date)->orderBy('id')->get();
+
+        $make = function () use ($customer, $sales, $admin, $kl, $company, $lorry, $date): ConsignmentNote {
+            $pair = ['order_type' => 'term', 'consignor_name' => 'ACME INDUSTRIES', 'consignee_name' => 'BETA SUPPLIES', 'consignee_address' => 'Testville', 'service_type' => 'store',
+                'items' => [['item_name' => 'Test Carton', 'uom' => 'Carton', 'quantity' => 1, 'unit_price' => 100]]];
+            $records = app(CreateAdminOrder::class)->execute(['customer_id' => $customer->id, 'salesperson_id' => $sales->id, 'pairs' => [$pair]], $admin, $kl, $company)['orders'];
+            app(ExpressCounterOrder::class)->execute($records, $admin);
+            $csn = ConsignmentNote::query()->withoutGlobalScopes()->where('quotation_id', $records->first()->id)->firstOrFail();
+            ConsignmentNoteResource::runAssignAndSubsheets($csn->fresh(), ['lorry_id' => $lorry->id, 'operating_date' => $date], notify: false);
+
+            return $csn->fresh();
+        };
+
+        // on the lorry with no code: the lorry's own job; then the code is given - the same job, now the code's
+        $first = $make();
+        $own = $first->deliveryOrder()->firstOrFail()->jobSheet;
+        $this->assertFalse($own->isTransfer());
+        $number = $own->number;
+
+        app(ChangeCsnTransferCode::class)->execute($first->fresh(), $zj, $admin);
+        $this->assertCount(1, $jobsOf());
+        $job = $first->fresh()->deliveryOrder()->firstOrFail()->jobSheet;
+        $this->assertSame($own->id, $job->id);
+        $this->assertSame($number.'ZJ', $job->number);
+        $this->assertTrue($job->isTransfer());
+
+        // a lorry's own job with two CSNs keeps its number: the one given a code goes to the code's job beside it
+        $second = $make();
+        $third = $make();
+        $shared = $second->fresh()->deliveryOrder()->firstOrFail()->jobSheet;
+        $this->assertSame($shared->id, $third->fresh()->deliveryOrder()->firstOrFail()->jobSheet->id);
+        $this->assertFalse($shared->isTransfer());
+
+        app(ChangeCsnTransferCode::class)->execute($third->fresh(), $zj, $admin);
+        $this->assertFalse($shared->fresh()->isTransfer());
+        $this->assertSame($job->id, $third->fresh()->deliveryOrder()->firstOrFail()->jobSheet->id);
+        $this->assertCount(2, $jobsOf());
+    }
 }

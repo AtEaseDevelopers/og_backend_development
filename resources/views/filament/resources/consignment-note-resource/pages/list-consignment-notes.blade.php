@@ -30,8 +30,25 @@
         .dark .fi-resource-consignment-notes .csn-ctype-cod { background: rgb(146 64 14 / .25); color: #fcd34d; border-color: rgb(245 158 11 / .35); }
         .dark .fi-resource-consignment-notes .csn-ctype-term { background: rgb(30 64 175 / .25); color: #93c5fd; border-color: rgb(59 130 246 / .35); }
         /* one filter row: the fields share the width (search a bit wider), Filters + / Reset at the end */
-        .csn-list .ow-filter-top > .ow-field { flex: 1 1 10rem; min-width: 0; }
-        .csn-list .ow-filter-top > .ow-field.ow-search { flex: 1.6 1 15rem; max-width: none; }
+        .csn-list .ow-filter-top > .ow-field { flex: 0 0 15.5rem; min-width: 0; }
+        .csn-list .ow-filter-top > .ow-field.ow-search { flex: 0 1 20rem; max-width: none; }
+        /* the buttons of the rows ticked on ONE line that is always there (client, 30 Dec 2026: they came on two
+           lines with "2 records selected" as a third, and pushed the table down at every tick): the bulk buttons at
+           the left, "n records selected · Select all · Deselect all" at the right of the same line. The subsheets'
+           own button is not shown here - the bar at the foot of the screen has it (Assign to lorry) */
+        .fi-resource-consignment-notes.fi-resource-list-records-page .fi-ta > .fi-ta-ctn { position: relative; }
+        .fi-resource-consignment-notes.fi-resource-list-records-page .fi-ta-ctn > .fi-ta-header-ctn { display: flex !important; align-items: center; min-height: 3.75rem; border: 0; }
+        .fi-resource-consignment-notes.fi-resource-list-records-page .fi-ta-header-ctn > .fi-ta-header { display: none !important; }
+        .fi-resource-consignment-notes.fi-resource-list-records-page .fi-ta-header-ctn > .fi-ta-header-toolbar { display: flex !important; flex: 1 1 auto; padding-top: .4rem; padding-bottom: .4rem; border: 0; }
+        .fi-resource-consignment-notes.fi-resource-list-records-page .fi-ta-header-toolbar .fi-ta-actions { flex-wrap: wrap; justify-content: flex-start; gap: .4rem; }
+        .fi-resource-consignment-notes.fi-resource-list-records-page .fi-ta-header-toolbar .fi-btn { padding: .35rem .7rem; }
+        .fi-resource-consignment-notes.fi-resource-list-records-page .fi-ta-ctn > .fi-ta-selection-indicator { position: absolute; top: 0; right: .5rem; height: 3.75rem; flex-direction: row; align-items: center; gap: .75rem; padding: 0 .25rem; background: transparent !important; border: 0; white-space: nowrap; }
+        @media (max-width: 1100px) {
+            .fi-resource-consignment-notes.fi-resource-list-records-page .fi-ta-ctn > .fi-ta-selection-indicator { position: static; height: auto; padding: .35rem .75rem; }
+        }
+        /* a slimmer filter card (client, 30 Dec 2026): the boxes as wide as they need, not the whole screen */
+        .csn-list .ow-filter-top { justify-content: flex-start; }
+        .csn-list .ow-filter-top .ow-actions { margin-left: 0; }
         @media (max-width: 639px) {
             .csn-list .ow-filter-top > .ow-field { flex: 1 1 100%; max-width: none; }
             .csn-list .ow-filter-top .ow-actions { margin-left: 0; }
@@ -108,6 +125,12 @@
            (moved into the tick-box column; --og-sub-tick-left is measured by the script at the end of the page) */
         .fi-resource-consignment-notes td.fi-ta-selection-cell { vertical-align: top; }
         .ow-sub-line { position: relative; }
+        /* a subsheet is one line, so the row is as short as a row without one (client, 30 Dec 2026: the Pick Up rows
+           were three and four lines tall); the notes under the number wrap to that width */
+        .fi-resource-consignment-notes td.fi-table-cell-number .ow-sub-line { flex-wrap: nowrap; padding: .1rem .35rem; }
+        .fi-resource-consignment-notes td.fi-table-cell-number p:has(.ow-sub-lines) { max-width: none; }
+        .fi-resource-consignment-notes td.fi-table-cell-number .ow-sub-lines { width: max-content; margin-top: .2rem; }
+        .fi-resource-consignment-notes td.fi-table-cell-number .ow-sub-arrow { display: none; }
         .ow-sub-tick { position: absolute; z-index: 3; top: 50%; left: var(--og-sub-tick-left, -41px); width: 1rem; height: 1rem; margin: -.5rem 0 0; cursor: pointer; }
         /* the CSN number column stays fixed right after the tick-box column while scrolling sideways (so the subsheet
            tick boxes stay under the CSN's); the tick-box column is already fixed (datatable-theme) */

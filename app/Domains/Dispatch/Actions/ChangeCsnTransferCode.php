@@ -81,6 +81,11 @@ class ChangeCsnTransferCode
                     $to = $new
                         ? $this->jobs->forLorryCode($lorry, $date, $from->driver_id, $from->company_id, (bool) $from->is_shared_dispatch, (string) $new->code)
                         : $this->resolveJobSheet->forLorry($lorry, $date, $from->driver_id, $from->company_id, (bool) $from->is_shared_dispatch);
+                } elseif ($new && $this->holdsOnly($from, $do->id) && ! $this->openCodeJob($from, (string) $new->code)) {
+                    // the CSN is the only thing on the lorry's own job (client, 30 Dec 2026: put on a lorry first,
+                    // the code given after - KL0005 stayed empty beside KL0005J): the job itself becomes the code's
+                    // job, KL0005 -> KL0005J; nothing is left behind
+                    $to = $this->becomeCodeJob($from, (string) $new->code);
                 } else {
                     $to = $new ? $this->jobs->forCode($plain, (string) $new->code) : $plain;
                 }
@@ -107,6 +112,46 @@ class ChangeCsnTransferCode
 
             return true;
         });
+    }
+
+    /** The lorry's own job with this delivery and nothing else on it: no other CSN, no subsheet, no code job under it. */
+    private function holdsOnly(JobSheet $job, int $deliveryOrderId): bool
+    {
+        return ! $job->isTransfer()
+            && $job->lorry_id !== null
+            && $job->status === \App\Enums\JobSheetStatus::Draft
+            && ! $job->deliveryOrders()->whereKeyNot($deliveryOrderId)->exists()
+            && ! $job->tasks()->where('delivery_order_id', '!=', $deliveryOrderId)->exists()
+            && ! $job->subsheets()->exists()
+            && ! $job->transferJobSheets()->exists();
+    }
+
+    /** The lorry's open job of the code on that day, if it has one already (the CSN joins it instead). */
+    private function openCodeJob(JobSheet $job, string $code): bool
+    {
+        return JobSheet::query()
+            ->where('kind', TransferJobSheets::KIND_TRANSFER)
+            ->where('transfer_code', strtoupper(trim($code)))
+            ->where('lorry_id', $job->lorry_id)
+            ->whereDate('operating_date', $job->operating_date?->toDateString() ?? now()->toDateString())
+            ->where('status', '!=', \App\Enums\JobSheetStatus::Completed->value)
+            ->exists();
+    }
+
+    private function becomeCodeJob(JobSheet $job, string $code): JobSheet
+    {
+        $code = strtoupper(trim($code));
+        $base = $job->number.$code;
+        $number = $base;
+        $n = 1;
+
+        while (JobSheet::query()->withoutGlobalScopes()->numberedInMonth($number, $job->operating_date)->exists()) {
+            $number = $base.'-'.(++$n);
+        }
+
+        $job->forceFill(['number' => $number, 'kind' => TransferJobSheets::KIND_TRANSFER, 'transfer_code' => $code, 'parent_job_sheet_id' => null])->save();
+
+        return $job;
     }
 
     /** A job of a transfer code left with nothing on it (its CSNs moved to another code): the user removes it. */

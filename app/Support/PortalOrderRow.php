@@ -89,7 +89,7 @@ class PortalOrderRow
      *
      * @return list<array{label: string, tag: ?string, url: string, new_tab: bool}>
      */
-    protected static function documents(Quotation $q): array
+    public static function documents(Quotation $q): array
     {
         $links = [];
 
