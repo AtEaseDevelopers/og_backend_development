@@ -180,6 +180,10 @@ class CreateAdminOrder
                     'service_type' => $pair['service_type'] ?? ($data['service_type'] ?? null),
                     'store_branch_id' => $pair['store_branch_id'] ?? null,
                     'store_id' => $pair['store_id'] ?? null,
+                    // Self Collection and its store (client, 29 Dec 2026: they were left out here, so the order never
+                    // kept its store - no own collection code, no store on the CSN and the bill)
+                    'consignee_mode' => $pair['consignee_mode'] ?? null,
+                    'consignee_store_id' => $pair['consignee_store_id'] ?? null,
                     'consignor_pic_name' => $pair['consignor_pic_name'] ?? null,
                     'consignor_pic_phone' => $pair['consignor_pic_phone'] ?? null,
                     'consignee_pic_name' => $pair['consignee_pic_name'] ?? null,

@@ -189,7 +189,8 @@ class InvoiceDocumentData
                 'from' => $quotation?->fromLocation?->name ?: '—',
                 'to' => $quotation?->toLocation?->name ?: '—',
                 'consignee' => $quotation?->consignee_name ?: '—',
-                'consignees' => [['name' => $quotation?->consignee_name ?: '—', 'address' => $this->addressLines($quotation?->drop_off_location ?: $quotation?->consignee_address)]],
+                'consignees' => [['name' => $quotation?->consignee_name ?: '—', 'address' => $this->addressLines($quotation?->drop_off_location ?: $quotation?->consignee_address),
+                    'collect_at' => CsnDocumentData::collectionLine($quotation?->consignee_store_id ? $quotation->consigneeStore : null)]],
                 ...($extras = $this->extras($quotation?->lines ?? collect())),
                 'amount' => number_format(max(0, $charges - $extras['extra_total']), 2),
             ]];
@@ -326,7 +327,7 @@ class InvoiceDocumentData
             'consignee' => $csn->consignee_name ?: '—',
             // each consignee with its full address under its name (client, 26 Dec 2026): the customer sees where it went
             'consignees' => collect(app(CsnDocumentData::class)->consignees($csn))
-                ->map(fn (array $one) => ['name' => ($one['name'] ?? null) ?: '—', 'address' => $this->addressLines($one['address'] ?? null)])
+                ->map(fn (array $one) => ['name' => ($one['name'] ?? null) ?: '—', 'address' => $this->addressLines($one['address'] ?? null), 'collect_at' => $one['collect_at'] ?? null])
                 ->values()->all(),
             'sst' => $lineTax > 0 ? $this->formatAmount($lineTax) : '',
             'amount' => $this->formatAmount($lineSubtotal > 0 ? $lineSubtotal : $fallbackAmount),

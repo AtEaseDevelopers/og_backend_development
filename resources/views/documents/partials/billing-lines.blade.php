@@ -23,7 +23,7 @@
                 <td class="inv-col-ref">{{ implode(', ', $line['your_ref'] ?? []) ?: '—' }}</td>
                 <td class="inv-col-consignee">
                     @forelse (($line['consignees'] ?? []) as $one)
-                        <div class="inv-consignee">{{ $one['name'] }}@foreach ($one['address'] as $part)<br><span class="inv-consignee-address">{{ $part }}</span>@endforeach</div>
+                        <div class="inv-consignee">{{ $one['name'] }}@if (filled($one['collect_at'] ?? null))<br><strong>{{ $one['collect_at'] }}</strong>@endif @foreach ($one['address'] as $part)<br><span class="inv-consignee-address">{{ $part }}</span>@endforeach</div>
                     @empty
                         {{ $line['consignee'] ?? '—' }}
                     @endforelse

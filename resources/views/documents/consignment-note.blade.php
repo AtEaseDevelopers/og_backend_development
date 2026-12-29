@@ -50,6 +50,9 @@
         $out = filled($consignee['do_number'] ?? null) ? '<div><span class="csn-doc-label">D/O No:</span> '.e($consignee['do_number']).'</div>' : '';
         $out .= '<div class="csn-doc-label">Consignee'.($count > 1 ? ' '.$n : '').':</div>';
         $out .= '<div class="csn-doc-party-name csn-doc-consignee-name">'.e($consignee['name'] ?? '—').'</div>';
+        if (filled($consignee['collect_at'] ?? null)) {
+            $out .= '<div><strong>'.e($consignee['collect_at']).'</strong></div>';
+        }
         $out .= '<div class="csn-doc-party-address">'.$nl($consignee['address'] ?? null).'</div>';
         if (filled($consignee['contact'] ?? null)) {
             $out .= '<div>'.e($consignee['contact']).'</div>';

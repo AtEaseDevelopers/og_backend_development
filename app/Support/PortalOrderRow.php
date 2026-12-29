@@ -93,6 +93,11 @@ class PortalOrderRow
     {
         $links = [];
 
+        // the order form the customer sent (user, 29 Dec 2026): once the order was priced nothing opened it any more
+        if ($q->portal_enquiry_id) {
+            $links[] = ['label' => 'View order form', 'tag' => null, 'url' => route('portal.enquiry.pdf', $q->portal_enquiry_id), 'new_tab' => true];
+        }
+
         if ($proforma = $q->proformaInvoice) {
             $links[] = ['label' => 'Proforma invoice', 'tag' => null, 'url' => route('portal.documents.proforma', $proforma), 'new_tab' => true];
         }

@@ -180,6 +180,12 @@ class ConvertQuotationToCsns
                         'task_type' => 'transfer',
                         'notes' => 'Own collection'.($store ? ' at '.$store->label() : '').' · created with the CSN',
                     ]);
+
+                    // ... and the code is the CSN's own (client, 29 Dec 2026: it shows beside the CSN number, as a
+                    // code picked by hand does). A code chosen on the order replaces it below, its subsheet follows.
+                    if ($own = \App\Domains\MasterData\Models\TransferCode::query()->withoutGlobalScopes()->where('company_id', $csn->company_id)->where('code', 'O')->where('is_active', true)->first()) {
+                        $csn->forceFill(['transfer_code_id' => $own->id])->save();
+                    }
                 }
 
                 // a Pickup order (client, 26 Nov 2026): the pickup task is made with the CSN - a Pickup subsheet with no

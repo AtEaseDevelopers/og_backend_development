@@ -118,6 +118,17 @@ class CsnDocumentData
         return [['name' => $name, 'address' => $csn->consignor_address, 'contact' => $csn->consignor_phone, 'do_number' => null, 'pickups' => $pickups]];
     }
 
+    /** The store a Self Collection order's goods are collected at ("SELF COLLECTION: KL STORE"), else null. */
+    public static function collectionStore(?ConsignmentNote $csn): ?string
+    {
+        return static::collectionLine($csn?->quotation?->consignee_store_id ? $csn->quotation->consigneeStore : null);
+    }
+
+    public static function collectionLine(?\App\Domains\MasterData\Models\Store $store): ?string
+    {
+        return $store ? 'SELF COLLECTION: '.mb_strtoupper(trim((string) $store->name)) : null;
+    }
+
     /**
      * The consignees of a CSN: the main one (its delivery address, PIC and DO) and each extra drop-off stop.
      *
@@ -130,6 +141,8 @@ class CsnDocumentData
             'address' => $this->addressBlock($csn->delivery_address, $csn->delivery_postcode, $csn->delivery_city, $csn->delivery_state, $csn->consignee_name) ?: null,
             'contact' => $this->dropOffContact($csn->consignee_pic, $csn->consignee_phone),
             'do_number' => $csn->customer_do_number ?: null,
+            // Self Collection (client, 29 Dec 2026): the store the customer collects the goods at, printed under the name
+            ...(filled($collectAt = static::collectionStore($csn)) ? ['collect_at' => $collectAt] : []),
         ];
         $drops = collect($csn->stops ?? [])->filter(fn ($stop) => is_array($stop) && ($stop['type'] ?? '') !== OrderStops::PICKUP);
         // the To area of Consignee 2, 3 ... is its own (client, 19 Dec 2026, Question 5: every consignee printed the
