@@ -68,7 +68,10 @@ class RolesPermissionsPage extends Page
     {
         return Role::query()->where('guard_name', 'web')
             ->whereNotIn('name', [...Permissions::STAFF, 'customer', 'driver'])
-            ->orderBy('id')->pluck('name')->all();
+            ->orderBy('id')->pluck('name')
+            // the client's list in the client's order (30 Dec 2026), then the roles added with New role
+            ->sortBy(fn (string $name) => ($at = array_search($name, array_keys(Permissions::CLIENT_ROLES), true)) === false ? 99 : $at)
+            ->values()->all();
     }
 
     public static function key(string $permission): string

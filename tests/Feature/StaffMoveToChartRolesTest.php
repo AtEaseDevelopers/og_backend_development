@@ -86,7 +86,8 @@ class StaffMoveToChartRolesTest extends TestCase
         DB::table('model_has_roles')->where('role_id', Role::findByName('storekeeper', 'web')->id)->delete();
         Permissions::flush();
         $this->assertContains('storekeeper', Permissions::retiredRoles());
-        $this->assertNotContains('branch_admin', Permissions::retiredRoles());
+        // Branch Manager is on the client's list (30 Dec 2026) and always stays
+        $this->assertNotContains('branch_manager', Permissions::retiredRoles());
         $this->assertNotContains('storekeeper', (new RolesPermissionsPage)->roleNames());
         $this->assertContains('dispatcher', (new RolesPermissionsPage)->roleNames());
         $this->assertNotContains('Storekeeper', UserResource::staffRoleOptions());
@@ -145,7 +146,9 @@ class StaffMoveToChartRolesTest extends TestCase
         $this->actingAs(User::query()->role('super_admin')->firstOrFail(), 'web');
         $admin = Role::findByName('admin_executive', 'web')->id;
         UserResource::syncStaffRole($sells, $admin, true);
-        $this->assertEqualsCanonicalizing(['admin_executive', 'salesperson'], $sells->fresh()->roles->pluck('name')->all());
+        // the switch now gives Sales Team of the client's list (30 Dec 2026)
+        $this->assertEqualsCanonicalizing(['admin_executive', 'sales_team'], $sells->fresh()->roles->pluck('name')->all());
+        $this->assertTrue(UserResource::alsoSalesperson($sells->fresh()));
         UserResource::syncStaffRole($sells, $admin);
         $this->assertSame(['admin_executive'], $sells->fresh()->roles->pluck('name')->all());
         $this->assertFalse($sells->fresh()->isSalesperson());

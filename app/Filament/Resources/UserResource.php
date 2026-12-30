@@ -224,7 +224,7 @@ class UserResource extends Resource
     public static function staffRoleId(User $user): ?int
     {
         // the salesperson role held next to another one is the "Also a salesperson" switch, not the user's role
-        $id = $user->roles()->whereNotIn('name', ['customer', 'driver'])->orderByRaw("case when roles.name = 'salesperson' then 1 else 0 end")->orderBy('roles.id')->value('roles.id');
+        $id = $user->roles()->whereNotIn('name', ['customer', 'driver'])->orderByRaw("case when roles.name in ('salesperson', 'sales_team') then 1 else 0 end")->orderBy('roles.id')->value('roles.id');
 
         return $id ? (int) $id : null;
     }
@@ -232,8 +232,11 @@ class UserResource extends Resource
     /** The user holds the salesperson role next to their own role. */
     public static function alsoSalesperson(User $user): bool
     {
-        return $user->roles()->where('name', 'salesperson')->exists() && $user->roles()->whereNotIn('name', ['customer', 'driver', 'salesperson'])->exists();
+        return $user->roles()->whereIn('name', self::SALES_ROLES)->exists() && $user->roles()->whereNotIn('name', ['customer', 'driver', ...self::SALES_ROLES])->exists();
     }
+
+    /** The sales role held next to another role for "Also a salesperson": Sales Team of the client's list (30 Dec 2026), else the built-in one. */
+    public const SALES_ROLES = ['sales_team', 'salesperson'];
 
     /** Gives the user the one staff role picked; their hidden roles (driver, customer) stay; no pick leaves the roles alone. */
     public static function syncStaffRole(User $user, mixed $roleId, bool $alsoSalesperson = false): void
@@ -246,7 +249,8 @@ class UserResource extends Resource
         $wasHandler = $user->roles()->exists() ? $user->hasRole(User::ORDER_HANDLER_ROLES) : null;
 
         if ($alsoSalesperson) {
-            $hidden[] = \Spatie\Permission\Models\Role::findOrCreate('salesperson', 'web')->id;
+            $hidden[] = \Spatie\Permission\Models\Role::query()->where('guard_name', 'web')->where('name', 'sales_team')->value('id')
+                ?? \Spatie\Permission\Models\Role::findOrCreate('salesperson', 'web')->id;
         }
         $user->roles()->sync(array_values(array_unique([...$hidden, (int) $roleId])));
         $user->unsetRelation('roles');

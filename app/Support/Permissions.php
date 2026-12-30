@@ -370,6 +370,20 @@ class Permissions
      * (who is a salesperson, who gets an alert) then apply to its holders too. A word in the role's name => that
      * built-in role; the first that matches, else the counter.
      */
+    /**
+     * The client's role list beside Super Admin and Branch Manager (client, 30 Dec 2026: these only), in their order:
+     * role => the built-in role it acts as (`roles.base_role`). Migration 2026_12_30_100000_client_role_list.
+     */
+    public const CLIENT_ROLES = [
+        'accounts_team' => 'finance',
+        'accounts_clerk' => 'finance',
+        'sales_team' => 'salesperson',
+        'logistics_coordinator' => 'dispatcher',
+        'logistics_admin' => 'counter',
+        'logistics_clerk' => 'counter',
+        'warehouse' => 'storekeeper',
+    ];
+
     public const NEAREST = [
         '/manager|director|advisor|head/' => 'branch_manager',
         '/account|financ|credit/' => 'finance',
@@ -427,15 +441,19 @@ class Permissions
      */
     public static function retiredRoles(): array
     {
-        // in use: somebody holds a chart role (before that the built-in roles are the only ones to give)
-        if (! self::hasBaseRole() || ! Role::query()->where('guard_name', 'web')->whereNotNull('base_role')->has('users')->exists()) {
+        // in use: the client's role list is there (30 Dec 2026), or somebody holds a chart role (before that the
+        // built-in roles are the only ones to give)
+        $listed = self::hasBaseRole() && Role::query()->where('guard_name', 'web')->whereIn('name', array_keys(self::CLIENT_ROLES))->whereNotNull('base_role')->exists();
+
+        if (! self::hasBaseRole() || (! $listed && ! Role::query()->where('guard_name', 'web')->whereNotNull('base_role')->has('users')->exists())) {
             return [];
         }
 
         $held = \Illuminate\Support\Facades\DB::table('model_has_roles')->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
             ->whereIn('roles.name', self::STAFF)->distinct()->pluck('roles.name')->all();
 
-        return array_values(array_diff(self::STAFF, ['super_admin', 'branch_admin'], $held));
+        // the client's list has no Branch Admin: it goes too once nobody holds it; Branch Manager is on the list
+        return array_values(array_diff(self::STAFF, $listed ? ['super_admin', 'branch_manager'] : ['super_admin', 'branch_admin'], $held));
     }
 
     public static function flush(): void
