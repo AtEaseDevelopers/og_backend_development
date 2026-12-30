@@ -171,20 +171,21 @@ class ConvertQuotationToCsns
                     $this->proforma->execute($csn);
                 }
 
-                // consignee Store (user, 27 Oct 2026): the goods go to a store for the customer to collect → a subsheet
-                // with transfer code O (own collection), ready to be put on a lorry
+                // consignee Store (user, 27 Oct 2026): the goods go to a store for the customer to collect. Code O (own
+                // collection) is the CSN's own code (client, 29 Dec 2026: it shows beside the CSN number, as a code picked
+                // by hand does); a code chosen on the order replaces it below. No subsheet beside it (client, 31 Dec
+                // 2026: "transfer code O doesn't need to show subsheet") - the CSN goes on a lorry as any CSN with a code.
+                // Only a company without an active code O still gets the O subsheet of 27 Oct.
                 if ($quotation->consignee_store_id) {
-                    $store = \App\Domains\MasterData\Models\Store::query()->find($quotation->consignee_store_id);
-                    $this->subsheets->forCsn($csn, [
-                        'transfer_code' => 'O',
-                        'task_type' => 'transfer',
-                        'notes' => 'Own collection'.($store ? ' at '.$store->label() : '').' · created with the CSN',
-                    ]);
-
-                    // ... and the code is the CSN's own (client, 29 Dec 2026: it shows beside the CSN number, as a
-                    // code picked by hand does). A code chosen on the order replaces it below, its subsheet follows.
                     if ($own = \App\Domains\MasterData\Models\TransferCode::query()->withoutGlobalScopes()->where('company_id', $csn->company_id)->where('code', 'O')->where('is_active', true)->first()) {
                         $csn->forceFill(['transfer_code_id' => $own->id])->save();
+                    } else {
+                        $store = \App\Domains\MasterData\Models\Store::query()->find($quotation->consignee_store_id);
+                        $this->subsheets->forCsn($csn, [
+                            'transfer_code' => 'O',
+                            'task_type' => 'transfer',
+                            'notes' => 'Own collection'.($store ? ' at '.$store->label() : '').' · created with the CSN',
+                        ]);
                     }
                 }
 

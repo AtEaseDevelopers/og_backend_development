@@ -957,6 +957,12 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
     {
         $subsheets = $record->relationLoaded('subsheets') ? $record->subsheets : collect();
 
+        // an own collection CSN made before 31 Dec 2026 has an O subsheet beside its code O: not shown while it has no
+        // lorry (client: "transfer code O doesn't need to show subsheet"); one put on a lorry is real work and stays
+        if ($record->transferCode?->code === 'O') {
+            $subsheets = $subsheets->reject(fn (Subsheet $subsheet) => $subsheet->transfer_code === 'O' && ! $subsheet->sub_lorry_id);
+        }
+
         if ($subsheets->isEmpty()) {
             return '';
         }

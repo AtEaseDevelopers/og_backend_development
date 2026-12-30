@@ -58,11 +58,14 @@ class SelfCollectionCodeAndStoreTest extends TestCase
             return ConsignmentNote::query()->withoutGlobalScopes()->where('quotation_id', $records->first()->id)->firstOrFail();
         };
 
-        // Self Collection: code O on the CSN itself, and its own collection subsheet as before
+        // Self Collection: code O on the CSN itself
         $collect = $make(['consignee_mode' => 'store', 'consignee_store_id' => $store->id]);
         $this->assertSame($own->id, (int) $collect->transfer_code_id);
         $this->assertSame('O', $collect->transferCode->code);
-        $this->assertTrue($collect->subsheets()->where('transfer_code', 'O')->exists());
+        // no subsheet beside the code (client, 31 Dec 2026); an older CSN's O subsheet without a lorry is not listed
+        $this->assertFalse($collect->subsheets()->exists());
+        $old = \App\Domains\Dispatch\Models\Subsheet::query()->create(['consignment_note_id' => $collect->id, 'number' => $collect->number.'O', 'transfer_code' => 'O', 'task_type' => 'transfer']);
+        $this->assertSame('', \App\Filament\Resources\ConsignmentNoteResource::subsheetLines($collect->fresh()->load('subsheets', 'transferCode')));
 
         // the CSN and the bill line name the store
         $consignees = app(CsnDocumentData::class)->consignees($collect);
