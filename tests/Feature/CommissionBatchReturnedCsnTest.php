@@ -172,6 +172,10 @@ class CommissionBatchReturnedCsnTest extends TestCase
         // the job: its CSNs, with the customer's DO number
         \Livewire\Livewire::test(\App\Filament\Resources\CommissionBatchResource\Pages\JobSheetCommission::class, ['record' => $batch->getKey(), 'jobSheet' => $do->job_sheet_id])
             ->assertSee($csn->number)->assertSee('Sales Amount')->assertSee('Cost Adjustment')->assertSee('CUST-DO-77, CUST-DO-78')->assertDontSee('DO-KL-SYSTEM-1');
+        // the number of a subsheet's delivery order, kept beside the customer's further DO numbers, is not shown either
+        $csn->update(['other_do_numbers' => [...(array) $csn->other_do_numbers, $do->number]]);
+        \Livewire\Livewire::test(\App\Filament\Resources\CommissionBatchResource\Pages\JobSheetCommission::class, ['record' => $batch->getKey(), 'jobSheet' => $do->job_sheet_id])
+            ->assertSee('CUST-DO-77, CUST-DO-78')->assertDontSee('CUST-DO-78, '.$do->number);
 
         // the job's page: the CSN number opens the CSN's page; the Adjustment box works on the whole job (client,
         // 30 Dec 2026) and the adjustment made is a row of its own under the CSNs

@@ -206,6 +206,21 @@ class ConsignmentNote extends Model
         return $this->hasOne(DeliveryOrder::class)->whereNull('parent_do_id')->whereNull('subsheet_id');
     }
 
+    /**
+     * The customer's own DO numbers of this CSN: the one keyed on the order and the further ones. `other_do_numbers`
+     * also holds the system's numbers of the CSN's subsheet delivery orders (CreateSubsheet) - those, and the CSN's
+     * own system number, are left out (user, 30 Dec 2026: the commission page showed "10001, DO-KL-...").
+     *
+     * @return list<string>
+     */
+    public function customerDoNumbers(): array
+    {
+        $own = $this->deliveryOrders->pluck('number')->push($this->do_number)->filter()->map(fn ($n) => (string) $n)->all();
+
+        return collect([$this->customer_do_number])->merge((array) ($this->other_do_numbers ?? []))
+            ->filter()->map(fn ($n) => (string) $n)->reject(fn (string $n) => in_array($n, $own, true))->unique()->values()->all();
+    }
+
     public function deliveryOrders(): HasMany
     {
         return $this->hasMany(DeliveryOrder::class);

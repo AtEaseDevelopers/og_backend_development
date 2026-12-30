@@ -983,13 +983,15 @@ Driver remarks: ".$main->failedDelivery->remarks : ''))
             // a click on the box opens 'Assign to a lorry' for this subsheet (client, 17 Dec 2026: no tick, no scroll
             // to the top for each pickup); the tick box still ticks it for several at once
             $open = $tick !== ''
-                ? ' title="Click to assign a lorry" onclick="if (event.target.type !== \'checkbox\') { event.preventDefault(); event.stopPropagation(); Livewire.find(this.closest(\'[wire\\\\:id]\').getAttribute(\'wire:id\')).mountAction(\'assignOneSubsheet\', { subsheet: '.(int) $subsheet->id.' }) }"'
+                ? ' title="'.e($label === (string) $subsheet->number ? $label.' - ' : '').'Click to assign a lorry" onclick="if (event.target.type !== \'checkbox\') { event.preventDefault(); event.stopPropagation(); Livewire.find(this.closest(\'[wire\\\\:id]\').getAttribute(\'wire:id\')).mountAction(\'assignOneSubsheet\', { subsheet: '.(int) $subsheet->id.' }) }"'
                 : '';
 
             return '<label class="ow-sub-line'.($open !== '' ? ' ow-sub-open' : '').'"'.$open.'>'
                 .$tick
                 .'<span class="ow-sub-arrow" aria-hidden="true">↳</span>'
-                .'<span class="ow-sub-no">'.e($label).'</span>'
+                // its own number (SS-...) is not shown (user, 30 Dec 2026: more room; the type and the lorry are what is read
+                // here) - it is the box's hint; "Subsheet 1" of a transfer code's subsheet stays
+                .($label === (string) $subsheet->number ? '' : '<span class="ow-sub-no">'.e($label).'</span>')
                 .'<span class="ow-csn-tag ow-sub-type-'.e((string) $subsheet->task_type).'">'.e($subsheet->typeLabel()).'</span>'
                 // its transfer code as a tag, as beside the CSN number (user, 8 Dec 2026)
                 .(filled($subsheet->transfer_code) ? '<span class="csn-ctype csn-ctype-code" style="margin-left:0" title="Transfer code of this subsheet">'.e((string) $subsheet->transfer_code).'</span>' : '')

@@ -75,7 +75,7 @@
                     </td>
                     <td style="white-space:nowrap">{{ $csn?->issued_at?->format('d/m/Y') ?? '—' }}</td>
                     {{-- the customer's own DO number, never the system's own do_number (client, 23 Dec 2026) --}}
-                    <td>{{ collect([$csn?->customer_do_number])->merge((array) ($csn?->other_do_numbers ?? []))->filter()->unique()->implode(', ') ?: '—' }}</td>
+                    <td>{{ implode(', ', $csn?->customerDoNumbers() ?? []) ?: '—' }}</td>
                     <td>{{ $csn?->fromLocation?->name ?? '—' }}</td>
                     <td>{{ $csn?->toLocation?->name ?? '—' }}</td>
                     <td>
