@@ -123,7 +123,9 @@ class CommissionBatchReturnedCsnTest extends TestCase
 
         // the batch: the new columns, the old ones gone
         \Livewire\Livewire::test(\App\Filament\Resources\CommissionBatchResource\Pages\ViewCommissionBatch::class, ['record' => $batch->getKey()])
-            ->assertSee('Expenses')->assertSee('Total cost')->assertSee('PSO')->assertSee('PSI')
+            // client, 31 Dec 2026: from Sales Amount on, the columns of the lorry's page
+            ->assertSee('Sales Amount')->assertSee('Master Cost')->assertSee('PSO')->assertSee('PSI')->assertSee('Lorry Income')->assertSee('Cost Adjustment')
+            ->assertDontSee('Expenses')->assertDontSee('Total cost')
             ->assertDontSee('Commission rule')->assertDontSee('Drivers (earned)');
 
         // the lorry: a row per job, not per CSN; a job's commission is shared over its lines

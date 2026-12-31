@@ -6,7 +6,7 @@
     $lines = \App\Domains\Commission\Models\CommissionLineItem::query()
         ->whereIn('commission_slip_id', $batch->slips()->select('id'))
         ->where('is_hidden', false)
-        ->with(['driver:id,name,lorry_company_code,lorry_company', 'lorry:id,registration_no,branch_id,default_driver_id', 'lorry.branch:id,name', 'lorry.defaultDriver:id,lorry_company_code,lorry_company', 'deliveryOrder:id,job_sheet_id', 'consignmentNote:id,total_amount', 'consignmentNote.lines:id,consignment_note_id,charge_type,line_total', 'slip:id,status'])
+        ->with(['driver:id,name,lorry_company_code,lorry_company', 'lorry:id,registration_no,branch_id,default_driver_id', 'lorry.branch:id,name', 'lorry.defaultDriver:id,lorry_company_code,lorry_company', 'deliveryOrder:id,job_sheet_id', 'deliveryOrder.jobSheet:id,number,kind,transfer_code,company_id', 'consignmentNote:id,total_amount,tax_amount,rounding_amount', 'consignmentNote.lines:id,consignment_note_id,charge_type,line_total', 'slip:id,status'])
         ->get();
     $byLorry = $lines->groupBy(fn ($line) => (int) $line->lorry_id);
     // the lorry's company: its default driver's (the driver list), else a driver on its lines
@@ -80,15 +80,17 @@
                         <th>Lorry</th>
                         <th>Lorry company</th>
                         {{-- client, 23 Dec 2026: no Company (it is above), no CSNs, no Commission rule, the drivers without
-                             what each earned; the totals of Expenses (the additional charges), PSO, PSI and Total cost --}}
+                             what each earned. Client, 31 Dec 2026: from Sales Amount on, the columns of the lorry's page -
+                             Sales Amount, Master Cost, PSO, PSI, Lorry Income, Cost Adjustment (the sum of the lorry's jobs,
+                             App\Support\CommissionJobFigures); Expenses and Total cost are gone --}}
                         <th>Drivers</th>
                         <th class="cbl-num">Jobs</th>
-                        <th class="cbl-num">Sales amount</th>
-                        <th class="cbl-num">Expenses</th>
+                        <th class="cbl-num">Sales Amount</th>
+                        <th class="cbl-num">Master Cost</th>
                         <th class="cbl-num">PSO</th>
                         <th class="cbl-num">PSI</th>
-                        <th class="cbl-num">Total cost</th>
-                        <th class="cbl-num">Commission{{ $editable ? ' (RM)' : '' }}</th>
+                        <th class="cbl-num">Lorry Income</th>
+                        <th class="cbl-num">Cost Adjustment</th>
                         <th>PO</th>
                     </tr>
                 </thead>
@@ -99,18 +101,14 @@
                             $url = $lorryId ? \App\Filament\Resources\CommissionBatchResource::getUrl('lorry', ['record' => $batch, 'lorry' => $lorryId]) : null;
                             $drivers = $group->groupBy(fn ($line) => $line->driver?->name ?? 'Driver removed')->map(fn ($l) => (float) $l->sum('amount'));
                             $poStatus = $group->pluck('slip.status')->unique()->implode(', ');
-                            // the lorry's sales: its CSNs' amounts before tax (user, 2 Dec 2026)
-                            $sales = (float) $group->unique('consignment_note_id')->sum(fn ($line) => (float) ($line->consignmentNote?->amountBeforeTax() ?? 0));
                             $commission = (float) $group->sum('amount');
                             $company = $companyOf($group);
-                            $expenses = (float) $group->unique('consignment_note_id')->sum(fn ($line) => (float) ($line->consignmentNote?->extraChargesTotal() ?? 0));
-                            $pso = (float) $group->where('line_type', 'pso')->sum('amount');
-                            $psi = (float) $group->where('line_type', 'psi')->sum('amount');
-                            $totals = ($totals ?? ['sales' => 0, 'commission' => 0, 'expenses' => 0, 'pso' => 0, 'psi' => 0]);
-                            $totals['sales'] += $sales;
-                            $totals['expenses'] += $expenses;
-                            $totals['pso'] += $pso;
-                            $totals['psi'] += $psi;
+                            // the lorry's figures: the sum of its jobs', as its own page lists them
+                            $f = \App\Support\CommissionJobFigures::total($group->groupBy(fn ($line) => (int) ($line->deliveryOrder?->job_sheet_id ?? 0))->map(fn ($job) => \App\Support\CommissionJobFigures::of($job))->values());
+                            $totals = ($totals ?? ['sales' => 0, 'master' => 0, 'pso' => 0, 'psi' => 0, 'income' => 0, 'commission' => 0]);
+                            foreach (['sales', 'master', 'pso', 'psi', 'income'] as $key) {
+                                $totals[$key] += $f[$key];
+                            }
                             $totals['commission'] += $commission;
                         @endphp
                         <tr data-lorry-id="{{ $lorryId }}" data-lorry="{{ $lorry?->registration_no }}" data-company="{{ $company?->lorry_company }}" @if ($url) onclick="window.location='{{ $url }}'" title="Open lorry {{ $lorry?->registration_no }}" @endif>
@@ -128,20 +126,20 @@
                                 @endforeach
                             </td>
                             <td class="cbl-num">{{ $group->pluck('deliveryOrder.job_sheet_id')->filter()->unique()->count() }}</td>
-                            <td class="cbl-num">RM {{ number_format($sales, 2) }}</td>
-                            <td class="cbl-num">{{ number_format($expenses, 2) }}</td>
-                            <td class="cbl-num">{{ number_format($pso, 2) }}</td>
-                            <td class="cbl-num">{{ number_format($psi, 2) }}</td>
-                            <td class="cbl-num">{{ number_format($expenses + $pso + $psi, 2) }}</td>
+                            <td class="cbl-num">{{ number_format($f['sales'], 2) }}</td>
+                            <td class="cbl-num">{{ $f['master'] > 0 ? number_format($f['master'], 2) : '' }}</td>
+                            <td class="cbl-num">{{ $f['pso'] > 0 ? number_format($f['pso'], 2) : '' }}</td>
+                            <td class="cbl-num">{{ $f['psi'] > 0 ? number_format($f['psi'], 2) : '' }}</td>
+                            <td class="cbl-num">{{ number_format($f['income'], 2) }}</td>
                             <td class="cbl-num" @if ($editable && $lorryId) onclick="event.stopPropagation()" style="cursor:default" @endif>
                                 @if ($editable && $lorryId)
                                     {{-- changed and left (or Enter): shared over the lorry's CSNs and saved --}}
-                                    <input type="text" inputmode="decimal" autocomplete="off" class="cbl-input" wire:key="cbl-{{ $lorryId }}-{{ number_format($commission, 2, '.', '') }}" value="{{ number_format($commission, 2, '.', '') }}" aria-label="Commission of lorry {{ $lorry?->registration_no }}" title="Change and press Enter to save"
+                                    <input type="text" inputmode="decimal" autocomplete="off" class="cbl-input" wire:key="cbl-{{ $lorryId }}-{{ number_format($commission, 2, '.', '') }}" value="{{ number_format($commission, 2, '.', '') }}" aria-label="Cost adjustment of lorry {{ $lorry?->registration_no }}" title="Change and press Enter to save"
                                         x-data x-on:input="const v = $el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1'); if (v !== $el.value) $el.value = v"
                                         x-on:keydown.enter.prevent="$el.blur()"
                                         x-on:change="$wire.saveLorryCommission({{ $lorryId }}, $el.value)">
                                 @else
-                                    <strong>RM {{ number_format($commission, 2) }}</strong>
+                                    <strong>{{ number_format($commission, 2) }}</strong>
                                 @endif
                             </td>
                             <td><span class="cbl-sub">{{ $poStatus === 'draft' ? 'Not saved yet' : ucfirst(str_replace('_', ' ', $poStatus)) }}</span></td>
@@ -151,12 +149,12 @@
                 <tfoot>
                     <tr>
                         <td colspan="{{ $editable ? 5 : 4 }}"><strong>{{ $byLorry->count() }} lorr{{ $byLorry->count() === 1 ? 'y' : 'ies' }}</strong></td>
-                        <td class="cbl-num"><strong>RM {{ number_format($totals['sales'] ?? 0, 2) }}</strong></td>
-                        <td class="cbl-num"><strong>{{ number_format($totals['expenses'] ?? 0, 2) }}</strong></td>
-                        <td class="cbl-num"><strong>{{ number_format($totals['pso'] ?? 0, 2) }}</strong></td>
-                        <td class="cbl-num"><strong>{{ number_format($totals['psi'] ?? 0, 2) }}</strong></td>
-                        <td class="cbl-num"><strong>{{ number_format(($totals['expenses'] ?? 0) + ($totals['pso'] ?? 0) + ($totals['psi'] ?? 0), 2) }}</strong></td>
-                        <td class="cbl-num"><strong>RM {{ number_format($totals['commission'] ?? 0, 2) }}</strong></td>
+                        <td class="cbl-num"><strong>{{ number_format($totals['sales'] ?? 0, 2) }}</strong></td>
+                        <td class="cbl-num"><strong>{{ ($totals['master'] ?? 0) > 0 ? number_format($totals['master'], 2) : '' }}</strong></td>
+                        <td class="cbl-num"><strong>{{ ($totals['pso'] ?? 0) > 0 ? number_format($totals['pso'], 2) : '' }}</strong></td>
+                        <td class="cbl-num"><strong>{{ ($totals['psi'] ?? 0) > 0 ? number_format($totals['psi'], 2) : '' }}</strong></td>
+                        <td class="cbl-num"><strong>{{ number_format($totals['income'] ?? 0, 2) }}</strong></td>
+                        <td class="cbl-num"><strong>{{ number_format($totals['commission'] ?? 0, 2) }}</strong></td>
                         <td></td>
                     </tr>
                 </tfoot>
