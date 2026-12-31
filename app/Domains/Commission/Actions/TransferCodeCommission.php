@@ -24,7 +24,7 @@ use App\Support\CharteredLorryFit;
  *   sub lorry  = amount x sub %                    (never the goods rate)
  *   no code    = each item x its own goods rate
  *
- * To 2 decimals, never rounded up.
+ * Rounded up to the whole ringgit (client, 31 Dec 2026; it was 2 decimals): the main lorry's and the sub lorry's amount.
  *
  * The goods rate by the kind of goods is for a CSN WITHOUT a transfer code only (user, 3 Dec 2026): there it is
  * counted from each item, not from the CSN as one - cartons of RM 400 and a 20 FT lorry of RM 600 = 400 x 73% + 600 x
@@ -60,6 +60,12 @@ class TransferCodeCommission
         return ['general' => 100 - $set['general'], 'sizes' => array_map(fn (float $percent): float => 100 - $percent, $set['sizes'])];
     }
 
+    /** An amount rounded up to the whole ringgit: 607.36 => 608 (to the cent first, so 292.0000001 stays 292). */
+    public static function up(float $amount): float
+    {
+        return (float) ceil(round($amount, 2));
+    }
+
     /** @var array<int, bool> */
     protected static array $applies = [];
 
@@ -80,7 +86,10 @@ class TransferCodeCommission
     public function splitFor(DeliveryOrder $do): array
     {
         $csn = $do->consignmentNote;
-        $amount = $csn->amountBeforeTax();
+        // the sales amount: the amount before tax less the additional charges (client, 31 Dec 2026: "AC amount -
+        // expenses, then x 40%"; it was the amount before tax)
+        $csn->loadMissing('lines');
+        $amount = max(0.0, round($csn->amountBeforeTax() - $csn->extraChargesTotal(), 2));
         $goods = $this->goodsRate($csn);
 
         // the legs of the CSN that have a driver (not cancelled)
@@ -109,8 +118,10 @@ class TransferCodeCommission
             }
         }
 
-        $mainPercent = $code ? (float) $code->main_lorry_percent : 100.0;
-        $subPercent = $code ? (float) $code->sub_lorry_percent : 0.0;
+        // a code may have a second set for a bigger CSN (JO: more than RM 200)
+        $shares = $code?->sharesFor($amount);
+        $mainPercent = $code ? $shares['main'] : 100.0;
+        $subPercent = $code ? $shares['sub'] : 0.0;
         $withGoods = ! $code || $code->goods_rate_applies;
 
         // with a transfer code the items are not looked at: the general rate (user, 3 Dec 2026)
@@ -118,8 +129,10 @@ class TransferCodeCommission
             $goods = ['rate' => $this->rates($csn->company_id)['general'], 'label' => 'general'];
         }
 
-        $mainTotal = round($amount * $mainPercent / 100 * ($withGoods ? $goods['rate'] / 100 : 1), 2);
-        $subTotal = round($amount * $subPercent / 100, 2);
+        // rounded up to the whole ringgit (client, 31 Dec 2026: "will round up to the whole ringgit - only for profit
+        // sharing and cost adjustment"; it was 2 decimals, never rounded up)
+        $mainTotal = self::up($amount * $mainPercent / 100 * ($withGoods ? $goods['rate'] / 100 : 1));
+        $subTotal = self::up($amount * $subPercent / 100);
 
         $main = $csn->deliveryOrder;
         $mainDriver = $main?->driver_id;
@@ -166,7 +179,7 @@ class TransferCodeCommission
         $less = $pickupTotal > 0 ? ' · less pickup RM '.number_format($pickupTotal, 2).', shared in proportion' : '';
         $n = fn (float $v) => rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
         $what = $code ? 'Code '.$code->code : 'No transfer code';
-        $mainBefore = round($amount * $mainPercent / 100 * ($withGoods ? $goods['rate'] / 100 : 1), 2);
+        $mainBefore = self::up($amount * $mainPercent / 100 * ($withGoods ? $goods['rate'] / 100 : 1));
         $mainFormula = sprintf('RM %s%s%s = RM %s', number_format($amount, 2), $code ? ' × '.$n($mainPercent).'%' : '', $withGoods ? ' × '.$n($goods['rate']).'% ('.$goods['label'].')' : '', number_format($mainBefore, 2))
             .($less !== '' ? $less.' = RM '.number_format($mainTotal, 2) : '');
 
@@ -213,7 +226,8 @@ class TransferCodeCommission
             $label = $size ? $size['label'] : 'general';
             $rate = $rates['sizes'][mb_strtoupper($size['label'] ?? '')] ?? $general;
             $byRate[(string) $rate] ??= ['rate' => $rate, 'total' => 0.0, 'labels' => []];
-            $byRate[(string) $rate]['total'] += max(0, (float) $line->line_total);
+            // the additional charges are not part of the sales amount
+            $byRate[(string) $rate]['total'] += ($line->charge_type ?? null) === 'extra' ? 0 : max(0, (float) $line->line_total);
             $byRate[(string) $rate]['labels'][$label] = true;
         }
 

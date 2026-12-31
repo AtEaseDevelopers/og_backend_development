@@ -65,6 +65,29 @@ class TransferCodeResource extends Resource
                         $fail('Main lorry %, Sub lorry / agency % and Company % are more than 100 together.');
                     }
                 }),
+            // a second set of shares for a CSN whose sales amount is more than an amount (client's sheet, 31 Dec 2026:
+            // JO 40 / 40 / 20, more than RM 200 80 / 20 / -)
+            Forms\Components\TextInput::make('over_amount')
+                ->label('Sales amount more than')
+                ->numeric()->minValue(0)->prefix('RM')->live(onBlur: true),
+            Forms\Components\TextInput::make('over_main_lorry_percent')
+                ->label('Then main lorry %')
+                ->numeric()->minValue(0)->maxValue(100)->suffix('%')
+                ->visible(fn (Forms\Get $get) => filled($get('over_amount')))
+                ->required(fn (Forms\Get $get) => filled($get('over_amount'))),
+            Forms\Components\TextInput::make('over_sub_lorry_percent')
+                ->label('Then sub lorry / agency %')
+                ->numeric()->minValue(0)->maxValue(100)->suffix('%')
+                ->visible(fn (Forms\Get $get) => filled($get('over_amount'))),
+            Forms\Components\TextInput::make('over_company_percent')
+                ->label('Then company %')
+                ->numeric()->minValue(0)->maxValue(100)->suffix('%')
+                ->visible(fn (Forms\Get $get) => filled($get('over_amount')))
+                ->rule(fn (Forms\Get $get) => function (string $attribute, $value, \Closure $fail) use ($get): void {
+                    if ((float) $value + (float) $get('over_main_lorry_percent') + (float) $get('over_sub_lorry_percent') > 100.005) {
+                        $fail('The three percentages are more than 100 together.');
+                    }
+                }),
             Forms\Components\Toggle::make('goods_rate_applies')
                 ->label('Main lorry: then × the goods rate')
                 ->default(true),

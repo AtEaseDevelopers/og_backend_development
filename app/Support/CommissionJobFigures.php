@@ -17,7 +17,7 @@ class CommissionJobFigures
 {
     public const SUMS = ['ac', 'expenses', 'sales', 'pso', 'psi', 'income', 'system', 'cost', 'adjustment'];
 
-    /** @var array<string, ?float> */
+    /** @var array<string, ?TransferCode> */
     private static array $percents = [];
 
     /**
@@ -38,8 +38,21 @@ class CommissionJobFigures
         $psi = (float) $group->where('line_type', 'psi')->sum(fn ($line) => $entered($line));
 
         $code = filled($sheet?->transfer_code) ? (string) $sheet->transfer_code : null;
-        $percent = $code ? static::mainPercent($sheet->company_id, $code) : null;
-        $master = $percent !== null ? round($sales * $percent / 100, 2) : null;
+        $found = $code ? static::code($sheet->company_id, $code) : null;
+        // CSN by CSN: a code may have another % for a CSN of more than an amount (JO, more than RM 200)
+        $master = $found ? round((float) $csns->sum(function ($line) use ($found): float {
+            $csnSales = max(0.0, (float) ($line->consignmentNote?->amountBeforeTax() ?? 0) - (float) ($line->consignmentNote?->extraChargesTotal() ?? 0));
+
+            // profit sharing is rounded up to the whole ringgit (client, 31 Dec 2026)
+            return \App\Domains\Commission\Actions\TransferCodeCommission::up($csnSales * $found->sharesFor($csnSales)['main'] / 100);
+        }), 2) : null;
+
+        // a code without percentages (C, S: a fixed fee agreed with the agency; client, 31 Dec 2026): the fee keyed
+        // in as a fixed adjustment is multiplied by the general goods rate (x 0.73)
+        $feeRate = $found && $found->main_lorry_percent === null
+            ? (100 - (float) \App\Domains\MasterData\Models\CommissionGoodsRate::forCompany($sheet->company_id)['general']) / 100
+            : null;
+        $master = $feeRate !== null ? null : $master;
 
         $system = round((float) $group->sum(fn ($line) => (float) ($line->system_amount ?? $line->amount)), 2);
         $cost = round((float) $group->sum(fn ($line) => $entered($line)), 2);
@@ -53,16 +66,27 @@ class CommissionJobFigures
             'pso' => $pso,
             'psi' => $psi,
             'income' => $master ?? ($psi > 0 ? $psi : $sales),
+            'fee_rate' => $feeRate,
             'system' => $system,
             'cost' => $cost,
             'adjustment' => round($cost - $system, 2),
         ];
     }
 
-    /** The cost of a job after the adjustment keyed in: "25" % leaves 75% of the Lorry Income; a fixed amount is the cost. */
+    /**
+     * The cost of a job after the adjustment keyed in: "25" % leaves 75% of the Lorry Income; a fixed amount is the
+     * cost - for a job of a code without percentages (C, S) it is the agency's fee, x 0.73. Rounded up to the whole
+     * ringgit (client, 31 Dec 2026); a fixed amount that is the cost itself stays as keyed in.
+     */
     public static function adjusted(array $figures, string $type, float $value): float
     {
-        return max(0, round($type === 'fixed' ? $value : (float) $figures['income'] * (100 - $value) / 100, 2));
+        $up = fn (float $amount): float => \App\Domains\Commission\Actions\TransferCodeCommission::up($amount);
+
+        if ($type === 'fixed') {
+            return max(0, ($figures['fee_rate'] ?? null) !== null ? $up($value * $figures['fee_rate']) : round($value, 2));
+        }
+
+        return max(0, $up((float) $figures['income'] * (100 - $value) / 100));
     }
 
     /**
@@ -78,17 +102,13 @@ class CommissionJobFigures
             ->all();
     }
 
-    /** The main lorry % of a company's transfer code (Master Data -> Transfer Codes); null when the code is not found. */
-    private static function mainPercent(?int $companyId, string $code): ?float
+    /** A company's transfer code (Master Data -> Transfer Codes); null when the code is not found. */
+    private static function code(?int $companyId, string $code): ?TransferCode
     {
-        return self::$percents[$companyId.'|'.$code] ??= (function () use ($companyId, $code): ?float {
-            $found = TransferCode::query()->withoutGlobalScopes()
-                ->when($companyId, fn ($query) => $query->where('company_id', $companyId))
-                ->where('code', $code)
-                ->first();
-
-            return $found ? (float) $found->main_lorry_percent : null;
-        })();
+        return self::$percents[$companyId.'|'.$code] ??= TransferCode::query()->withoutGlobalScopes()
+            ->when($companyId, fn ($query) => $query->where('company_id', $companyId))
+            ->where('code', $code)
+            ->first();
     }
 
     public static function flush(): void

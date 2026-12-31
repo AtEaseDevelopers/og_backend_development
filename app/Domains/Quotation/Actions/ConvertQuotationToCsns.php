@@ -176,11 +176,15 @@ class ConvertQuotationToCsns
                 // by hand does); a code chosen on the order replaces it below. No subsheet beside it (client, 31 Dec
                 // 2026: "transfer code O doesn't need to show subsheet") - the CSN goes on a lorry as any CSN with a code.
                 // Only a company without an active code O still gets the O subsheet of 27 Oct.
+                // The store's own collection code first (client, 31 Dec 2026: JB Store JO, Muar Store PO, G.Y.L MO -
+                // Master Data > Stores), when the CSN's company has it; else O.
                 if ($quotation->consignee_store_id) {
-                    if ($own = \App\Domains\MasterData\Models\TransferCode::query()->withoutGlobalScopes()->where('company_id', $csn->company_id)->where('code', 'O')->where('is_active', true)->first()) {
+                    $store = \App\Domains\MasterData\Models\Store::query()->find($quotation->consignee_store_id);
+                    $ownCode = fn (?string $code) => filled($code) ? \App\Domains\MasterData\Models\TransferCode::query()->withoutGlobalScopes()->where('company_id', $csn->company_id)->where('code', $code)->where('is_active', true)->first() : null;
+
+                    if ($own = $ownCode($store?->own_collection_code) ?? $ownCode('O')) {
                         $csn->forceFill(['transfer_code_id' => $own->id])->save();
                     } else {
-                        $store = \App\Domains\MasterData\Models\Store::query()->find($quotation->consignee_store_id);
                         $this->subsheets->forCsn($csn, [
                             'transfer_code' => 'O',
                             'task_type' => 'transfer',

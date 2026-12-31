@@ -67,6 +67,23 @@ class SelfCollectionCodeAndStoreTest extends TestCase
         $old = \App\Domains\Dispatch\Models\Subsheet::query()->create(['consignment_note_id' => $collect->id, 'number' => $collect->number.'O', 'transfer_code' => 'O', 'task_type' => 'transfer']);
         $this->assertSame('', \App\Filament\Resources\ConsignmentNoteResource::subsheetLines($collect->fresh()->load('subsheets', 'transferCode')));
 
+        // a store with its own collection code (client, 31 Dec 2026: JB Store JO ...): the CSN takes that code, not O;
+        // the migration made KL's JO with the sheet's shares - 40 / 40, and 80 / 20 for more than RM 200
+        ob_start();
+        (require database_path('migrations/2026_12_31_100000_own_collection_codes.php'))->up(); // the companies are seeded after the migrations
+        ob_end_clean();
+        $jo = TransferCode::query()->where('code', 'JO')->firstOrFail();
+        $this->assertSame(['main' => 40.0, 'sub' => 40.0, 'over' => false], $jo->sharesFor(200));
+        $this->assertSame(['main' => 80.0, 'sub' => 20.0, 'over' => true], $jo->sharesFor(200.01));
+        $this->assertSame(80.0, TransferCode::query()->where('code', 'MO')->firstOrFail()->sharesFor(50)['main']);
+        $store->update(['own_collection_code' => 'JO']);
+        $byStore = $make(['consignee_mode' => 'store', 'consignee_store_id' => $store->id]);
+        $this->assertSame('JO', $byStore->transferCode->code);
+        $this->assertFalse($byStore->subsheets()->exists());
+        // a code the company does not have: O
+        $store->update(['own_collection_code' => 'ZZ']);
+        $this->assertSame('O', $make(['consignee_mode' => 'store', 'consignee_store_id' => $store->id])->transferCode->code);
+
         // the CSN and the bill line name the store
         $consignees = app(CsnDocumentData::class)->consignees($collect);
         $this->assertSame('SELF COLLECTION: TEST STORE ONE', $consignees[0]['collect_at']);

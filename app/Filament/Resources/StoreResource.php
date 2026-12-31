@@ -74,6 +74,13 @@ class StoreResource extends Resource
                 Forms\Components\Textarea::make('address')->label('Address (pickup location)')->rows(3)->columnSpanFull(),
                 Forms\Components\TextInput::make('pic_name')->label('PIC name')->maxLength(255),
                 Forms\Components\TextInput::make('pic_phone')->label('Contact number')->tel()->maxLength(50),
+                // the transfer code a Self Collection order to this store takes (client, 31 Dec 2026: JB Store JO ...);
+                // empty = code O
+                Forms\Components\Select::make('own_collection_code')
+                    ->label('Own collection code')
+                    ->options(fn () => \App\Domains\MasterData\Models\TransferCode::query()->withoutGlobalScopes()->where('is_active', true)->orderBy('code')->pluck('code', 'code')->all())
+                    ->searchable()
+                    ->placeholder('O'),
                 Forms\Components\Toggle::make('is_active')->label('Active')->default(true),
             ])->columns(2),
         ]);

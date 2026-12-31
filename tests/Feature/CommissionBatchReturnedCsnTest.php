@@ -155,7 +155,7 @@ class CommissionBatchReturnedCsnTest extends TestCase
         $this->assertGreaterThan(0, $figures['income']);
         $this->assertEqualsWithDelta($figures['ac'] - $figures['expenses'], $figures['sales'], 0.001);
         $page->set('ticked', [$ids[0]])->set('adjustType', 'percent')->set('adjustValue', '25')->call('applyAdjustment');
-        $this->assertEqualsWithDelta(round($figures['income'] * 0.75, 2), collect($page->get('amounts'))->only($ids)->sum(fn ($v) => (float) $v), 0.011);
+        $this->assertEqualsWithDelta(ceil(round($figures['income'] * 0.75, 2)), collect($page->get('amounts'))->only($ids)->sum(fn ($v) => (float) $v), 0.011); // rounded up to the whole ringgit (client, 31 Dec 2026)
         $page->set('ticked', [$ids[0]])->set('adjustType', 'fixed')->set('adjustValue', '300')->call('applyAdjustment');
         $this->assertEqualsWithDelta(300, collect($page->get('amounts'))->only($ids)->sum(fn ($v) => (float) $v), 0.001);
         // a job of a transfer code: Master Cost is its Sales Amount x the code's main lorry %, and that is its Lorry Income
@@ -163,9 +163,24 @@ class CommissionBatchReturnedCsnTest extends TestCase
             \App\Domains\MasterData\Models\TransferCode::query()->firstOrCreate(['code' => 'ZM'], ['name' => 'Test ZM', 'type' => 'transfer', 'is_active' => true, 'main_lorry_percent' => 40, 'sub_lorry_percent' => 40, 'company_percent' => 20]);
             $line->deliveryOrder->jobSheet->transfer_code = 'ZM';
         })]));
-        $this->assertEqualsWithDelta(round($coded['sales'] * 0.4, 2), $coded['master'], 0.001);
+        $this->assertEqualsWithDelta(ceil(round($coded['sales'] * 0.4, 2)), $coded['master'], 0.001);
         $this->assertSame($coded['master'], $coded['income']);
         $this->assertNull($figures['master']);
+        // a code with a second set for a CSN of more than an amount: that set's main lorry %
+        \App\Domains\MasterData\Models\TransferCode::query()->where('code', 'ZM')->update(['over_amount' => 0.5, 'over_main_lorry_percent' => 80, 'over_sub_lorry_percent' => 20]);
+        \App\Support\CommissionJobFigures::flush();
+        $over = \App\Support\CommissionJobFigures::of(collect([tap(clone $lines->first()->load(['deliveryOrder.jobSheet', 'consignmentNote.lines']), fn ($line) => $line->deliveryOrder->jobSheet->transfer_code = 'ZM')]));
+        $this->assertEqualsWithDelta(ceil(round($over['sales'] * 0.8, 2)), $over['master'], 0.001);
+        // a code without percentages (C, S): the agency's fee keyed in as a fixed amount is x 0.73, rounded up
+        \App\Domains\MasterData\Models\TransferCode::query()->where('code', 'ZM')->update(['main_lorry_percent' => null, 'sub_lorry_percent' => null, 'over_amount' => null]);
+        \App\Support\CommissionJobFigures::flush();
+        $fee = \App\Support\CommissionJobFigures::of(collect([tap(clone $lines->first()->load(['deliveryOrder.jobSheet', 'consignmentNote.lines']), fn ($line) => $line->deliveryOrder->jobSheet->transfer_code = 'ZM')]));
+        $this->assertNull($fee['master']);
+        $this->assertSame(219.0, \App\Support\CommissionJobFigures::adjusted($fee, 'fixed', 300));
+        $this->assertSame(74.0, \App\Support\CommissionJobFigures::adjusted($fee, 'fixed', 100.5));
+        $this->assertSame(300.0, \App\Support\CommissionJobFigures::adjusted($figures, 'fixed', 300));
+        $this->assertSame(608.0, \App\Domains\Commission\Actions\TransferCodeCommission::up(607.36));
+        $this->assertSame(292.0, \App\Domains\Commission\Actions\TransferCodeCommission::up(1000 * 0.4 * 0.73));
         $this->get(route('filament.admin.commission-batches.lorry.print', ['tenant' => $company, 'batch' => $batch->id, 'lorry' => $do->lorry_id]))
             ->assertOk()->assertHeader('content-type', 'application/pdf');
 
