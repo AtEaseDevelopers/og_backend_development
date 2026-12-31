@@ -9,8 +9,9 @@
     $ids = $lines->pluck('id')->map(fn ($id) => (string) $id)->values()->all();
     $f = \App\Support\CommissionJobFigures::of($lines, fn ($line) => $this->enteredAmount($line));
     $seen = [];
+    // quantity, unit and item as everywhere else (QuantityLabel): no product code as a unit, no unit that repeats the item
     $itemsOf = fn ($csn) => collect($csn?->lines ?? [])->filter(fn ($l) => ($l->charge_type ?? null) !== 'extra' && filled($l->item_name))
-        ->map(fn ($l) => trim(rtrim(rtrim(number_format((float) $l->quantity, 2, '.', ''), '0'), '.').' '.($l->uom ?? '').' '.$l->item_name))->implode(', ');
+        ->map(fn ($l) => \App\Support\QuantityLabel::withItem($l->quantity, $l->uom, $l->item_name))->implode(', ');
 @endphp
 @if ($adjusts)
     <style>

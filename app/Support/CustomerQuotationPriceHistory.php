@@ -187,7 +187,7 @@ class CustomerQuotationPriceHistory
             ->map(fn (CustomerPricing $row) => [
                 'measurement' => $row->item_name ?: '—',
                 'destination' => $row->destination ?: 'All areas',
-                'uom' => $row->uom ?: '—',
+                'uom' => QuantityLabel::unit($row->uom) ?? '—',
                 'route' => $row->route ?: '—',
                 'qty' => 1,
                 'price' => (float) ($row->unit_rate ?? $row->base_price),

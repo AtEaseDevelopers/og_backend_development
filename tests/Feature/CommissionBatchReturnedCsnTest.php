@@ -180,6 +180,12 @@ class CommissionBatchReturnedCsnTest extends TestCase
         $this->assertSame(74.0, \App\Support\CommissionJobFigures::adjusted($fee, 'fixed', 100.5));
         $this->assertSame(300.0, \App\Support\CommissionJobFigures::adjusted($figures, 'fixed', 300));
         $this->assertSame(608.0, \App\Domains\Commission\Actions\TransferCodeCommission::up(607.36));
+        // the Items column: a unit that repeats the item, or is a product code, is not printed (client, 31 Dec 2026)
+        $this->assertSame('1 20 FT LORRY', \App\Support\QuantityLabel::withItem(1, '20_FT_LORRY', '20 FT LORRY'));
+        $this->assertSame('1 PALLET', \App\Support\QuantityLabel::withItem(1, 'Pallet', 'PALLET'));
+        $this->assertSame('2 CTN Test Carton', \App\Support\QuantityLabel::withItem(2, 'ctn', 'Test Carton'));
+        $this->assertSame('3 Test Carton', \App\Support\QuantityLabel::withItem(3, 'EXTRA_LONG_CARTON_40KG_60KG', 'Test Carton'));
+        $this->assertSame('1.5 Test Carton', \App\Support\QuantityLabel::withItem(1.5, null, 'Test Carton'));
         $this->assertSame(292.0, \App\Domains\Commission\Actions\TransferCodeCommission::up(1000 * 0.4 * 0.73));
         $this->get(route('filament.admin.commission-batches.lorry.print', ['tenant' => $company, 'batch' => $batch->id, 'lorry' => $do->lorry_id]))
             ->assertOk()->assertHeader('content-type', 'application/pdf');

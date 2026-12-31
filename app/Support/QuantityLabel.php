@@ -22,6 +22,20 @@ class QuantityLabel
         return $unit !== null ? $qty.' '.$unit : $qty;
     }
 
+    /**
+     * "2 CTN Test Carton" for a list of goods: the quantity, the unit and the item's name. The unit is left out when
+     * it is a product code or says the same as the name (a chartered lorry: unit 20_FT_LORRY, item 20 FT LORRY -
+     * client, 31 Dec 2026: the commission page showed the words twice). Use this wherever the three are joined.
+     */
+    public static function withItem(mixed $quantity, ?string $uom, ?string $itemName): string
+    {
+        $plain = fn (?string $text): string => (string) preg_replace('/[^a-z0-9]+/', '', mb_strtolower((string) $text));
+        $unit = static::unit($uom);
+        $unit = $unit !== null && $plain($unit) !== '' && str_contains($plain($itemName), $plain($unit)) ? null : $unit;
+
+        return trim(static::format($quantity, $unit).' '.trim((string) $itemName));
+    }
+
     /** The unit to print, or null when there is none to show (blank, or a UOM master product code). */
     public static function unit(?string $uom): ?string
     {
