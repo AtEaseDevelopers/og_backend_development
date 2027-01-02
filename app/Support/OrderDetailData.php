@@ -385,6 +385,9 @@ class OrderDetailData
                 'consignee_pic' => $this->contactLine($order->consignee_pic_name, $order->consignee_pic_phone),
                 // the office's own remark of Create order (client, 18 Dec 2026: it showed nowhere after saving)
                 'admin_notes' => filled($order->admin_notes) ? trim((string) $order->admin_notes) : null,
+                // the driver notes of Create order, beside the admin notes (client via user, 3 Jan 2027)
+                // (kept as the "Customer instructions: ..." line of the order's notes)
+                'driver_notes' => \App\Domains\Quotation\Actions\UpdateOrderRecords::instructionsFromNotes($order->notes) ?: null,
                 // as the drop-off line (client, 24 Dec 2026): the consignor's name in the bold line behind the area,
                 // the address under it - "Pickup · Sungai Buloh · ACME INDUSTRIES" (the name stood in front of the address)
                 'pickup' => [

@@ -110,6 +110,14 @@
     .ow-section-title { font-size: 1rem; font-weight: 700; margin: .5rem 0 .25rem; scroll-margin-top: 5rem; }
 
     .ow-dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem 1.25rem; }
+    /* Customer & order: the details, and the admin / driver notes at their side (3 Jan 2027); under them on a narrow screen */
+    .ow-co-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+    .ow-co-notes { display: grid; gap: .8rem; padding-left: 1.25rem; border-left: 1px solid rgb(229 231 235); overflow-wrap: anywhere; }
+    .dark .ow-co-notes { border-left-color: rgb(55 65 81); }
+    @media (max-width: 900px) {
+        .ow-co-body { grid-template-columns: minmax(0, 1fr); }
+        .ow-co-notes { padding-left: 0; border-left: 0; }
+    }
     .ow-dl-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     @media (max-width: 640px) { .ow-dl, .ow-dl-3 { grid-template-columns: minmax(0, 1fr); } }
     .ow-dt { font-size: .7rem; color: var(--ow-muted); margin-bottom: .1rem; }

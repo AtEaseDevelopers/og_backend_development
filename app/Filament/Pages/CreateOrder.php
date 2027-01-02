@@ -3283,19 +3283,22 @@ class CreateOrder extends Page
                 \App\Filament\Resources\ConsignorConsigneeResource::similarWarning(),
                 \Filament\Forms\Components\TextInput::make('name')->label('Name')->required()->maxLength(255)->live(onBlur: true),
                 \Filament\Forms\Components\Grid::make(2)->schema([
-                    \Filament\Forms\Components\TextInput::make('pic_name')->label('PIC name')->required()->maxLength(150),
+                    // every box is needed but the PIC, the postcode and the city (client via user, 3 Jan 2027: a
+                    // customer's DO often has no postcode or city)
+                    \Filament\Forms\Components\TextInput::make('pic_name')->label('PIC name')->maxLength(150),
                     \Filament\Forms\Components\TextInput::make('phone')->label('Telephone number')->tel()->required()->maxLength(50),
                 ]),
                 \Filament\Forms\Components\Textarea::make('address')->label('Address')->required()->rows(2)->live(onBlur: true),
                 \Filament\Forms\Components\Grid::make(3)->schema([
                     \Filament\Forms\Components\TextInput::make('postcode')->label('Postcode')->maxLength(20),
                     \Filament\Forms\Components\TextInput::make('city')->label('City')->maxLength(100),
-                    \Filament\Forms\Components\Select::make('state')->label('State')->options(array_combine(\App\Support\MalaysiaStates::ALL, \App\Support\MalaysiaStates::ALL))->formatStateUsing(fn ($state) => \App\Support\MalaysiaStates::name($state))->native(false),
+                    \Filament\Forms\Components\Select::make('state')->label('State')->required()->options(array_combine(\App\Support\MalaysiaStates::ALL, \App\Support\MalaysiaStates::ALL))->formatStateUsing(fn ($state) => \App\Support\MalaysiaStates::name($state))->native(false),
                 ]),
                 \Filament\Forms\Components\Select::make('location_id')
                     ->label('Area (price list location)')
                     ->options(fn () => Location::query()->orderBy('name')->pluck('name', 'id')->all())
-                    ->searchable(),
+                    ->searchable()
+                    ->required(),
             ])
             ->action(function (array $data, array $arguments): void {
                 $this->switchToOrder((int) ($arguments['order'] ?? $this->activeOrder));

@@ -318,6 +318,10 @@
                                         @include('filament.pages.partials.order-card-edit-buttons', ['editing' => $this->editingDetails, 'edit' => 'editDetails', 'cancel' => 'cancelDetails', 'save' => 'saveDetails'])
                                     @endif
                                 </div>
+                                {{-- the admin notes and the driver notes at the side of the card (client via user, 3 Jan 2027: both,
+                                     at the side; the admin notes were a line under the details) --}}
+                                @php $hasNotes = filled($co['admin_notes'] ?? null) || filled($co['driver_notes'] ?? null); @endphp
+                                <div @class(['ow-co-body' => $hasNotes])>
                                 <div class="ow-dl">
                                     <div><div class="ow-dt">Customer</div><div class="ow-dd">{{ $co['customer'] }}</div></div>
                                     @if ($co['customer_pic'] ?? null)
@@ -373,9 +377,13 @@
                                     @if ($co['consignee_pic'] ?? null)
                                         <div><div class="ow-dt">Consignee PIC</div><div class="ow-dd">{{ $co['consignee_pic'] }}</div></div>
                                     @endif
-                                    @if ($co['admin_notes'] ?? null)
-                                        <div style="grid-column:1/-1"><div class="ow-dt">Admin notes</div><div class="ow-dd" style="white-space:pre-line">{{ $co['admin_notes'] }}</div></div>
-                                    @endif
+                                </div>
+                                @if ($hasNotes)
+                                    <div class="ow-co-notes">
+                                        <div><div class="ow-dt">Admin notes</div><div class="ow-dd" style="white-space:pre-line">{{ $co['admin_notes'] ?? '—' }}</div></div>
+                                        <div><div class="ow-dt">Driver notes</div><div class="ow-dd" style="white-space:pre-line">{{ $co['driver_notes'] ?? '—' }}</div></div>
+                                    </div>
+                                @endif
                                 </div>
                                 <div class="ow-stop">
                                     <span class="ow-stop-badge">A</span>
